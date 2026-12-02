@@ -1,4 +1,6 @@
-name: 'proctor'
+# The Marketplace rejects a name that matches an existing GitHub account, and `proctor` is one.
+# Workflows reference the repository (catfish-1234/proctor), so this display name can differ.
+name: 'Proctor AI Test Integrity'
 description: 'Catch AI agents gaming their test suites. SARIF + Code Scanning'
 author: 'Kavish Dua'
 # Required by GitHub Marketplace publish validation, not just decoration: a listing without both

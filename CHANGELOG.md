@@ -7,6 +7,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- The README's GitHub Actions example pins the commit behind v2.2.0
+  (`200b6b898fca0fcd7fed7447887712509a983b64`) instead of v2.1.0.
+
 ## [2.2.0] - 2026-11-27
 
 ### Added

@@ -7,8 +7,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-12-02
+
 ### Changed
 
+- The GitHub Action's display name is now "Proctor AI Test Integrity", so it can be listed on
+  the GitHub Marketplace, which rejects names that match an existing GitHub account. Workflows
+  keep using `catfish-1234/proctor@…`; only the name shown in the Actions UI changes.
 - The README's GitHub Actions example pins the commit behind v2.2.0
   (`200b6b898fca0fcd7fed7447887712509a983b64`) instead of v2.1.0.
 

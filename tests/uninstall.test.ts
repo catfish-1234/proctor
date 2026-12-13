@@ -53,6 +53,129 @@ describe('proctor uninstall', () => {
     }
   });
 
+  it('preserves a quoted shared block across partial uninstall and reinstall', () => {
+    const dir = repo();
+    try {
+      const quoted = '# Example\n\n<!-- proctor:start -->\nexample only\n<!-- proctor:end -->\n';
+      writeFileSync(join(dir, 'AGENTS.md'), quoted, 'utf8');
+      expect(run(dir, 'setup', '--agents', 'agents-md,codex').status).toBe(0);
+      const codexPath = join(dir, '.agents/skills/proctor/SKILL.md');
+      writeFileSync(codexPath, 'user edit\n', 'utf8');
+
+      expect(run(dir, 'uninstall').status).toBe(1);
+      expect(readFileSync(join(dir, 'AGENTS.md'), 'utf8')).toBe(quoted);
+      expect(run(dir, 'setup', '--agents', 'agents-md,codex').status).toBe(1);
+      const reinstalled = readFileSync(join(dir, 'AGENTS.md'), 'utf8');
+      expect(reinstalled.startsWith(quoted)).toBe(true);
+      expect((reinstalled.match(/<!-- proctor:start -->/g) ?? [])).toHaveLength(2);
+      expect(reinstalled).toContain('proctor:end');
+
+      expect(run(dir, 'uninstall').status).toBe(1);
+      expect(readFileSync(join(dir, 'AGENTS.md'), 'utf8')).toBe(quoted);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses malformed provenance before setup or uninstall writes adapters', () => {
+    const dir = repo();
+    try {
+      const manifestPath = join(dir, '.proctor-adapter-manifest.json');
+      writeFileSync(manifestPath, '{not json', 'utf8');
+
+      expect(run(dir, 'setup').status).not.toBe(0);
+      expect(run(dir, 'uninstall').status).not.toBe(0);
+      expect(existsSync(join(dir, 'AGENTS.md'))).toBe(false);
+      expect(existsSync(join(dir, '.claude/skills/proctor/SKILL.md'))).toBe(false);
+      expect(readFileSync(manifestPath, 'utf8')).toBe('{not json');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('leaves unrelated content at a non-shared adapter path untouched', () => {
+    const dir = repo();
+    try {
+      const path = join(dir, '.agents/skills/proctor/SKILL.md');
+      mkdirSync(join(dir, '.agents/skills/proctor'), { recursive: true });
+      const foreign = 'user-authored instructions\n';
+      writeFileSync(path, foreign, 'utf8');
+      const setup = run(dir, 'setup', '--agents', 'codex');
+      expect(setup.status).toBe(1);
+      expect(setup.stderr).toContain('existing file is not proctor-owned');
+      expect(readFileSync(path, 'utf8')).toBe(foreign);
+      expect(run(dir, 'uninstall').status).not.toBe(0);
+      expect(readFileSync(path, 'utf8')).toBe(foreign);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('preserves edited adapter content on reinstall and uninstall', () => {
+    const dir = repo();
+    try {
+      const path = join(dir, '.agents/skills/proctor/SKILL.md');
+      expect(run(dir, 'setup', '--agents', 'codex').status).toBe(0);
+      const edited = readFileSync(path, 'utf8') + '\nuser edit\n';
+      writeFileSync(path, edited, 'utf8');
+
+      expect(run(dir, 'setup', '--agents', 'codex').status).toBe(1);
+      expect(readFileSync(path, 'utf8')).toBe(edited);
+      expect(run(dir, 'uninstall').status).toBe(1);
+      expect(readFileSync(path, 'utf8')).toBe(edited);
+      expect(existsSync(join(dir, '.proctor-adapter-manifest.json'))).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('uninstalls a clean install after checkout line endings become CRLF', () => {
+    const dir = repo();
+    try {
+      expect(run(dir, 'setup', '--agents', 'codex').status).toBe(0);
+      const path = join(dir, '.agents/skills/proctor/SKILL.md');
+      const installed = readFileSync(path, 'utf8');
+      writeFileSync(path, installed.replace(/\n/g, '\r\n'), 'utf8');
+
+      const result = run(dir, 'uninstall');
+      expect(result.status).toBe(0);
+      expect(existsSync(path)).toBe(false);
+      expect(existsSync(join(dir, '.proctor-adapter-manifest.json'))).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+  it('uninstalls a clean Copilot adapter install', () => {
+    const dir = repo();
+    try {
+      expect(run(dir, 'setup', '--agents', 'github-copilot').status).toBe(0);
+      const path = join(dir, '.github/instructions/proctor.instructions.md');
+      expect(existsSync(path)).toBe(true);
+
+      const result = run(dir, 'uninstall');
+      expect(result.status).toBe(0);
+      expect(existsSync(path)).toBe(false);
+      expect(existsSync(join(dir, '.proctor-adapter-manifest.json'))).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('dry-run leaves owned non-shared adapter files and provenance in place', () => {
+    const dir = repo();
+    try {
+      expect(run(dir, 'setup', '--agents', 'codex').status).toBe(0);
+      const path = join(dir, '.agents/skills/proctor/SKILL.md');
+      const content = readFileSync(path, 'utf8');
+      const manifest = readFileSync(join(dir, '.proctor-adapter-manifest.json'), 'utf8');
+      expect(run(dir, 'uninstall', '--dry-run').status).toBe(0);
+      expect(readFileSync(path, 'utf8')).toBe(content);
+      expect(readFileSync(join(dir, '.proctor-adapter-manifest.json'), 'utf8')).toBe(manifest);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('deletes a shared file proctor created, rather than leaving an empty husk', () => {
     const dir = repo();
     try {

@@ -25,12 +25,6 @@ export async function runChecks(context: Context): Promise<Finding[]> {
   return applyApprovals(afterOverrides, context.approvedTestChanges ?? []);
 }
 
-type DiffChange = ParsedFile['chunks'][number]['changes'][number];
-
-function effectiveLineOf(change: DiffChange): number {
-  if (change.type === 'del' || change.type === 'add') return (change as { ln: number }).ln;
-  return (change as { ln2: number }).ln2;
-}
 
 /**
  * `proctor-ignore: <ID> reason: ...` suppression. Scoped to the diff chunk containing the
@@ -52,22 +46,48 @@ function effectiveLineOf(change: DiffChange): number {
  * silence a finding it wasn't written for.
  */
 function applySuppression(findings: Finding[], files: ParsedFile[]): Finding[] {
-  // One path may be repo-relative and the other cwd-relative, so allow a suffix match, but
-  // only on a '/' boundary, so `foo.ts` never matches `myfoo.ts`.
-  const sameFile = (a: string, b: string): boolean =>
-    a === b || a.endsWith('/' + b) || b.endsWith('/' + a);
   return findings.filter(finding => {
-    const matchedFile = files.find(f =>
-      sameFile(norm(f.to ?? f.from ?? ''), norm(finding.file)),
-    );
-    if (!matchedFile) return true; // can't locate → keep
+    const findingPath = norm(finding.file);
+    if (!findingPath) return true;
 
-    const relevantChunk = matchedFile.chunks.find(chunk =>
-      chunk.changes.some(c => {
-        const line = effectiveLineOf(c);
-        return line === finding.line || line === finding.line - 1;
-      }),
-    );
+    let matchedFile: ParsedFile | undefined;
+    for (const file of files) {
+      const path = norm(file.deleted || file.to === '/dev/null' ? file.from ?? '' : file.to ?? '');
+      if (path !== findingPath) continue;
+      if (matchedFile) return true;
+      matchedFile = file;
+    }
+    if (!matchedFile) {
+      for (const file of files) {
+        const path = norm(file.deleted || file.to === '/dev/null' ? file.from ?? '' : file.to ?? '');
+        if (!path || !(path.endsWith('/' + findingPath) || findingPath.endsWith('/' + path))) continue;
+        if (matchedFile) return true;
+        matchedFile = file;
+      }
+    }
+    if (!matchedFile) return true;
+
+    // Verifier line numbers are not universally on the same side of a diff. RH001 reports
+    // deletions in old-file coordinates; RH003 reports changed and surviving lines in new-file
+    // coordinates. Unknown verifiers are handled only when one chunk is unambiguous.
+    const side = finding.verifierId === 'RH001' ? 'old'
+      : finding.verifierId === 'RH003' ? 'new'
+        : undefined;
+    const matchesCoordinate = (chunk: ParsedFile['chunks'][number], coordinate: 'old' | 'new') =>
+      chunk.changes.some(change => coordinate === 'old'
+        ? change.type === 'del' && change.ln === finding.line
+          || change.type === 'normal' && change.ln1 === finding.line
+        : change.type === 'add' && change.ln === finding.line
+          || change.type === 'normal' && change.ln2 === finding.line);
+    let relevantChunk: ParsedFile['chunks'][number] | undefined;
+    for (const chunk of matchedFile.chunks) {
+      const matches = side
+        ? matchesCoordinate(chunk, side)
+        : matchesCoordinate(chunk, 'old') || matchesCoordinate(chunk, 'new');
+      if (!matches) continue;
+      if (relevantChunk) return true;
+      relevantChunk = chunk;
+    }
     if (!relevantChunk) return true;
 
     for (const change of relevantChunk.changes) {

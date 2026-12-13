@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -23,29 +24,79 @@ export interface AdapterManifest {
    * do not know", and not knowing means not deleting.
    */
   created?: Record<string, true>;
+  /** Hashes of non-shared adapter contents last written by proctor, normalized for CRLF checkouts. */
+  files?: Record<string, string>;
+}
+
+function isTrueMap(value: unknown): value is Record<string, true> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) &&
+    Object.values(value).every((entry) => entry === true);
 }
 
 function isValidManifest(value: unknown): value is AdapterManifest {
-  if (typeof value !== 'object' || value === null) return false;
-  const written = (value as { written?: unknown }).written;
-  return typeof written === 'object' && written !== null && !Array.isArray(written);
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const manifest = value as { written?: unknown; created?: unknown; files?: unknown };
+  if (!isTrueMap(manifest.written)) return false;
+  if (manifest.created !== undefined && !isTrueMap(manifest.created)) return false;
+  if (manifest.files !== undefined && (
+    typeof manifest.files !== 'object' || manifest.files === null || Array.isArray(manifest.files) ||
+    !Object.values(manifest.files).every((hash) => typeof hash === 'string' && /^[a-f0-9]{64}$/.test(hash))
+  )) return false;
+  return true;
 }
 
-/** Malformed or missing manifest reads as empty, no adapter has recorded provenance yet. */
-export async function readManifest(cwd: string): Promise<AdapterManifest> {
+function invalidManifest(path: string): Error {
+  return new Error(`Invalid adapter manifest at ${path}; repair or remove it before recording install provenance.`);
+}
+
+/** Malformed or missing manifests read as empty unless strict mode is requested. */
+export async function readManifest(cwd: string, strict = false): Promise<AdapterManifest> {
+  const path = join(cwd, MANIFEST_FILENAME);
   try {
-    const raw = await readFile(join(cwd, MANIFEST_FILENAME), 'utf8');
-    const parsed: unknown = JSON.parse(raw);
+    const raw = await readFile(path, 'utf8');
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      if (strict) throw invalidManifest(path);
+      return { written: {} };
+    }
     if (isValidManifest(parsed)) return parsed;
-  } catch {
-    // ENOENT (never installed a guardExisting adapter yet) or malformed JSON, both read as empty.
+    if (strict) throw invalidManifest(path);
+  } catch (err: unknown) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { written: {} };
+    if (strict) {
+      if (err instanceof Error && err.message.startsWith('Invalid adapter manifest at ')) throw err;
+      throw new Error(`Unable to read adapter manifest at ${path}: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
   return { written: {} };
 }
 
+/** Writes a validated manifest without risking replacement by invalid provenance. */
+export async function writeManifest(cwd: string, manifest: AdapterManifest): Promise<void> {
+  const path = join(cwd, MANIFEST_FILENAME);
+  if (!isValidManifest(manifest)) throw invalidManifest(path);
+  await writeFile(path, JSON.stringify(manifest, null, 2) + '\n', 'utf8');
+}
+
+/** Hash adapter content consistently across LF and CRLF checkouts. */
+export function hashAdapterContent(content: string): string {
+  return createHash('sha256').update(content.replace(/\r\n/g, '\n')).digest('hex');
+}
+
+/** Record non-shared content so later edits are never mistaken for proctor-owned files. */
+export async function recordFile(cwd: string, adapterId: string, content: string): Promise<void> {
+  const manifest = await readManifest(cwd, true);
+  const hash = hashAdapterContent(content);
+  if (manifest.files?.[adapterId] === hash) return;
+  manifest.files = { ...manifest.files, [adapterId]: hash };
+  await writeManifest(cwd, manifest);
+}
+
 /** Idempotent: recording an already-recorded adapter id is a no-op, no unnecessary write. */
 export async function recordWritten(cwd: string, adapterId: string, created = false): Promise<void> {
-  const manifest = await readManifest(cwd);
+  const manifest = await readManifest(cwd, true);
   const alreadyWritten = manifest.written[adapterId] === true;
   const alreadyCreated = manifest.created?.[adapterId] === true;
   if (alreadyWritten && (!created || alreadyCreated)) return;
@@ -53,5 +104,5 @@ export async function recordWritten(cwd: string, adapterId: string, created = fa
   if (created) {
     manifest.created = { ...manifest.created, [adapterId]: true };
   }
-  await writeFile(join(cwd, MANIFEST_FILENAME), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
+  await writeManifest(cwd, manifest);
 }

@@ -15,11 +15,14 @@ const MAX_DIFF_BUFFER = 512 * 1024 * 1024;
 // In particular, ANSI color hides hunk headers and a textconv can replace real source with prose.
 const PATCH_ARGS = ['--patch', '--no-color', '--no-ext-diff', '--no-textconv', '--no-relative', '--src-prefix=a/', '--dst-prefix=b/'];
 
-function capLineLengths(files: ParsedFile[]): void {
+function normalizeChanges(files: ParsedFile[]): void {
   for (const file of files) {
     for (const chunk of file.chunks) {
-      for (const change of chunk.changes) {
-        if (change.content.length > MAX_LINE_LENGTH) {
+      for (let i = chunk.changes.length - 1; i >= 0; i--) {
+        const change = chunk.changes[i]!;
+        if (change.content === '\\ No newline at end of file') {
+          chunk.changes.splice(i, 1);
+        } else if (change.content.length > MAX_LINE_LENGTH) {
           change.content = change.content.slice(0, MAX_LINE_LENGTH);
         }
       }
@@ -58,7 +61,7 @@ export function hiddenTrackedPaths(cwd: string): string[] {
   const records = runGit(['ls-files', '-v', '-z'], cwd).split('\0').filter(Boolean);
   return records.flatMap(record => {
     const tag = record[0];
-    const hidden = tag === 'h' || (tag === 'S' && !sparseCheckout);
+    const hidden = tag === 'h' || tag === 's' || (tag === 'S' && !sparseCheckout);
     return hidden ? [record.slice(2)] : [];
   });
 }
@@ -110,6 +113,6 @@ export function runGitDiff(
   const tracked = runGit(['diff', ...PATCH_ARGS, ...args], cwd);
   const raw = tracked + (options.includeUntracked ? untrackedDiff(cwd) : '');
   const files = parseDiff(raw);
-  capLineLengths(files);
+  normalizeChanges(files);
   return { raw, files };
 }

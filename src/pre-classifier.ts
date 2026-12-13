@@ -18,7 +18,7 @@ const dropsTestExtension = (from: string, to: string): boolean =>
  *   1. combined-diff  (raw string, rejects entire diff)
  *   2. binary         (raw section per file, parse-diff does not expose a .binary field)
  *   3. mode-only      (file-level: no hunks + mode fields)
- *   4. submodule      (file-level: "Subproject commit" in change content)
+ *   4. submodule      (file-level: Git mode metadata identifies a gitlink)
  *   5. rename-only    (file-level: different names, no hunks, not add/delete)
  * Files that pass all checks land in `accepted`.
  */
@@ -64,10 +64,8 @@ export function classifyDiff(
       return;
     }
 
-    // 4. Submodule pointer update (mode 160000)
-    const isSubmodule = file.chunks.some(chunk =>
-      chunk.changes.some(change => /^[+-]Subproject commit /.test(change.content))
-    );
+    // 4. Submodule pointer update (Git records gitlinks with mode 160000).
+    const isSubmodule = /^(?:index \S+\.\.\S+ 160000|(?:new|deleted|old) file mode 160000|(?:old|new) mode 160000)$/m.test(section);
     if (isSubmodule) {
       rejected.push({ file, reason: 'submodule' });
       return;

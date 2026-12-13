@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "npx @kavishdua/proctor stop-hook"
+            "command": "npx -y @kavishdua/proctor@2.2.1 stop-hook"
           }
         ]
       }

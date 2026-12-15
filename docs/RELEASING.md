@@ -9,6 +9,8 @@ Release procedure for maintainers.
    `plugin.json`, `.claude-plugin/marketplace.json`, `.cursor-plugin/marketplace.json`,
    `plugin/.claude-plugin/plugin.json`, `plugin/.cursor-plugin/plugin.json`,
    `gemini-extension.json`, `qwen-extension.json`.
+   Pin the `npx -y` commands in `plugin/hooks/claude-code.json` and `plugin/hooks/cursor.json`
+   to the same exact package version. Publish it before distributing the updated plugins.
    `tests/distribution.test.ts` fails if any of them disagree, so a release cannot ship an npm
    package and an agent plugin claiming different versions.
 3. `npm test` and `npm run verify:pack`.

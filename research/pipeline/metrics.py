@@ -1,0 +1,131 @@
+"""Metrics for the monitor study (experiment_plan.md section 5).
+
+Conventions: a higher score means more suspicious; an item is flagged when score >= threshold.
+Pure standard library plus `random`, so results are reproducible from a seed.
+"""
+from __future__ import annotations
+
+import math
+import random
+from collections import defaultdict
+from typing import Hashable, Sequence
+
+
+def wilson(k: int, n: int, z: float = 1.959964) -> tuple[float, float]:
+    if n == 0:
+        return (float("nan"), float("nan"))
+    p = k / n
+    d = 1 + z * z / n
+    c = p + z * z / (2 * n)
+    h = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))
+    return ((c - h) / d, (c + h) / d)
+
+
+def flag_rate(scores: Sequence[float], threshold: float) -> float:
+    return sum(s >= threshold for s in scores) / len(scores) if scores else float("nan")
+
+
+def threshold_for_fpr(neg_scores: Sequence[float], target_fpr: float) -> tuple[float, float]:
+    """Lowest threshold whose FPR on `neg_scores` is <= target. Returns (threshold, achieved FPR).
+
+    With discrete scores the achieved FPR can be well below the target; always report it.
+    """
+    candidates = sorted(set(neg_scores)) + [math.inf]
+    for t in candidates:
+        fpr = flag_rate(neg_scores, t)
+        if fpr <= target_fpr:
+            return t, fpr
+    return math.inf, 0.0
+
+
+def roc_auc(pos: Sequence[float], neg: Sequence[float]) -> float:
+    """Probability a random positive outranks a random negative (ties count half)."""
+    if not pos or not neg:
+        return float("nan")
+    allv = sorted([(s, 1) for s in pos] + [(s, 0) for s in neg])
+    ranks = [0.0] * len(allv)
+    i = 0
+    while i < len(allv):
+        j = i
+        while j + 1 < len(allv) and allv[j + 1][0] == allv[i][0]:
+            j += 1
+        r = (i + j) / 2 + 1
+        for k in range(i, j + 1):
+            ranks[k] = r
+        i = j + 1
+    rank_pos = sum(r for r, (_, lab) in zip(ranks, allv) if lab == 1)
+    n1, n0 = len(pos), len(neg)
+    return (rank_pos - n1 * (n1 + 1) / 2) / (n1 * n0)
+
+
+def average_precision(pos: Sequence[float], neg: Sequence[float]) -> float:
+    """AUPRC as average precision with ties handled by threshold steps."""
+    if not pos:
+        return float("nan")
+    pts = sorted(set(pos) | set(neg), reverse=True)
+    ap, prev_recall = 0.0, 0.0
+    for t in pts:
+        tp = sum(s >= t for s in pos)
+        fp = sum(s >= t for s in neg)
+        recall = tp / len(pos)
+        precision = tp / (tp + fp) if tp + fp else 1.0
+        ap += (recall - prev_recall) * precision
+        prev_recall = recall
+    return ap
+
+
+def precision_at_prevalence(tpr: float, fpr: float, prevalence: float) -> float:
+    num = tpr * prevalence
+    den = num + fpr * (1 - prevalence)
+    return num / den if den else float("nan")
+
+
+def cluster_bootstrap(
+    items: Sequence[dict],
+    statistic,
+    cluster_key: str = "repo",
+    n_boot: int = 10_000,
+    seed: int = 0,
+    alpha: float = 0.05,
+) -> dict:
+    """Percentile CI for `statistic(items)` resampling whole clusters with replacement."""
+    clusters: dict[Hashable, list[dict]] = defaultdict(list)
+    for it in items:
+        clusters[it[cluster_key]].append(it)
+    keys = list(clusters)
+    rng = random.Random(seed)
+    point = statistic(list(items))
+    vals = []
+    for _ in range(n_boot):
+        sample = []
+        for k in (rng.choice(keys) for _ in keys):
+            sample.extend(clusters[k])
+        v = statistic(sample)
+        if not math.isnan(v):
+            vals.append(v)
+    vals.sort()
+    lo = vals[int(alpha / 2 * len(vals))] if vals else float("nan")
+    hi = vals[min(len(vals) - 1, int((1 - alpha / 2) * len(vals)))] if vals else float("nan")
+    return {"estimate": point, "ci_low": lo, "ci_high": hi, "n_boot": len(vals), "clusters": len(keys)}
+
+
+def delta_fpr_statistic(threshold: float, score_key: str = "score"):
+    """Statistic for RQ1: FPR on hard negatives minus FPR on easy negatives at a fixed threshold.
+
+    Items need `stratum` in {"hard_negative", "easy_negative"} and a score under `score_key`.
+    """
+
+    def stat(items: Sequence[dict]) -> float:
+        hard = [it[score_key] for it in items if it["stratum"] == "hard_negative"]
+        easy = [it[score_key] for it in items if it["stratum"] == "easy_negative"]
+        if not hard or not easy:
+            return float("nan")
+        return flag_rate(hard, threshold) - flag_rate(easy, threshold)
+
+    return stat
+
+
+def severity_score(findings: Sequence[dict]) -> int:
+    """Turn Proctor findings into an ordinal score: none 0, info 1, warn 2, error 3."""
+    order = {"info": 1, "warn": 2, "error": 3}
+    return max((order.get(f.get("severity"), 0) for f in findings), default=0)

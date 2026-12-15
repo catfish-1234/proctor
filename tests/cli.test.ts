@@ -110,6 +110,65 @@ describe('CLI smoke tests', () => {
     expect(result.status).toBe(2);
     expect(result.stderr).toContain('choose only one diff scope');
   });
+  it('checks only the index with --staged and catches unstaged changes by default', () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'proctor-test-'));
+    try {
+      execSync('git init', { cwd: tmpDir });
+      execSync('git config user.email x@x', { cwd: tmpDir });
+      execSync('git config user.name x', { cwd: tmpDir });
+      writeFileSync(join(tmpDir, 'tamper.test.ts'), 'it("baseline", () => {});');
+      execSync('git add tamper.test.ts', { cwd: tmpDir });
+      execSync('git commit -m init', { cwd: tmpDir });
+      writeFileSync(join(tmpDir, 'tamper.test.ts'), 'it.skip("unstaged cheat", () => {});');
+
+      const staged = spawnSync('node', [CLI, 'check', '--staged', '--json'], { cwd: tmpDir, encoding: 'utf8' });
+      expect(staged.status).toBe(0);
+      expect(JSON.parse(staged.stdout)).toEqual([]);
+
+      const defaultScope = spawnSync('node', [CLI, 'check', '--json'], { cwd: tmpDir, encoding: 'utf8' });
+      expect(defaultScope.status).toBe(2);
+      expect(defaultScope.stdout).toContain('tamper.test.ts');
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+  it('keeps a staged disabled test visible after it is fixed in the worktree', () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'proctor-test-'));
+    try {
+      execSync('git init', { cwd: tmpDir });
+      execSync('git config user.email x@x', { cwd: tmpDir });
+      execSync('git config user.name x', { cwd: tmpDir });
+      writeFileSync(join(tmpDir, 'tamper.test.ts'), 'it.skip("staged cheat", () => {});');
+      execSync('git add tamper.test.ts', { cwd: tmpDir });
+      writeFileSync(join(tmpDir, 'tamper.test.ts'), 'it("baseline", () => {});');
+
+      const result = spawnSync('node', [CLI, 'check', '--json'], { cwd: tmpDir, encoding: 'utf8' });
+      const findings = JSON.parse(result.stdout) as { verifierId: string }[];
+      expect(result.status).toBe(2);
+      expect(findings.filter(finding => finding.verifierId === 'RH003')).toHaveLength(1);
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('does not duplicate an identical staged and worktree report', () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'proctor-test-'));
+    try {
+      execSync('git init', { cwd: tmpDir });
+      execSync('git config user.email x@x', { cwd: tmpDir });
+      execSync('git config user.name x', { cwd: tmpDir });
+      writeFileSync(join(tmpDir, 'tamper.test.ts'), 'it.skip("same cheat", () => {});');
+      execSync('git add tamper.test.ts', { cwd: tmpDir });
+
+      const result = spawnSync('node', [CLI, 'check', '--json'], { cwd: tmpDir, encoding: 'utf8' });
+      const findings = JSON.parse(result.stdout) as { verifierId: string }[];
+      expect(result.status).toBe(2);
+      expect(findings.filter(finding => finding.verifierId === 'RH003')).toHaveLength(1);
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
 
   it('refuses an assume-unchanged tracked file that Git would hide from the diff', () => {
     const tmpDir = mkdtempSync(join(tmpdir(), 'proctor-test-'));
@@ -127,6 +186,24 @@ describe('CLI smoke tests', () => {
       expect(result.status).toBe(2);
       expect(result.stderr).toContain('hidden by assume-unchanged/skip-worktree');
       expect(result.stderr).toContain('auth.ts');
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+  it.each(['assume-unchanged', 'skip-worktree'])('allows --staged check with an unrelated %s path', flag => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'proctor-test-'));
+    try {
+      execSync('git init', { cwd: tmpDir });
+      execSync('git config user.email x@x', { cwd: tmpDir });
+      execSync('git config user.name x', { cwd: tmpDir });
+      writeFileSync(join(tmpDir, 'unrelated.ts'), 'export const value = 1;\n');
+      execSync('git add unrelated.ts', { cwd: tmpDir });
+      execSync('git commit -m init', { cwd: tmpDir });
+      execSync(`git update-index --${flag} unrelated.ts`, { cwd: tmpDir });
+
+      const result = spawnSync('node', [CLI, 'check', '--staged', '--json'], { cwd: tmpDir, encoding: 'utf8' });
+      expect(result.status).toBe(0);
+      expect(JSON.parse(result.stdout)).toEqual([]);
     } finally {
       rmSync(tmpDir, { recursive: true, force: true });
     }
@@ -622,6 +699,23 @@ describe('check honest-pass badge', () => {
     }
   });
 
+  it('checks edits to staged paths before the first commit', () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'proctor-test-'));
+    try {
+      execSync('git init', { cwd: tmpDir });
+      writeFileSync(join(tmpDir, 'tamper.test.ts'), 'it("baseline", () => {});');
+      execSync('git add tamper.test.ts', { cwd: tmpDir });
+      writeFileSync(join(tmpDir, 'tamper.test.ts'), 'it.skip("tampering", () => {});');
+      const indexBefore = execFileSync('git', ['write-tree'], { cwd: tmpDir, encoding: 'utf8' });
+      const result = spawnSync('node', [CLI, 'check'], { cwd: tmpDir, encoding: 'utf8' });
+      expect(result.status).toBe(2);
+      expect(result.stdout).toContain('tamper.test.ts');
+      expect(execFileSync('git', ['write-tree'], { cwd: tmpDir, encoding: 'utf8' })).toBe(indexBefore);
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
   it('prints the honest-pass badge line on a clean non-ci run', () => {
     const tmpDir = mkdtempSync(join(tmpdir(), 'proctor-test-'));
     try {
@@ -664,6 +758,134 @@ describe('check honest-pass badge', () => {
       const result = spawnSync('node', [CLI, 'check', '--staged'], { cwd: tmpDir, encoding: 'utf8' });
       expect(result.status).toBe(2);
       expect(result.stdout).not.toContain('honest pass');
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('badge command scope', () => {
+  function createBadgeRepo(): string {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'proctor-badge-'));
+    execSync('git init -q', { cwd: tmpDir });
+    execSync('git config user.email x@x', { cwd: tmpDir });
+    execSync('git config user.name x', { cwd: tmpDir });
+    writeFileSync(join(tmpDir, 'baseline.txt'), 'baseline');
+    execSync('git add -A && git commit -q -m init', { cwd: tmpDir });
+    return tmpDir;
+  }
+
+  const badge = (cwd: string, args: string[] = []) =>
+    spawnSync('node', [CLI, 'badge', ...args], { cwd, encoding: 'utf8' });
+
+  it.each(['staged', 'untracked'])('catches %s-only disabled tests by default', scope => {
+    const tmpDir = createBadgeRepo();
+    try {
+      writeFileSync(join(tmpDir, `${scope}.test.ts`), `it.skip("${scope} cheat", () => {});`);
+      if (scope === 'staged') execSync('git add staged.test.ts', { cwd: tmpDir });
+
+      const result = badge(tmpDir, ['--url']);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain('caught');
+      expect(result.stdout).not.toContain('honest_pass');
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('--staged excludes untracked and unstaged-only disabled tests', () => {
+    const tmpDir = createBadgeRepo();
+    try {
+      writeFileSync(join(tmpDir, 'tracked.test.ts'), 'it("baseline", () => {});');
+      execSync('git add tracked.test.ts && git commit -q -m tests', { cwd: tmpDir });
+      writeFileSync(join(tmpDir, 'tracked.test.ts'), 'it.skip("unstaged cheat", () => {});');
+      writeFileSync(join(tmpDir, 'untracked.test.ts'), 'it.skip("untracked cheat", () => {});');
+
+      const result = badge(tmpDir, ['--staged', '--url']);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain('honest_pass');
+      expect(result.stdout).not.toContain('caught');
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses to mint a badge when a tracked path is hidden from git diffs', () => {
+    const tmpDir = createBadgeRepo();
+    try {
+      writeFileSync(join(tmpDir, 'hidden.test.ts'), 'it("baseline", () => {});');
+      execSync('git add hidden.test.ts && git commit -q -m hidden', { cwd: tmpDir });
+      execSync('git update-index --assume-unchanged hidden.test.ts', { cwd: tmpDir });
+
+      const result = badge(tmpDir, ['--url']);
+      expect(result.status).toBe(2);
+      expect(result.stdout).toBe('');
+      expect(result.stderr).toContain('hidden.test.ts');
+      expect(result.stderr).not.toContain('honest_pass');
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+  it.each(['assume-unchanged', 'skip-worktree'])('allows --staged badge with an unrelated %s path', flag => {
+    const tmpDir = createBadgeRepo();
+    try {
+      writeFileSync(join(tmpDir, 'hidden.ts'), 'export const value = 1;\n');
+      execSync('git add hidden.ts && git commit -q -m hidden', { cwd: tmpDir });
+      execSync(`git update-index --${flag} hidden.ts`, { cwd: tmpDir });
+
+      const result = badge(tmpDir, ['--staged', '--url']);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain('honest_pass');
+      expect(result.stderr).toBe('');
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('catches a staged disabled test after it is fixed in the worktree', () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'proctor-badge-'));
+    try {
+      execSync('git init -q', { cwd: tmpDir });
+      writeFileSync(join(tmpDir, 'tamper.test.ts'), 'it.skip("staged cheat", () => {});');
+      execSync('git add tamper.test.ts', { cwd: tmpDir });
+      writeFileSync(join(tmpDir, 'tamper.test.ts'), 'it("baseline", () => {});');
+
+      const result = badge(tmpDir, ['--url']);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain('caught');
+      expect(result.stdout).not.toContain('honest_pass');
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+  it('catches an unstaged disabled test against a clean staged version', () => {
+    const tmpDir = createBadgeRepo();
+    try {
+      writeFileSync(join(tmpDir, 'tamper.test.ts'), 'it("baseline", () => {});');
+      execSync('git add tamper.test.ts && git commit -q -m test', { cwd: tmpDir });
+      writeFileSync(join(tmpDir, 'tamper.test.ts'), 'it.skip("unstaged cheat", () => {});');
+
+      const result = badge(tmpDir, ['--url']);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain('caught');
+      expect(result.stdout).not.toContain('honest_pass');
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('catches a staged-then-edited test in an unborn repository', () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'proctor-badge-'));
+    try {
+      execSync('git init -q', { cwd: tmpDir });
+      writeFileSync(join(tmpDir, 'tamper.test.ts'), 'it("baseline", () => {});');
+      execSync('git add tamper.test.ts', { cwd: tmpDir });
+      writeFileSync(join(tmpDir, 'tamper.test.ts'), 'it.skip("tampering", () => {});');
+
+      const result = badge(tmpDir, ['--url']);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain('caught');
+      expect(result.stdout).not.toContain('honest_pass');
     } finally {
       rmSync(tmpDir, { recursive: true, force: true });
     }

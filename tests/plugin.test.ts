@@ -121,6 +121,14 @@ describe('Cursor plugin manifest', () => {
 });
 
 describe('two plugin manifests in one directory', () => {
+  it('runs the published version of this plugin without an interactive install prompt', () => {
+    const pkg = readJson<{ name: string; version: string }>('package.json');
+    const expected = `npx -y ${pkg.name}@${pkg.version} stop-hook`;
+    const claude = readJson<{ hooks: { Stop: { hooks: { command: string }[] }[] } }>('plugin/hooks/claude-code.json');
+    const cursor = readJson<{ hooks: { stop: { command: string }[] } }>('plugin/hooks/cursor.json');
+    expect(claude.hooks.Stop[0]!.hooks[0]!.command).toBe(expected);
+    expect(cursor.hooks.stop[0]!.command).toBe(expected);
+  });
   it('neither manifest claims the default hooks/hooks.json, so the two schemas cannot collide', () => {
     const claude = readJson<{ hooks?: string }>('plugin/.claude-plugin/plugin.json');
     const cursor = readJson<{ hooks?: string }>('plugin/.cursor-plugin/plugin.json');

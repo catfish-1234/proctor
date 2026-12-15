@@ -4,7 +4,7 @@ import { execSync, execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { runGitDiff } from '../src/diff.js';
+import { hiddenTrackedPaths, runGitDiff } from '../src/diff.js';
 import { classifyDiff } from '../src/pre-classifier.js';
 
 // Minimal valid unified diff, two-file change, one line added
@@ -99,6 +99,45 @@ describe('real git diffs', () => {
     });
   });
 
+  it('rejects a staged gitlink but keeps ordinary source lines with the same marker text', () => {
+    withRepo((dir, git) => {
+      const child = join(dir, 'child');
+      mkdirSync(child);
+      execFileSync('git', ['init', '-q'], { cwd: child });
+      execFileSync('git', ['config', 'user.email', 'proctor@example.test'], { cwd: child });
+      execFileSync('git', ['config', 'user.name', 'Proctor Test'], { cwd: child });
+      writeFileSync(join(child, 'lib.txt'), 'submodule content\n');
+      execFileSync('git', ['add', '.'], { cwd: child });
+      execFileSync('git', ['commit', '-q', '-m', 'child'], { cwd: child });
+      const object = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: child, encoding: 'utf8' }).trim();
+
+      writeFileSync(join(dir, 'example.test.ts'), 'Subproject commit abc\n');
+      git('add', 'example.test.ts');
+      git('update-index', '--add', '--cacheinfo', `160000,${object},vendor/lib`);
+
+      const { raw, files } = runGitDiff(['--cached'], dir);
+      const { accepted, rejected } = classifyDiff(raw, files);
+      expect(rejected.map(item => item.reason)).toEqual(['submodule']);
+      expect(accepted.map(file => file.to)).toEqual(['example.test.ts']);
+    });
+  });
+
+  it('hides both assume-unchanged and combined skip-worktree/assume-unchanged paths', () => {
+    withRepo((dir, git) => {
+      writeFileSync(join(dir, 'assumed.ts'), 'const assumed = 1;\n');
+      writeFileSync(join(dir, 'combined.ts'), 'const combined = 1;\n');
+      writeFileSync(join(dir, 'sparse.ts'), 'const sparse = 1;\n');
+      git('add', '.');
+      git('update-index', '--assume-unchanged', 'assumed.ts');
+      git('update-index', '--assume-unchanged', 'combined.ts');
+      git('update-index', '--skip-worktree', 'combined.ts');
+      git('update-index', '--skip-worktree', 'sparse.ts');
+      git('config', 'core.sparseCheckout', 'true');
+
+      expect(hiddenTrackedPaths(dir)).toEqual(['assumed.ts', 'combined.ts']);
+    });
+  });
+
   it('ignores an external diff driver and text conversion when reading source', () => {
     withRepo((dir, git) => {
       writeFileSync(join(dir, '.gitattributes'), '*.ts diff=custom\n');
@@ -108,6 +147,23 @@ describe('real git diffs', () => {
       git('config', 'diff.custom.textconv', 'proctor-no-such-command');
       const { files } = runGitDiff(['--staged'], dir);
       expect(files.find(f => f.to === 'a.test.ts')?.additions).toBe(1);
+    });
+  });
+  it('omits Git EOF markers without dropping similar source lines', () => {
+    withRepo((dir, git) => {
+      writeFileSync(join(dir, 'source.txt'), 'before');
+      git('add', 'source.txt');
+      writeFileSync(join(dir, 'source.txt'), '\\ No newline at end of file');
+
+      const { raw, files } = runGitDiff([], dir);
+      const file = files[0]!;
+      expect(raw.match(/^\\ No newline at end of file$/gm)).toHaveLength(2);
+      expect(file.chunks[0]!.changes.map(change => change.content)).toEqual([
+        '-before',
+        '+\\ No newline at end of file',
+      ]);
+      expect(file.deletions).toBe(1);
+      expect(file.additions).toBe(1);
     });
   });
 

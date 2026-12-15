@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import parseDiff from 'parse-diff';
 import { runChecks } from '../src/engine.js';
 import { VERIFIERS } from '../src/verifiers/registry.js';
 import type { ParsedFile } from '../src/diff.js';
@@ -139,6 +140,131 @@ describe('runChecks', () => {
     const fooFindings = result.filter(f => f.verifierId === 'RH003' && f.file === 'foo.test.ts');
     expect(fooFindings).toHaveLength(1);
   });
+
+  it.each([
+    ['marker file first', true],
+    ['finding file first', false],
+  ])('matches same-name nested files exactly when %s', async (_order, markerFirst) => {
+    const markerFile = makeFile('foo.test.ts', [{
+      content: '',
+      changes: [
+        { type: 'normal', content: ' # proctor-ignore: RH003 reason: intentional', ln2: 4 } as unknown as ParsedFile['chunks'][number]['changes'][number],
+        { type: 'add', content: '+ const unrelated = 1;', ln: 5 } as unknown as ParsedFile['chunks'][number]['changes'][number],
+      ],
+    } as unknown as ParsedFile['chunks'][number]]);
+    const findingFile = makeFile('src/foo.test.ts', [{
+      content: '',
+      changes: [
+        { type: 'add', content: '+ it.skip("test", () => {})', ln: 5 } as unknown as ParsedFile['chunks'][number]['changes'][number],
+      ],
+    } as unknown as ParsedFile['chunks'][number]]);
+    const result = await runChecks(makeCtx({
+      files: markerFirst ? [markerFile, findingFile] : [findingFile, markerFile],
+      enabled: ['RH003'],
+    }));
+    expect(result.filter(f => f.verifierId === 'RH003' && f.file === 'src/foo.test.ts')).toHaveLength(1);
+  });
+
+  it('does NOT use a marker from an adjacent hunk ending one line before the finding', async () => {
+    const file = makeFile('src/calc.test.ts', [
+      {
+        content: '',
+        changes: [
+          { type: 'normal', content: ' # proctor-ignore: RH003 reason: intentional', ln2: 4 } as unknown as ParsedFile['chunks'][number]['changes'][number],
+        ],
+      } as unknown as ParsedFile['chunks'][number],
+      {
+        content: '',
+        changes: [
+          { type: 'add', content: '+ it.skip("test", () => {})', ln: 5 } as unknown as ParsedFile['chunks'][number]['changes'][number],
+        ],
+      } as unknown as ParsedFile['chunks'][number],
+    ]);
+    const result = await runChecks(makeCtx({ files: [file], enabled: ['RH003'] }));
+    expect(result.filter(f => f.verifierId === 'RH003' && f.line === 5)).toHaveLength(1);
+  });
+
+  it('does NOT suppress using old coordinates when a shifted hunk contains another finding line', async () => {
+    const file = makeFile('src/calc.test.ts', [
+      {
+        content: '',
+        changes: [
+          { type: 'normal', content: ' # proctor-ignore: RH003 reason: intentional', ln2: 4 } as unknown as ParsedFile['chunks'][number]['changes'][number],
+          { type: 'del', content: '- const old = 1;', ln: 5 } as unknown as ParsedFile['chunks'][number]['changes'][number],
+        ],
+      } as unknown as ParsedFile['chunks'][number],
+      {
+        content: '',
+        changes: [
+          { type: 'add', content: '+ it.skip("test", () => {})', ln: 5 } as unknown as ParsedFile['chunks'][number]['changes'][number],
+        ],
+      } as unknown as ParsedFile['chunks'][number],
+    ]);
+    const result = await runChecks(makeCtx({ files: [file], enabled: ['RH003'] }));
+    expect(result.filter(f => f.verifierId === 'RH003' && f.line === 5)).toHaveLength(1);
+  });
+  it('suppresses an unknown verifier when old and new coordinates match within one chunk', async () => {
+    const verifier = {
+      id: 'ZZ998',
+      severity: 'error' as const,
+      run: () => [{
+        verifierId: 'ZZ998',
+        severity: 'error' as const,
+        file: 'src/calc.test.ts',
+        line: 5,
+        message: 'finding',
+        suggestion: 'fix',
+      }],
+    };
+    VERIFIERS.push(verifier);
+    try {
+      const file = makeFile('src/calc.test.ts', [{
+        content: '',
+        changes: [
+          { type: 'normal', content: ' # proctor-ignore: ZZ998 reason: committed exception', ln1: 4, ln2: 4 } as unknown as ParsedFile['chunks'][number]['changes'][number],
+          { type: 'del', content: '- old line', ln: 5 } as unknown as ParsedFile['chunks'][number]['changes'][number],
+          { type: 'add', content: '+ new line', ln: 5 } as unknown as ParsedFile['chunks'][number]['changes'][number],
+        ],
+      } as unknown as ParsedFile['chunks'][number]]);
+      const result = await runChecks(makeCtx({ files: [file], enabled: ['ZZ998'] }));
+      expect(result).toHaveLength(0);
+    } finally {
+      VERIFIERS.pop();
+    }
+  });
+
+  it.each([
+    [false, 1],
+    [true, 0],
+  ])('uses RH003 new coordinates for block-commented declarations (local marker: %s)', async (hasLocalMarker, expectedFindings) => {
+    const localMarker = hasLocalMarker
+      ? '// proctor-ignore: RH003 reason: intentional'
+      : '// ordinary context line';
+    const file = parseDiff(`diff --git a/src/calc.test.ts b/src/calc.test.ts
+index 1111111..2222222 100644
+--- a/src/calc.test.ts
++++ b/src/calc.test.ts
+@@ -1,5 +1,12 @@
+ ${localMarker}
+ const before = 1;
++const inserted1 = 1;
++const inserted2 = 2;
++const inserted3 = 3;
++const inserted4 = 4;
++const inserted5 = 5;
++/*
+ test('legacy', () => {
+   expect(true).toBe(true);
+ });
++*/
+@@ -8,3 +15,2 @@
+ // proctor-ignore: RH003 reason: foreign old-coordinate marker
+-const removed = 1;
+ const after = 2;`)[0]!;
+    const result = await runChecks(makeCtx({ files: [file], enabled: ['RH003'] }));
+    expect(result.filter(f => f.verifierId === 'RH003' && f.file === 'src/calc.test.ts')).toHaveLength(expectedFindings);
+  });
+
 
   it('does NOT suppress when reason: is absent from proctor-ignore comment', async () => {
     // Marker is pre-existing (normal), eligible to suppress on temporal grounds alone, so this

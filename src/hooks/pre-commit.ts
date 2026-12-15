@@ -81,21 +81,34 @@ async function hasHusky(cwd: string): Promise<boolean> {
     return false; // ENOENT or parse failure
   }
 }
+const normalizeHook = (s: string): string =>
+  s.replace(/\r\n/g, '\n').split('\n').map(l => l.trimEnd()).filter(Boolean).join('\n');
+
 
 /**
  * If a pre-commit hook already exists at hookPath and isn't ours, copy it to
  * `<hookPath>.bak` before overwriting so the user's prior hook isn't silently lost.
  */
 async function backupForeignHook(hookPath: string): Promise<void> {
-  let existing: string;
+  let existing: Buffer;
   try {
-    existing = await readFile(hookPath, 'utf8');
-  } catch {
-    return; // no existing hook
+    existing = await readFile(hookPath);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+    throw new Error(`proctor: could not read existing pre-commit hook ${hookPath}: ${(error as Error).message}`);
   }
-  if (existing.includes('proctor')) return; // already ours (any version), safe to overwrite
-  await writeFile(hookPath + '.bak', existing, 'utf8');
-  process.stderr.write(`proctor: existing pre-commit hook backed up to ${hookPath}.bak, merge it manually if you still need it\n`);
+  if (normalizeHook(existing.toString('utf8')) === normalizeHook(preCommitHookContent())) return;
+
+  const backupPath = hookPath + '.bak';
+  try {
+    await writeFile(backupPath, existing, { flag: 'wx' });
+  } catch (error) {
+    const reason = (error as NodeJS.ErrnoException).code === 'EEXIST'
+      ? 'a backup already exists; merge it manually or move it before installing'
+      : `could not create backup: ${(error as Error).message}`;
+    throw new Error(`proctor: preserving existing pre-commit hook requires ${backupPath}, but ${reason}`);
+  }
+  process.stderr.write(`proctor: existing pre-commit hook backed up to ${backupPath}, merge it manually if you still need it\n`);
 }
 
 /**
@@ -144,9 +157,7 @@ export async function installPreCommitHook(cwd: string): Promise<string> {
  * hook a user has extended with their own commands is not proctor's and stays.
  */
 export async function removePreCommitHook(cwd: string, dryRun: boolean): Promise<string | undefined> {
-  const normalize = (s: string): string =>
-    s.replace(/\r\n/g, '\n').split('\n').map(l => l.trimEnd()).filter(Boolean).join('\n');
-  const ours = normalize(preCommitHookContent());
+  const ours = normalizeHook(preCommitHookContent());
 
   const gitHooks = gitHooksDir(cwd);
   const candidates = [join(cwd, '.husky', 'pre-commit')];
@@ -158,7 +169,7 @@ export async function removePreCommitHook(cwd: string, dryRun: boolean): Promise
     } catch {
       continue;
     }
-    if (normalize(existing) !== ours) continue;
+    if (normalizeHook(existing) !== ours) continue;
     if (!dryRun) await rm(hookPath, { force: true });
     return hookPath;
   }

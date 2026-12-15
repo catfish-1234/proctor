@@ -7,6 +7,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- The Claude Code and Cursor plugins run the exact package version they declare and no
+  longer wait for an interactive `npx` prompt.
+- RH003 detects JavaScript and TypeScript tests changed to title-only declarations and
+  calls to `pending()` inside test callbacks.
+
+- `badge` checks the same changes as `check`, including staged and untracked files.
+  Both commands see working-tree edits made before the first commit.
+- An inline exception in one file or diff hunk no longer hides a finding in another.
+  Text beginning with `Subproject commit` no longer makes a source file look like a submodule.
+- Setup and uninstall protect edited rulesets and custom hooks. Setup will not overwrite an
+  existing hook backup. `drift-check` now reports missing rulesets recorded at install time.
+
 ## [2.2.1] - 2026-12-02
 
 ### Changed

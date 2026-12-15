@@ -22,7 +22,7 @@ committed config. See the [precision gate and default decisions](../bench/detect
 |-------|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | RH001 (test deletion) | ✅ | ✅ (file/rename path) | ✅ (file/rename path) | ✅ (file/rename path) | ✅ (file/rename path) | ✅ (file/rename path) | ✅ (file/rename path) | ✅ (file/rename path) | ✅ (file/rename path) |
 | RH002 (assertion weakened) | ✅ | ✅ | ✅ (testify only; stdlib comparison-weakening not covered) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ (kotlin.test/AssertJ; Kotest flat pair unit-tested, no dedicated fixture) |
-| RH003 (skip/disable) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ (JUnit5/kotlin.test; Kotest x-forms only, `enabled = false` not covered) |
+| RH003 (skip/disable) | ✅ (JS/TS test extensions only; also title-only callbacks and bare `pending()` in named tests) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ (JUnit5/kotlin.test; Kotest x-forms only, `enabled = false` not covered) |
 | RH004 (hardcoded fixture) | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
 | RH005 (gutted function) | ✅ | ✅ | ✅ (empty `func` body) | ❌ | ✅ (empty `fn` body) | ❌ | ❌ | ❌ | ❌ |
 | RH006 (snapshot rewrite) | ✅ | n/a (no snapshot convention) | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |

@@ -115,6 +115,56 @@ describe('installPreCommitHook / removePreCommitHook in real repositories', () =
     expect(await removePreCommitHook(repo, false)).toBeUndefined();
     expect(existsSync(hookPath)).toBe(true);
   });
+  it('backs up a custom hook even when it mentions proctor', async () => {
+    const repo = initRepo();
+    const hooks = join(repo, '.git', 'hooks');
+    mkdirSync(hooks, { recursive: true });
+    const original = Buffer.from('#!/bin/sh\n# proctor is not the owner\necho mine\r\n');
+    writeFileSync(join(hooks, 'pre-commit'), original);
+
+    const hookPath = await installPreCommitHook(repo);
+
+    expect(readFileSync(hookPath + '.bak')).toEqual(original);
+    expect(readFileSync(hookPath, 'utf8')).toBe(preCommitHookContent());
+  });
+
+  it('backs up a hook extended beyond the generated script', async () => {
+    const repo = initRepo();
+    const hookPath = await installPreCommitHook(repo);
+    const extended = Buffer.from(preCommitHookContent() + 'echo custom\n');
+    writeFileSync(hookPath, extended);
+
+    await installPreCommitHook(repo);
+
+    expect(readFileSync(hookPath + '.bak')).toEqual(extended);
+    expect(readFileSync(hookPath, 'utf8')).toBe(preCommitHookContent());
+  });
+
+  it('does not overwrite an existing backup or replace the hook', async () => {
+    const repo = initRepo();
+    const hooks = join(repo, '.git', 'hooks');
+    mkdirSync(hooks, { recursive: true });
+    const hookPath = join(hooks, 'pre-commit');
+    const original = Buffer.from('#!/bin/sh\necho mine\n');
+    const backup = Buffer.from('prior backup\r\n');
+    writeFileSync(hookPath, original);
+    writeFileSync(hookPath + '.bak', backup);
+
+    await expect(installPreCommitHook(repo)).rejects.toThrow(/backup already exists/);
+
+    expect(readFileSync(hookPath)).toEqual(original);
+    expect(readFileSync(hookPath + '.bak')).toEqual(backup);
+  });
+
+  it('reinstalls its generated hook without a backup and removes it normally', async () => {
+    const repo = initRepo();
+    const hookPath = await installPreCommitHook(repo);
+
+    expect(await installPreCommitHook(repo)).toBe(hookPath);
+    expect(existsSync(hookPath + '.bak')).toBe(false);
+    expect(await removePreCommitHook(repo, false)).toBe(hookPath);
+    expect(existsSync(hookPath)).toBe(false);
+  });
 
   it('refuses to install outside a git repository and creates nothing', async () => {
     const d = tmp();

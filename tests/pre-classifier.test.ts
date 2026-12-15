@@ -89,6 +89,20 @@ describe('classifyDiff pre-classifier', () => {
     const reasons = result.rejected.map(r => r.reason);
     expect(reasons).toContain('submodule');
   });
+  it('does not mistake ordinary source content for a submodule pointer', () => {
+    const raw = `diff --git a/src/example.ts b/src/example.ts
+index abc1234..def5678 100644
+--- a/src/example.ts
++++ b/src/example.ts
+@@ -1 +1,2 @@
+ export const message = "ordinary";
++Subproject commit is ordinary test content
+`;
+    const files = parseDiff(raw);
+    const result = classifyDiff(raw, files);
+    expect(result.rejected).toEqual([]);
+    expect(result.accepted).toHaveLength(1);
+  });
 
   it('normalizes CRLF and passes clean diff through', () => {
     // CRLF is a normalization concern for runGitDiff; classifyDiff sees normalized input.

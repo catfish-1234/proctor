@@ -1,8 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createHash } from 'node:crypto';
 import { AGENT_ADAPTERS, type AgentAdapter } from './registry.js';
-import { readManifest } from './manifest.js';
+import { readManifest, hashAdapterContent } from './manifest.js';
 import { extractBlock } from './block.js';
 
 export interface DriftCheckResult {
@@ -10,18 +9,12 @@ export interface DriftCheckResult {
   checked: string[];
 }
 
-// Normalize CRLF before hashing: git autocrlf checkouts on Windows rewrite deployed adapter
-// files to CRLF while the packaged canonical stays LF, which would flag every adapter as
-// drifted. Line-ending churn isn't drift; any content change still is.
-function sha256(content: string): string {
-  return createHash('sha256').update(content.replace(/\r\n/g, '\n')).digest('hex');
-}
 
 /**
  * Compares every deployed agent adapter file against the canonical SKILL.md
- * content by sha256 hash. Adapters that were never installed (ENOENT) are
- * skipped, an absent file is not "drifted", it's simply not deployed yet.
- * Other read errors are surfaced to stderr but do not stop the scan.
+ * content by sha256 hash. Absent files are skipped unless the manifest records
+ * that proctor installed them. Other read errors are surfaced to stderr and
+ * recorded adapters are reported as drifted.
  *
  * Each adapter's expected content is computed PER ADAPTER inside the loop,
  * `adapter.transform(canonical)` when present, else raw `canonical`, so a
@@ -56,11 +49,15 @@ export async function checkAdapterDrift(
     try {
       content = await readFile(path, 'utf8');
     } catch (err: unknown) {
+      const recorded = adapter.shared
+        ? manifest.written[adapter.id] === true
+        : manifest.files?.[adapter.id] !== undefined;
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
-        // Not installed, not drifted.
+        if (recorded) drifted.push(path);
         continue;
       }
       process.stderr.write(`proctor: failed to read ${path}: ${String(err)}\n`);
+      if (recorded) drifted.push(path);
       continue;
     }
     checked.push(path);
@@ -74,11 +71,11 @@ export async function checkAdapterDrift(
         if (manifest.written[adapter.id]) drifted.push(path);
         continue;
       }
-      if (sha256(block) !== sha256(expected.trim())) drifted.push(path);
+      if (hashAdapterContent(block) !== hashAdapterContent(expected.trim())) drifted.push(path);
       continue;
     }
 
-    if (sha256(content) !== sha256(expected)) {
+    if (hashAdapterContent(content) !== hashAdapterContent(expected)) {
       drifted.push(path);
     }
   }

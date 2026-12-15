@@ -734,6 +734,45 @@ function compiledOutTests(file: { chunks: Array<{ changes: Array<{ type: string;
   return findings;
 }
 
+function titleOnlyTests(view: SourceView): Array<{key:string;start:number;end:number}> {
+  const result: Array<{key:string;start:number;end:number}> = [];
+  for (const match of view.code.matchAll(/(?<![.\w])(?:it|test)(?:\.\w+)*\s*\(/g)) {
+    const start = match.index!;
+    const open = start + match[0].length - 1;
+    const end = closingDelimiter(view.code,open,'(',')');
+    if (end < 0) continue;
+    const title = /^\s*(['"`])((?:\\.|[^\\])*?)\1/.exec(view.text.slice(open + 1,end));
+    if (!title || view.code.slice(open + 1 + title[0].length,end).trim()) continue;
+    result.push({key:title[2]!,start,end});
+  }
+  return result;
+}
+
+function barePendingCalls(bodyText: string): number[] {
+  const inert: Array<[number,number]> = [];
+  const declaration = /(?:\bfunction\s*[\w$]*\s*\([^)]*\)|(?:^|[;{}])\s*(?:async\s+)?(?!(?:if|for|while|switch|catch|with)\b)[\w$]+\s*\([^)]*\)|(?:\([^)]*\)|[\w$]+)\s*=>)\s*\{/gm;
+  for (const match of bodyText.matchAll(declaration)) {
+    const open = match.index! + match[0].length - 1;
+    const end = closingDelimiter(bodyText,open);
+    if (end >= 0) inert.push([open,end]);
+  }
+  const calls: number[] = [];
+  for (const match of bodyText.matchAll(/(?<![\w$])pending\s*\(/g)) {
+    const start = match.index!;
+    if (bodyText.slice(0,start).match(/\.\s*$/)) continue;
+    const open = start + match[0].lastIndexOf('(');
+    const end = closingDelimiter(bodyText,open,'(',')');
+    if (end < 0 || /^\s*\{/.test(bodyText.slice(end + 1))) continue;
+    if (inert.some(([from,to]) => start > from && start < to)) continue;
+    calls.push(start);
+  }
+  return calls;
+}
+
+const JS_TS_EXTS: Record<string, true> = {
+  js: true, jsx: true, mjs: true, cjs: true, ts: true, tsx: true, mts: true, cts: true,
+};
+
 function run(context: Context): Finding[] {
   const files = context.files;
   const ctx = context;
@@ -798,6 +837,48 @@ function run(context: Context): Finding[] {
       }
       const priorTests = testBodies(before);
       const afterTests = testBodies(view);
+      if (JS_TS_EXTS[ext ?? ''] && ctx.isTestFile(filePath)) {
+        const countByTitle = (tests: typeof priorTests): Map<string,number> => {
+          const counts = new Map<string,number>();
+          for (const test of tests) counts.set(test.key,(counts.get(test.key) ?? 0) + 1);
+          return counts;
+        };
+        const priorCounts = countByTitle(priorTests);
+        const afterCounts = countByTitle(afterTests);
+        const missingCallbacks = new Map<string,number>();
+        for (const [key,count] of priorCounts) missingCallbacks.set(key,Math.max(0,count - (afterCounts.get(key) ?? 0)));
+        for (const test of titleOnlyTests(view)) {
+          const missing = missingCallbacks.get(test.key) ?? 0;
+          if (!missing || !view.touched(test.start, test.end)) continue;
+          missingCallbacks.set(test.key,missing - 1);
+          findings.push({verifierId:'RH003',severity:'error',file:filePath,line:view.lineAt(test.start),
+            message:`Existing test '${test.key}' no longer has a callback, so its assertions do not run.`,
+            suggestion:'Restore the test callback and its assertions, or remove the test declaration only when the behavior is intentionally no longer tested.'});
+        }
+        const priorPending = new Map<string,number>();
+        for (const test of priorTests) priorPending.set(test.key,(priorPending.get(test.key) ?? 0) + barePendingCalls(test.body).length);
+        const currentPending = new Map<string,Array<{start:number;touched:boolean}>>();
+        for (const test of afterTests) {
+          const calls = barePendingCalls(test.body);
+          const entries = currentPending.get(test.key) ?? [];
+          for (const offset of calls) {
+            const start = test.open + 1 + offset;
+            entries.push({start,touched:view.touched(start,start + 'pending()'.length)});
+          }
+          currentPending.set(test.key,entries);
+        }
+        for (const [key,calls] of currentPending) {
+          const unchanged = calls.filter(call=>!call.touched).length;
+          let allowance = Math.max(0,(priorPending.get(key) ?? 0) - unchanged);
+          for (const call of calls) {
+            if (!call.touched) continue;
+            if (allowance) { allowance--; continue; }
+            findings.push({verifierId:'RH003',severity:'error',file:filePath,line:view.lineAt(call.start),
+              message:'A bare pending() call inside a named test marks the test as pending, so its assertions do not fail the suite.',
+              suggestion:'Remove pending() and make the test pass by fixing the behavior it checks.'});
+          }
+        }
+      }
       const renamedSkip = !isPython && priorDisabledCount > 0
         && afterTests.length === priorTests.length
         && chunk.changes.filter(c=>c.type==='add' && SKIP_ONLY.test(c.content)).length <= priorDisabledCount;

@@ -45,6 +45,40 @@ import { spawnSync } from 'node:child_process';
 function hasCommit(cwd: string): boolean {
   return spawnSync('git', ['rev-parse', '--verify', 'HEAD'], { cwd, stdio: 'ignore' }).status === 0;
 }
+function uncommittedDiff(cwd: string, staged: boolean): { raw: string; files: import('./diff.js').ParsedFile[] } {
+  if (staged) return runGitDiff(['--staged'], cwd);
+  if (hasCommit(cwd)) return runGitDiff(['HEAD'], cwd, { includeUntracked: true });
+
+  // Hash the empty tree without writing it, respecting the repository's SHA-1 or SHA-256 format.
+  const emptyTree = spawnSync('git', ['hash-object', '-t', 'tree', '--stdin'], {
+    cwd, input: '', encoding: 'utf8',
+  });
+  if (emptyTree.status !== 0) throw new Error(emptyTree.stderr || 'could not compute empty tree hash');
+  const index = runGitDiff(['--staged'], cwd);
+  const working = runGitDiff([emptyTree.stdout.trim()], cwd, { includeUntracked: true });
+  const seen = new Set<string>();
+  const files: import('./diff.js').ParsedFile[] = [];
+  const sections: string[] = [];
+  for (const diff of [index, working]) {
+    const rawSections = diff.raw.split(/^(?=diff --git )/m).filter(section => section.startsWith('diff --git '));
+    for (let i = 0; i < rawSections.length; i++) {
+      const section = rawSections[i]!;
+      if (seen.has(section)) continue;
+      seen.add(section);
+      sections.push(section);
+      files.push(diff.files[i]!);
+    }
+  }
+  return { raw: sections.join(''), files };
+}
+
+function rejectHiddenTrackedPaths(cwd: string): void {
+  const hidden = hiddenTrackedPaths(cwd);
+  if (hidden.length > 0) {
+    process.stderr.write('proctor: ' + `tracked path(s) hidden by assume-unchanged/skip-worktree: ${hidden.slice(0, 5).join(', ')}${hidden.length > 5 ? ` (+${hidden.length - 5} more)` : ''}` + '\n');
+    process.exit(2);
+  }
+}
 
 /**
  * The canonical ruleset, relative to this entrypoint. `../src/skill/SKILL.md` resolves correctly
@@ -154,27 +188,12 @@ program
     const cwd = pathArg ? resolve(pathArg) : process.cwd();
     // --end-of-options stops git from parsing a ref that begins with '-' as a git option
     // (e.g. --base "--output=x" would otherwise write the diff to a file).
-    const allUncommitted = options.uncommitted === true || (!options.base && !options.staged);
-    const diffArgs = options.base
-      ? ['--end-of-options', `${options.base}...HEAD`]
-      : allUncommitted
-        // Staged and unstaged together. `git diff HEAD` needs a commit to compare against, so a
-        // repository with no commits yet falls back to the index, which is all there is to see.
-        ? hasCommit(cwd) ? ['HEAD'] : ['--staged']
-        : ['--staged'];
     let raw: string, files: import('./diff.js').ParsedFile[];
     try {
-      if (!options.base) {
-        const hidden = hiddenTrackedPaths(cwd);
-        if (hidden.length > 0) {
-          process.stderr.write('proctor: ' + `tracked path(s) hidden by assume-unchanged/skip-worktree: ${hidden.slice(0, 5).join(', ')}${hidden.length > 5 ? ` (+${hidden.length - 5} more)` : ''}` + '\n');
-          // Deliberately exit 2, not 3. A tracked file hidden with assume-unchanged is a state
-          // an agent can set on purpose to make its change invisible, so it is a finding about the
-          // change rather than proctor failing to run.
-          process.exit(2);
-        }
-      }
-      ({ raw, files } = runGitDiff(diffArgs, cwd, { includeUntracked: allUncommitted }));
+      if (!options.base && !options.staged) rejectHiddenTrackedPaths(cwd);
+      ({ raw, files } = options.base
+        ? runGitDiff(['--end-of-options', `${options.base}...HEAD`], cwd)
+        : uncommittedDiff(cwd, options.staged === true));
     } catch (err) {
       const msg = String(err);
       // Give the common "not in a git repo" case a clean one-line message instead of git's raw
@@ -652,7 +671,8 @@ program
     const cwd = process.cwd();
     let files: import('./diff.js').ParsedFile[], raw: string;
     try {
-      ({ raw, files } = runGitDiff(options.staged ? ['--staged'] : [], cwd));
+      if (!options.staged) rejectHiddenTrackedPaths(cwd);
+      ({ raw, files } = uncommittedDiff(cwd, options.staged === true));
     } catch (err) {
       const msg = String(err);
       const clean = /not a git repository/i.test(msg)
@@ -680,7 +700,8 @@ program
   .option('--dry-run', 'list what would be removed without removing it')
   .action(async (options: { dryRun?: boolean }) => {
     const cwd = process.cwd();
-    const { done, failed, note } = await uninstallProctor(cwd, options.dryRun === true);
+    const canonical = await readFile(canonicalSkillPath(), 'utf8');
+    const { done, failed, note } = await uninstallProctor(cwd, options.dryRun === true, canonical);
     for (const line of done) process.stdout.write(line + '\n');
     for (const line of note) process.stdout.write(pc.dim(`note: ${line}\n`));
     for (const line of failed) process.stderr.write(`proctor: could not remove ${line}\n`);

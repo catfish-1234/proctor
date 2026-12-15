@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { describe, it, expect } from 'vitest';
 import { checkAdapterDrift } from '../src/adapters/drift-check.js';
 import { AGENT_ADAPTERS, type AgentAdapter } from '../src/adapters/registry.js';
-import { recordWritten } from '../src/adapters/manifest.js';
+import { recordFile, recordWritten } from '../src/adapters/manifest.js';
 import { upsertBlock } from '../src/adapters/block.js';
 
 const CLI = resolve(process.cwd(), 'dist/cli.js');
@@ -193,6 +193,24 @@ describe('checkAdapterDrift (unit)', () => {
       rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it('reports a recorded dedicated adapter that cannot be read as drifted', async () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'proctor-test-'));
+    try {
+      const adapter: AgentAdapter = {
+        id: 'fake-dedicated', displayName: 'Fake Dedicated', relativePath: 'dedicated/rules.md', scriptable: false,
+      };
+      const adapterPath = join(tmpDir, adapter.relativePath);
+      mkdirSync(adapterPath, { recursive: true });
+      await recordFile(tmpDir, adapter.id, 'canonical content\n');
+
+      const { drifted, checked } = await checkAdapterDrift(tmpDir, 'canonical content\n', [adapter]);
+      expect(drifted).toContain(adapterPath);
+      expect(checked).not.toContain(adapterPath);
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('drift-check CLI (smoke)', () => {
@@ -241,6 +259,23 @@ describe('drift-check CLI (smoke)', () => {
 
       const skillPath = join(tmpDir, '.claude', 'skills', 'proctor', 'SKILL.md');
       appendFileSync(skillPath, '\nmutated\n', 'utf8');
+
+      const drift = spawnSync('node', [CLI, 'drift-check'], { cwd: tmpDir, encoding: 'utf8' });
+      expect(drift.status).toBe(1);
+      expect(drift.stderr).toContain(skillPath);
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('exits 1 and names a dedicated rules file deleted after install', () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'proctor-test-'));
+    try {
+      const install = spawnSync('node', [CLI, 'install-skill', '--all'], { cwd: tmpDir, encoding: 'utf8' });
+      expect(install.status).toBe(0);
+
+      const skillPath = join(tmpDir, '.claude', 'skills', 'proctor', 'SKILL.md');
+      rmSync(skillPath);
 
       const drift = spawnSync('node', [CLI, 'drift-check'], { cwd: tmpDir, encoding: 'utf8' });
       expect(drift.status).toBe(1);

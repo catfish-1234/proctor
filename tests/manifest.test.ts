@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync } from 'no
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { describe, it, expect } from 'vitest';
-import { readManifest, recordWritten, MANIFEST_FILENAME } from '../src/adapters/manifest.js';
+import { readManifest, recordFile, recordWritten, MANIFEST_FILENAME, writeManifest } from '../src/adapters/manifest.js';
 
 describe('adapter install-provenance manifest', () => {
   it('reads as empty when the manifest file does not exist', async () => {
@@ -32,6 +32,55 @@ describe('adapter install-provenance manifest', () => {
       writeFileSync(join(tmpDir, MANIFEST_FILENAME), JSON.stringify(['not', 'the', 'right', 'shape']), 'utf8');
       const manifest = await readManifest(tmpDir);
       expect(manifest).toEqual({ written: {} });
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('strict reads accept a missing manifest as empty', async () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'proctor-test-'));
+    try {
+      expect(await readManifest(tmpDir, true)).toEqual({ written: {} });
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses to record provenance over conflict-marker content', async () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'proctor-test-'));
+    const conflict = '<<<<<<< HEAD\\n{\\n=======\\n}\\n>>>>>>> branch\\n';
+    try {
+      writeFileSync(join(tmpDir, MANIFEST_FILENAME), conflict, 'utf8');
+      await expect(recordWritten(tmpDir, 'qodo')).rejects.toThrow(/repair or remove it/);
+      expect(readFileSync(join(tmpDir, MANIFEST_FILENAME), 'utf8')).toBe(conflict);
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses to write manifests with invalid provenance maps', async () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'proctor-test-'));
+    const malformed = 'not valid json {{{';
+    try {
+      writeFileSync(join(tmpDir, MANIFEST_FILENAME), malformed, 'utf8');
+      await expect(recordFile(tmpDir, 'codex', 'canonical content')).rejects.toThrow(/repair or remove it/);
+      await expect(writeManifest(tmpDir, { written: {}, created: { qodo: false } } as never))
+        .rejects.toThrow(/repair or remove it/);
+      expect(readFileSync(join(tmpDir, MANIFEST_FILENAME), 'utf8')).toBe(malformed);
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('records non-shared adapter content for ownership checks', async () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'proctor-test-'));
+    try {
+      await recordFile(tmpDir, 'codex', 'canonical content\n');
+      const firstHash = (await readManifest(tmpDir)).files?.codex;
+      await recordFile(tmpDir, 'codex', 'canonical content\r\n');
+      const manifest = await readManifest(tmpDir);
+      expect(manifest.files?.codex).toMatch(/^[a-f0-9]{64}$/);
+      expect(manifest.files?.codex).toBe(firstHash);
     } finally {
       rmSync(tmpDir, { recursive: true, force: true });
     }

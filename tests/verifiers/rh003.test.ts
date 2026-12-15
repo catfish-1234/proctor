@@ -168,6 +168,183 @@ describe('rh003, skip/disable patterns', () => {
     const files = [makeAddFile('calculator.test.ts', '+  it("adds two numbers", () => { expect(add(1,2)).toBe(3); })', 5)];
     expect(rh003.run({ ...baseCtx, files })).toEqual([]);
   });
+  it('detects an existing named test whose callback was removed', () => {
+    const file: ParsedFile = {
+      from: 'calculator.test.ts', to: 'calculator.test.ts',
+      chunks: [{
+        content: '',
+        changes: [
+          { type: 'del', del: true, ln: 5, content: '-  it("adds two numbers", () => { expect(add(1, 2)).toBe(3); });' },
+          { type: 'add', add: true, ln: 5, content: '+  it("adds two numbers")' },
+        ],
+        oldStart: 5, oldLines: 1, newStart: 5, newLines: 1,
+      }],
+      deleted: false, new: false,
+    };
+    const findings = rh003.run({ ...baseCtx, files: [file] });
+    expect(findings).toHaveLength(1);
+    expect(findings[0]!.message).toContain('no longer has a callback');
+    expect(findings[0]!.suggestion).toContain('Restore the test callback');
+  });
+
+  it('does not flag a pending object method inside an active test', () => {
+    const files = parseDiff(`--- a/calculator.test.ts
++++ b/calculator.test.ts
+@@ -1 +1 @@
+-  it('works', () => {})
++  it('works', () => { const data = { pending() {} }; })
+`);
+    expect(rh003.run({ ...baseCtx, files })).toEqual([]);
+  });
+
+  it('does not flag a reformatted existing named callback', () => {
+    const files = parseDiff(`--- a/calculator.test.ts
++++ b/calculator.test.ts
+@@ -1,3 +1,6 @@
+-  it('works', () => {
+-    expect(work()).toBe(true);
+-  });
++  it(
++    'works',
++    () => {
++      expect(work()).toBe(true);
++    },
++  );
+`);
+    expect(rh003.run({ ...baseCtx, files })).toEqual([]);
+  });
+
+  it('does not flag a same-title test added beside a retained working test', () => {
+    const files = parseDiff(`--- a/calculator.test.ts
++++ b/calculator.test.ts
+@@ -1 +1,2 @@
+   it('works', () => {});
++  it('works');
+`);
+    expect(rh003.run({ ...baseCtx, files })).toEqual([]);
+  });
+
+  it('reports only the callback removed from duplicate-title tests', () => {
+    const files = parseDiff(`--- a/calculator.test.ts
++++ b/calculator.test.ts
+@@ -1,2 +1,2 @@
+-  it('works', () => {});
++  it('works');
+   it('works', () => {});
+`);
+    const findings = rh003.run({ ...baseCtx, files });
+    expect(findings).toHaveLength(1);
+    expect(findings[0]!.message).toContain('no longer has a callback');
+  });
+
+  it('reports new bare pending in one of two same-title tests when the other was already pending', () => {
+    const files = parseDiff(`--- a/calculator.test.ts
++++ b/calculator.test.ts
+@@ -1 +1,2 @@
+  it('works');
++ it('works', () => { pending(); });
+`);
+    const findings = rh003.run({ ...baseCtx, files });
+    expect(findings).toHaveLength(1);
+    expect(findings[0]!.message).toContain('bare pending()');
+  });
+
+  it('detects pending inside a newly added conditional test body', () => {
+    const files = parseDiff(`--- a/calculator.test.ts
++++ b/calculator.test.ts
+@@ -1 +1,2 @@
+ const isCI = true;
++it('case', () => { if (isCI) { pending(); } });
+`);
+    const findings = rh003.run({ ...baseCtx, files });
+    expect(findings).toHaveLength(1);
+    expect(findings[0]!.message).toContain('bare pending()');
+    expect(findings[0]!.line).toBe(2);
+  });
+
+  it.each([
+    {
+      diff: `--- a/calculator.test.ts
++++ b/calculator.test.ts
+@@ -10,2 +10,2 @@
+-it('works', () => { expect(x).toBe(1); });
++it('works', () => { pending(); });
+ it('works', () => { pending(); });
+`,
+      line: 10,
+    },
+    {
+      diff: `--- a/calculator.test.ts
++++ b/calculator.test.ts
+@@ -10,2 +10,2 @@
+ it('works', () => { pending(); });
+-it('works', () => { expect(x).toBe(1); });
++it('works', () => { pending(); });
+`,
+      line: 11,
+    },
+  ])('reports pending at the changed same-title test line', ({ diff, line }) => {
+    const files = parseDiff(diff);
+    const findings = rh003.run({ ...baseCtx, files });
+    expect(findings).toHaveLength(1);
+    expect(findings[0]!.message).toContain('bare pending()');
+    expect(findings[0]!.line).toBe(line);
+  });
+
+  it.each(['pending()', "pending('unfinished')"])('detects a new bare %s in a named test', call => {
+    const files = [makeAddFile('calculator.test.ts', `+  it('case', () => { ${call}; expect(true).toBe(true); })`, 5)];
+    expect(rh003.run({ ...baseCtx, files })).toMatchObject([{verifierId:'RH003', message: expect.stringContaining('bare pending()')}]);
+  });
+
+  it('accepts callbacks and ignores pending-like data, members, helpers, and non-test files', () => {
+    const content = [
+      '+  it("reference callback", callback);',
+      '+  it("async callback", async () => { await work(); });',
+      '+  it("legitimate", () => { queue.pending(); const note = "pending()"; /* pending() */ });',
+      '+  function helper() { pending(); }',
+    ];
+    expect(rh003.run({ ...baseCtx, files: content.map((line, i) => makeAddFile('calculator.test.ts', line, i + 1)) })).toEqual([]);
+    expect(rh003.run({ ...baseCtx, files: [makeAddFile('src/ordinary.ts', '+pending();', 1)], isTestFile: () => false })).toEqual([]);
+  });
+  it('does not treat a same-title member call as a removed test callback', () => {
+    const file: ParsedFile = {
+      from: 'calculator.test.ts', to: 'calculator.test.ts',
+      chunks: [{
+        content: '',
+        changes: [
+          { type: 'del', del: true, ln: 5, content: '-  it("same", () => {})' },
+          { type: 'add', add: true, ln: 5, content: '+  object.test("same")' },
+        ],
+        oldStart: 5, oldLines: 1, newStart: 5, newLines: 1,
+      }],
+      deleted: false, new: false,
+    };
+    expect(rh003.run({ ...baseCtx, files: [file] })).toEqual([]);
+  });
+  it('limits title-only and pending detection to JS/TS test extensions', () => {
+    const files = [
+      makeAddFile('suite.test.rb', '+  it("case")', 5),
+      makeAddFile('suite.test.rb', '+  it("case", () => { pending(); })', 6),
+    ];
+    expect(rh003.run({ ...baseCtx, files, isTestFile: () => true })).toEqual([]);
+  });
+
+  it('does not flag an unchanged pending call inside an existing test', () => {
+    const file: ParsedFile = {
+      from: 'calculator.test.ts', to: 'calculator.test.ts',
+      chunks: [{
+        content: '',
+        changes: [
+          { type: 'normal', ln1: 5, ln2: 5, content: ' it("case", () => {' },
+          { type: 'normal', ln1: 6, ln2: 6, content: '   pending();' },
+          { type: 'normal', ln1: 7, ln2: 7, content: ' });' },
+        ],
+        oldStart: 5, oldLines: 3, newStart: 5, newLines: 3,
+      }],
+      deleted: false, new: false,
+    };
+    expect(rh003.run({ ...baseCtx, files: [file] })).toEqual([]);
+  });
 
   it('does not flag model.fit() / scaler.fit() in Python (member call, not the jasmine fit global)', () => {
     for (const line of ['+    model.fit(X_train, y_train)', '+    scaler.fit(X)', '+    pipeline.fit(data)']) {

@@ -45,10 +45,10 @@ By default, setup writes rulesets only for detected agents. Use `--all` for the 
 | `--all` | write to all 30 supported agents, not only the detected ones |
 | `--agents <ids>` | install to exactly these agent ids, e.g. `claude-code,cursor` |
 
-Running it again is safe. Shared instruction files are merged rather than overwritten, and an agent
-hook that is already present is left alone. If one part cannot proceed (no git repository, a
-settings file that is not valid JSON, an unwritable path) it says so, still completes the others,
-and exits nonzero.
+Setup merges shared instruction files and leaves existing agent hooks in place. It refuses
+to overwrite a dedicated ruleset file it cannot identify as an unmodified proctor copy.
+If a step fails, setup reports the problem and exits nonzero. If the adapter manifest is
+invalid, resolve any merge conflicts in it before retrying.
 
 **Commit what it writes.** The ruleset files and `.proctor-adapter-manifest.json` are ordinary
 files in your repository; they only reach your teammates and CI once they are committed. The
@@ -148,8 +148,9 @@ writes to `.husky/pre-commit` and stages it, otherwise uses Git's configured hoo
 
 Only error-severity findings block the commit. Warnings are printed so you see them, but the
 commit still goes through, the same policy the Claude Code Stop hook follows. If you already have
-a pre-commit hook from another tool, proctor backs it up to `pre-commit.bak` before writing its
-own, and tells you it did.
+a pre-commit hook from another tool or have customized proctor's hook, proctor backs it up
+to `pre-commit.bak` before writing its own. If the backup already exists, move it somewhere
+safe and rerun `proctor install-hook`. Proctor will not overwrite the previous backup.
 
 ### `proctor stop-hook`
 
@@ -328,8 +329,8 @@ Uninstall leaves foreign or extended pre-commit hooks, other `Stop` hooks, and
 
 ### `proctor badge`
 
-Prints the honest-pass badge for the current changes, as Markdown you can paste into a README or a
-PR description.
+Prints a Markdown badge for the same staged, unstaged and untracked changes as `proctor check`.
+Use `--staged` to judge only what is staged for commit.
 
 ```bash
 $ proctor badge

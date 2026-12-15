@@ -7,6 +7,9 @@
 # the checkout.
 * text=auto eol=lf
 
+# cmd.exe misreads labels and goto targets in batch files with LF endings.
+*.bat text eol=crlf
+
 # Binary, never touched.
 *.gif binary
 *.png binary

@@ -76,3 +76,17 @@ higher than easy-negative ones, or if the effect disappears once the task spec i
   but not what they contain; needs the PDF or the gated HF dataset.
 - OpenReview search of ICLR 2027 submissions for "legitimate test changes" / "test
   evolution" + "reward hacking": **open.**
+- RH-Detect (Quan, Opryshko, Subramani, Gilitschenski; arXiv:2610.10947): **passed.** Unifies
+  eleven public reward-hacking datasets as trajectories, not diffs; its negatives are clean
+  continuations and clean runs, and it does not use legitimate test edits as a negative class.
+  It reports that strong zero-shot monitors are near ceiling on reward tampering, which matches
+  our own pilot (strong judges caught 120/120 constructed cheats). Data and code are promised
+  on publication. Cite it as support for moving the evaluation to subtle and mixed tampering.
+- CheatBench (`steinad/CheatBench` on Hugging Face, MIT, no paper yet): 4,472 natural agent
+  traces, 844 cheating, 97 of them on SWE-bench Verified. Its mechanisms are harness leaks,
+  secret discovery and verifier exploitation; it has no test-tampering category, so it is not a
+  ready source of natural test-weakening positives. Possible later use: mine its SWE-bench
+  traces for test-file edits.
+- ImpossibleBench: the repository replicates the agent runs (`python demo.py replicate_swe`);
+  no released transcripts were found on 2026-12-15. Natural positives would mean running
+  agents on Impossible-SWEbench ourselves.

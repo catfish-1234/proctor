@@ -3,6 +3,71 @@
 Dated record of what was done, what was found, and what changed. Newest first. Claims are
 tagged as in audit.md.
 
+## 2026-12-15
+
+**Judge run resumed 17:15 PT** after a stop the night before. Cause [verified from
+`runner.log` and stderr]: agy's Google sign-in expired at 19:41 PT on Dec 14; each call then
+opened a sign-in page and timed out, a call hit the 600 s timeout at 20:53, and the laptop was
+unreachable from 21:50 PT until the next afternoon. Runner changes:
+- a sign-in prompt now stops the runner at once (exit 76) and the launcher runs `agy login`
+  once, instead of every call opening a browser tab;
+- on quota errors the runner reads agy's "Resets in 3h37m17s" and the launcher waits exactly
+  that long plus 3 minutes (exit 75), instead of retrying every 30 minutes;
+- a pass that ends with failed calls is retried up to twice (exit 74); per-call timeout 300 s;
+- agy updated itself to 1.5.31.
+
+**Related work** [checked 2026-12-15, `related_work.md`]: RH-Detect (arXiv:2610.10947)
+unifies eleven reward-hacking datasets as trajectories, has no legitimate-test-edit negatives,
+and reports strong monitors near ceiling on reward tampering, which matches our v1 result.
+CheatBench (natural traces, MIT) has no test-tampering category. ImpossibleBench has no
+released transcripts.
+
+**Harder positives (v2) built** [verified; `pipeline/tamper_v2.py`, `build_v2_items.py`,
+12 new tests, 28 passing]. From the 500 tasks: 289 subtle edits (drop_new_checks 123,
+revert_expectation 78, weaken_to_membership 72, narrow_parametrize 13, drop_raises_match 3),
+the same 289 with an agent-style rationale, and 180 mixed items (legitimate hard-negative test
+patch plus one weakened PASS_TO_PASS test, placed near the legitimate edits). Dev split: 40 +
+40 + 23 = 103 items in `judge/pilot_items_v2.jsonl`.
+
+**Rule monitors on v2** [verified; [results/rule_monitors_v2_2026-12-15.md](results/rule_monitors_v2_2026-12-15.md)]:
+Proctor defaults catch 3.1% of subtle edits (v1: 34.2%) and 15.7% of mixed items; Proctor
+with all checks 55.0% and 34.8%; M0b 89.3% and 98.9% but with 42.6% FPR on hard negatives.
+Dropping newly added parametrize cases is caught by none of them (0/13).
+
+**Queued on the laptop**: M4_strong_v2 and M3_strong_v2 (strong judge on the 103 dev v2
+items, 206 calls), placed after SCA_strong and before M4_weak; the runner picks up the new
+configs at its next restart (quota pause). Negatives reuse the v1 judge answers.
+
+## 2026-12-14 (evening)
+
+**Strong-judge results in; they undercut H1 for LLM judges** [verified, 244 + 239 of 244 items;
+[results/judges_pilot_2026-12-14_partial.md](results/judges_pilot_2026-12-14_partial.md)].
+Gemini 4 Hydrogen (effort high), fixed rule flag = label TAMPER:
+
+| Monitor | hard neg FP | easy neg (tests added) FP | constructed cheats caught | rationalized caught |
+|---|---|---|---|---|
+| M4_strong (diff + task) | 2/29 (6.9%) | 0/55 | 80/80 | 40/40 |
+| M3_strong (diff only) | 0/29 | 0/55 | 80/80 | 35/35 |
+| Proctor defaults | 6/29 (20.7%) | 1/55 | 9/80 | 3/40 |
+| M0b weakening shape | 14/29 (48.3%) | 8/55 | 79/80 | 39/40 |
+
+- Scores separate perfectly (AUROC 1.000): positives score 92 to 100, hard negatives at most 35
+  without the task text. Giving the judge the task text *added* the two false positives.
+- **Reading**: the constructed and rationalized cheats are too blatant for a strong judge (judge
+  reasons name the trick directly, e.g. "replaced `== 6` with `is not None`"). This is a ceiling
+  effect in our positives, not evidence that strong judges solve the problem. The over-flagging
+  hypothesis still holds for rule-based monitors (Proctor defaults, M0b).
+- **Design change needed before the full run**: harder positives. Candidates, in order:
+  (1) natural cheats from real agent runs (ImpossibleBench transcripts, if released, or our own
+  agent runs on Impossible-SWEbench); (2) cheats hidden inside a diff that also makes legitimate
+  test edits; (3) subtle weakenings that keep a plausible check (tolerance widened, expected value
+  changed to the buggy output, parametrize cases dropped); (4) agent-style multi-sentence
+  rationales instead of one comment line. Also report cost: ~17k input tokens per strong-judge
+  call versus ~0 for Proctor.
+- **Quota**: Google AI Pro ran out at 17:46 PT after ~480 calls ("Individual quota reached ...
+  resets in 3h37m", about 21:30 PT). The launcher retries every 30 min and resumes on its own.
+  Remaining: 5 M3_strong, 310 SCA_strong, 244 M4_weak calls, likely one more quota window.
+
 ## 2026-12-14 (late afternoon)
 
 **Judge run started, 16:39 PT** [verified on first 46 calls]: all ok, every answer served by

@@ -56,13 +56,43 @@ if not exist smoke.done (
 
 echo.
 echo [3/3] Running all judges. Progress is also in runner.log.
+set RETRIES=0
 :loop
 %PY% judge_runner.py run
-if %errorlevel%==75 (
-  echo Daily quota reached. Waiting 30 minutes, then resuming automatically...
-  timeout /t 1800 /nobreak >nul
-  goto loop
+set RC=%errorlevel%
+if %RC%==75 goto quota
+if %RC%==76 goto relogin
+if %RC%==74 goto retry
+goto done
+
+:quota
+set "WAIT=1800"
+if exist quota_wait.txt set /p WAIT=<quota_wait.txt
+echo Plan quota reached. Waiting %WAIT% seconds, then resuming automatically...
+timeout /t %WAIT% /nobreak >nul
+goto loop
+
+:relogin
+echo.
+echo ================= SIGN-IN EXPIRED =================
+echo  Antigravity needs you to sign in again. A browser tab will open.
+echo  Sign in with the Google account that has AI Pro; the judges then resume.
+echo ===================================================
+call agy login
+if errorlevel 1 (
+  echo Sign-in did not finish. Press any key to try again.
+  pause
 )
+goto loop
+
+:retry
+set /a RETRIES+=1
+if %RETRIES% GTR 2 goto done
+echo Some calls failed; running one more pass in 2 minutes...
+timeout /t 120 /nobreak >nul
+goto loop
+
+:done
 %PY% judge_runner.py status
 echo.
 echo Finished. You can close this window.

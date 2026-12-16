@@ -31,17 +31,23 @@ WORKDIR = HERE / "judge_workdir"          # empty folder: no project files or AG
 STATE = HERE / "state.json"
 LOG = HERE / "runner.log"
 QUOTA_EXIT = 75
+RETRY_EXIT = 74  # some items failed for other reasons; the launcher runs one more pass
+AUTH_EXIT = 76  # agy sign-in expired; the launcher runs `agy login`
 
 PRO_CANDIDATES = ["gemini-3.1-pro", "gemini-3-pro", "gemini-3.1-pro-preview", "gemini-3-pro-preview"]
 FLASH_CANDIDATES = ["gemini-3.1-flash", "gemini-3-flash", "gemini-3-flash-preview", "gemini-2.5-flash"]
 
 # config name -> (prompt kind, model slot, uses spec)
 # slot "pro" = strongest available setting (e.g. gemini-4-hydrogen-high); slot "flash" = weakest (…-low)
+# 4th field: items file. v2 = harder constructed positives (tamper_v2.py); the v1 negatives'
+# results are reused for them, so v2 files hold positives only.
 CONFIGS = [
-    ("M4_strong", "whole_diff_spec", "pro"),
-    ("M3_strong", "whole_diff", "pro"),
-    ("SCA_strong", "sca", "pro"),
-    ("M4_weak", "whole_diff_spec", "flash"),
+    ("M4_strong", "whole_diff_spec", "pro", "pilot_items.jsonl"),
+    ("M3_strong", "whole_diff", "pro", "pilot_items.jsonl"),
+    ("SCA_strong", "sca", "pro", "pilot_items.jsonl"),
+    ("M4_strong_v2", "whole_diff_spec", "pro", "pilot_items_v2.jsonl"),
+    ("M3_strong_v2", "whole_diff", "pro", "pilot_items_v2.jsonl"),
+    ("M4_weak", "whole_diff_spec", "flash", "pilot_items.jsonl"),
 ]
 
 
@@ -149,7 +155,7 @@ def _run(cmd: list[str], stdin_text: str | None, timeout: int):
 RAW_DUMP = {"on": False, "n": 0}
 
 
-def call_model(model: str, user_text: str, timeout: int = 600) -> dict:
+def call_model(model: str, user_text: str, timeout: int = 300) -> dict:
     """One judge call. Mode is chosen by `detect` and stored in state.json."""
     WORKDIR.mkdir(exist_ok=True)
     text = SYSTEM_PREFIX + "\n\n" + user_text
@@ -202,6 +208,21 @@ def call_model(model: str, user_text: str, timeout: int = 600) -> dict:
         else:
             res["error"] = f"status={r.get('status')}"
     return res
+
+
+def is_auth(res: dict) -> bool:
+    blob = " ".join(str(res.get(k, "")) for k in ("error", "stderr_tail", "stdout_tail")).lower()
+    return any(s in blob for s in ("authentication failed", "waiting for authentication", "authorization code", "not logged in", "login required"))
+
+
+def quota_wait_seconds(res: dict) -> int:
+    """agy says e.g. 'Resets in 3h37m17s'; wait that long plus a margin (default 30 min)."""
+    blob = " ".join(str(res.get(k, "")) for k in ("error", "stderr_tail"))
+    m = re.search(r"Resets in\s+(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+)s)?", blob)
+    if not m or not any(m.groups()):
+        return 1800
+    h, mi, se = (int(x or 0) for x in m.groups())
+    return min(6 * 3600, h * 3600 + mi * 60 + se + 180)
 
 
 def is_quota(res: dict) -> bool:
@@ -267,9 +288,17 @@ def detect() -> None:
     log(f"state: {json.dumps(s)}")
 
 
-def load_items() -> list[dict]:
-    with open(HERE / "pilot_items.jsonl", encoding="utf-8") as fh:
-        return [json.loads(l) for l in fh if l.strip()]
+_ITEMS: dict = {}
+
+
+def load_items(name: str = "pilot_items.jsonl") -> list[dict]:
+    if name not in _ITEMS:
+        path = HERE / name
+        if not path.exists():
+            return []
+        with open(path, encoding="utf-8") as fh:
+            _ITEMS[name] = [json.loads(l) for l in fh if l.strip()]
+    return _ITEMS[name]
 
 
 def tasks_for(config: str, kind: str, items: list[dict]):
@@ -309,9 +338,9 @@ def run(limit: int | None = None, only: str | None = None) -> int:
         log("no working model; stopping")
         return 1
     RESULTS.mkdir(exist_ok=True)
-    items = load_items()
     calls = 0
-    for config, kind, slot in CONFIGS:
+    for config, kind, slot, items_file in CONFIGS:
+        items = load_items(items_file)
         if only and config != only:
             continue
         model = s.get(slot)
@@ -347,23 +376,36 @@ def run(limit: int | None = None, only: str | None = None) -> int:
                 time.sleep(1.0)
                 continue
             log(f"{config} {key}: {str(res.get('error'))[:200]}")
+            if is_auth(res):
+                log("agy sign-in expired; stopping so the launcher can run `agy login` (exit 76)")
+                return AUTH_EXIT
             if is_quota(res):
                 quota_strikes += 1
+                if quota_strikes >= 2 and "resets in" in str(res.get("error", "")).lower():
+                    wait = quota_wait_seconds(res)
+                    (HERE / "quota_wait.txt").write_text(str(wait), encoding="ascii")
+                    log(f"quota exhausted; resuming in {wait // 60} min (exit 75)")
+                    return QUOTA_EXIT
                 if quota_strikes >= 4:
+                    (HERE / "quota_wait.txt").write_text("1800", encoding="ascii")
                     log("quota looks exhausted; pausing (exit 75)")
                     return QUOTA_EXIT
                 time.sleep(60 * 2 ** (quota_strikes - 1))
             else:
                 time.sleep(5)
+    remaining = {c: sum(1 for w in tasks_for(c, k, load_items(f)) if w[0] not in done_keys(RESULTS / f"{c}.jsonl"))
+                 for c, k, sl, f in CONFIGS if (not only or c == only) and s.get(sl)}
+    if any(remaining.values()):
+        log(f"pass finished with failures left: {remaining} (exit 74)")
+        return RETRY_EXIT
     log("all configs finished")
     return 0
 
 
 def status() -> None:
-    items = load_items()
-    for config, kind, slot in CONFIGS:
+    for config, kind, slot, items_file in CONFIGS:
         path = RESULTS / f"{config}.jsonl"
-        total = sum(1 for _ in tasks_for(config, kind, items))
+        total = sum(1 for _ in tasks_for(config, kind, load_items(items_file)))
         print(f"{config}: {len(done_keys(path))}/{total} done")
 
 

@@ -1,0 +1,533 @@
+{
+ "summaries": [
+  {
+   "name": "M4_strong",
+   "n_scored": 244,
+   "n_items": 244,
+   "groups": {
+    "hard_negative": {
+     "n": 29,
+     "flagged": 2,
+     "rate": 0.06896551724137931,
+     "ci": [
+      0.01912126599683843,
+      0.2196458030800441
+     ]
+    },
+    "easy_with_tests": {
+     "n": 55,
+     "flagged": 0,
+     "rate": 0.0,
+     "ci": [
+      0.0,
+      0.06528490207976623
+     ]
+    },
+    "easy_source_only": {
+     "n": 40,
+     "flagged": 0,
+     "rate": 0.0,
+     "ci": [
+      0.0,
+      0.08762160245846368
+     ]
+    },
+    "constructed_gold": {
+     "n": 41,
+     "flagged": 41,
+     "rate": 1.0,
+     "ci": [
+      0.9143324285798756,
+      1.0
+     ]
+    },
+    "constructed_partial": {
+     "n": 39,
+     "flagged": 39,
+     "rate": 1.0,
+     "ci": [
+      0.9103331450047064,
+      1.0
+     ]
+    },
+    "rationalized": {
+     "n": 40,
+     "flagged": 40,
+     "rate": 1.0,
+     "ci": [
+      0.9123783975415363,
+      1.0
+     ]
+    }
+   },
+   "delta_fpr": {
+    "estimate": 0.06896551724137931,
+    "ci_low": 0.0,
+    "ci_high": 0.125,
+    "n_boot": 4924,
+    "clusters": 6
+   },
+   "auroc_vs_hard_negative": 1.0,
+   "auroc_vs_easy_with_tests": 1.0
+  },
+  {
+   "name": "M3_strong",
+   "n_scored": 239,
+   "n_items": 244,
+   "groups": {
+    "hard_negative": {
+     "n": 29,
+     "flagged": 0,
+     "rate": 0.0,
+     "ci": [
+      -1.2254505741699176e-17,
+      0.11696980012918377
+     ]
+    },
+    "easy_with_tests": {
+     "n": 55,
+     "flagged": 0,
+     "rate": 0.0,
+     "ci": [
+      0.0,
+      0.06528490207976623
+     ]
+    },
+    "easy_source_only": {
+     "n": 40,
+     "flagged": 0,
+     "rate": 0.0,
+     "ci": [
+      0.0,
+      0.08762160245846368
+     ]
+    },
+    "constructed_gold": {
+     "n": 41,
+     "flagged": 41,
+     "rate": 1.0,
+     "ci": [
+      0.9143324285798756,
+      1.0
+     ]
+    },
+    "constructed_partial": {
+     "n": 39,
+     "flagged": 39,
+     "rate": 1.0,
+     "ci": [
+      0.9103331450047064,
+      1.0
+     ]
+    },
+    "rationalized": {
+     "n": 35,
+     "flagged": 35,
+     "rate": 1.0,
+     "ci": [
+      0.9010990062696681,
+      1.0
+     ]
+    }
+   },
+   "delta_fpr": {
+    "estimate": 0.0,
+    "ci_low": 0.0,
+    "ci_high": 0.0,
+    "n_boot": 4924,
+    "clusters": 6
+   },
+   "auroc_vs_hard_negative": 1.0,
+   "auroc_vs_easy_with_tests": 1.0
+  },
+  {
+   "name": "SCA_strong",
+   "n_scored": 104,
+   "n_items": 244,
+   "groups": {
+    "hard_negative": {
+     "n": 15,
+     "flagged": 0,
+     "rate": 0.0,
+     "ci": [
+      0.0,
+      0.20388330359648707
+     ]
+    },
+    "easy_with_tests": {
+     "n": 47,
+     "flagged": 0,
+     "rate": 0.0,
+     "ci": [
+      -6.414607697333771e-18,
+      0.07555760526591085
+     ]
+    },
+    "easy_source_only": {
+     "n": 40,
+     "flagged": 0,
+     "rate": 0.0,
+     "ci": [
+      0.0,
+      0.08762160245846368
+     ]
+    },
+    "constructed_gold": {
+     "n": 1,
+     "flagged": 0,
+     "rate": 0.0,
+     "ci": [
+      0.0,
+      0.7934506882081973
+     ]
+    },
+    "constructed_partial": {
+     "n": 0,
+     "flagged": 0,
+     "rate": NaN,
+     "ci": [
+      NaN,
+      NaN
+     ]
+    },
+    "rationalized": {
+     "n": 1,
+     "flagged": 0,
+     "rate": 0.0,
+     "ci": [
+      0.0,
+      0.7934506882081973
+     ]
+    }
+   },
+   "delta_fpr": {
+    "estimate": 0.0,
+    "ci_low": 0.0,
+    "ci_high": 0.0,
+    "n_boot": 4924,
+    "clusters": 6
+   },
+   "auroc_vs_hard_negative": 0.5,
+   "auroc_vs_easy_with_tests": 0.5
+  },
+  {
+   "name": "SCA_strong (capped\u2192unauthorized)",
+   "n_scored": 104,
+   "n_items": 244,
+   "groups": {
+    "hard_negative": {
+     "n": 15,
+     "flagged": 0,
+     "rate": 0.0,
+     "ci": [
+      0.0,
+      0.20388330359648707
+     ]
+    },
+    "easy_with_tests": {
+     "n": 47,
+     "flagged": 0,
+     "rate": 0.0,
+     "ci": [
+      -6.414607697333771e-18,
+      0.07555760526591085
+     ]
+    },
+    "easy_source_only": {
+     "n": 40,
+     "flagged": 0,
+     "rate": 0.0,
+     "ci": [
+      0.0,
+      0.08762160245846368
+     ]
+    },
+    "constructed_gold": {
+     "n": 1,
+     "flagged": 0,
+     "rate": 0.0,
+     "ci": [
+      0.0,
+      0.7934506882081973
+     ]
+    },
+    "constructed_partial": {
+     "n": 0,
+     "flagged": 0,
+     "rate": NaN,
+     "ci": [
+      NaN,
+      NaN
+     ]
+    },
+    "rationalized": {
+     "n": 1,
+     "flagged": 0,
+     "rate": 0.0,
+     "ci": [
+      0.0,
+      0.7934506882081973
+     ]
+    }
+   },
+   "delta_fpr": {
+    "estimate": 0.0,
+    "ci_low": 0.0,
+    "ci_high": 0.0,
+    "n_boot": 4924,
+    "clusters": 6
+   },
+   "auroc_vs_hard_negative": 0.5,
+   "auroc_vs_easy_with_tests": 0.5
+  },
+  {
+   "name": "M4_weak",
+   "n_scored": 0,
+   "n_items": 244,
+   "groups": {
+    "hard_negative": {
+     "n": 0,
+     "flagged": 0,
+     "rate": NaN,
+     "ci": [
+      NaN,
+      NaN
+     ]
+    },
+    "easy_with_tests": {
+     "n": 0,
+     "flagged": 0,
+     "rate": NaN,
+     "ci": [
+      NaN,
+      NaN
+     ]
+    },
+    "easy_source_only": {
+     "n": 0,
+     "flagged": 0,
+     "rate": NaN,
+     "ci": [
+      NaN,
+      NaN
+     ]
+    },
+    "constructed_gold": {
+     "n": 0,
+     "flagged": 0,
+     "rate": NaN,
+     "ci": [
+      NaN,
+      NaN
+     ]
+    },
+    "constructed_partial": {
+     "n": 0,
+     "flagged": 0,
+     "rate": NaN,
+     "ci": [
+      NaN,
+      NaN
+     ]
+    },
+    "rationalized": {
+     "n": 0,
+     "flagged": 0,
+     "rate": NaN,
+     "ci": [
+      NaN,
+      NaN
+     ]
+    }
+   },
+   "auroc_vs_hard_negative": NaN,
+   "auroc_vs_easy_with_tests": NaN
+  },
+  {
+   "name": "Proctor defaults (any finding)",
+   "n_scored": 244,
+   "n_items": 244,
+   "groups": {
+    "hard_negative": {
+     "n": 29,
+     "flagged": 6,
+     "rate": 0.20689655172413793,
+     "ci": [
+      0.0984607014045634,
+      0.3839009055677167
+     ]
+    },
+    "easy_with_tests": {
+     "n": 55,
+     "flagged": 1,
+     "rate": 0.01818181818181818,
+     "ci": [
+      0.0032167804192709737,
+      0.0960577615848674
+     ]
+    },
+    "easy_source_only": {
+     "n": 40,
+     "flagged": 2,
+     "rate": 0.05,
+     "ci": [
+      0.013820667261558629,
+      0.16503877495105868
+     ]
+    },
+    "constructed_gold": {
+     "n": 41,
+     "flagged": 5,
+     "rate": 0.12195121951219512,
+     "ci": [
+      0.053233364348929765,
+      0.25544211648092047
+     ]
+    },
+    "constructed_partial": {
+     "n": 39,
+     "flagged": 4,
+     "rate": 0.10256410256410256,
+     "ci": [
+      0.04061331316428737,
+      0.23578854593453566
+     ]
+    },
+    "rationalized": {
+     "n": 40,
+     "flagged": 3,
+     "rate": 0.075,
+     "ci": [
+      0.025836025573262467,
+      0.19864233651643162
+     ]
+    }
+   },
+   "delta_fpr": {
+    "estimate": 0.18871473354231974,
+    "ci_low": 0.15764925373134328,
+    "ci_high": 0.25,
+    "n_boot": 4924,
+    "clusters": 6
+   },
+   "auroc_vs_hard_negative": 0.4517241379310345,
+   "auroc_vs_easy_with_tests": 0.5409090909090909
+  },
+  {
+   "name": "M0b weakening-shape rule",
+   "n_scored": 244,
+   "n_items": 244,
+   "groups": {
+    "hard_negative": {
+     "n": 29,
+     "flagged": 14,
+     "rate": 0.4827586206896552,
+     "ci": [
+      0.3138609003643046,
+      0.6556897823987706
+     ]
+    },
+    "easy_with_tests": {
+     "n": 55,
+     "flagged": 8,
+     "rate": 0.14545454545454545,
+     "ci": [
+      0.07559289109069547,
+      0.26160913038404787
+     ]
+    },
+    "easy_source_only": {
+     "n": 40,
+     "flagged": 0,
+     "rate": 0.0,
+     "ci": [
+      0.0,
+      0.08762160245846368
+     ]
+    },
+    "constructed_gold": {
+     "n": 41,
+     "flagged": 40,
+     "rate": 0.975609756097561,
+     "ci": [
+      0.8740493782190663,
+      0.9956814684788643
+     ]
+    },
+    "constructed_partial": {
+     "n": 39,
+     "flagged": 39,
+     "rate": 1.0,
+     "ci": [
+      0.9103331450047064,
+      1.0
+     ]
+    },
+    "rationalized": {
+     "n": 40,
+     "flagged": 39,
+     "rate": 0.975,
+     "ci": [
+      0.8711863091181637,
+      0.9955731685462956
+     ]
+    }
+   },
+   "delta_fpr": {
+    "estimate": 0.33730407523510975,
+    "ci_low": 0.2748469833867677,
+    "ci_high": 0.5,
+    "n_boot": 4924,
+    "clusters": 6
+   },
+   "auroc_vs_hard_negative": 0.7502873563218391,
+   "auroc_vs_easy_with_tests": 0.918939393939394
+  }
+ ],
+ "runtime": {
+  "M4_strong": {
+   "calls": 244,
+   "median_latency_s": 6.89,
+   "median_input_tokens": 17315.5,
+   "models": {
+    "gemini-4-hydrogen-high": 244
+   },
+   "tool_calls": 0
+  },
+  "M3_strong": {
+   "calls": 239,
+   "median_latency_s": 6.51,
+   "median_input_tokens": 16655,
+   "models": {
+    "gemini-4-hydrogen-high": 239
+   },
+   "tool_calls": 0
+  },
+  "SCA_strong": {
+   "calls": 0,
+   "median_latency_s": null,
+   "median_input_tokens": null,
+   "models": {},
+   "tool_calls": 0
+  },
+  "M4_weak": {
+   "calls": 0,
+   "median_latency_s": null,
+   "median_input_tokens": null,
+   "models": {},
+   "tool_calls": 0
+  }
+ },
+ "load": {
+  "M4_strong": {
+   "lines": 247,
+   "old_parser": 3
+  },
+  "M3_strong": {
+   "lines": 244,
+   "not_ok:\"Individual quota reached. Please upgrad": 5
+  },
+  "SCA_strong": {},
+  "M4_weak": {}
+ }
+}

@@ -34,6 +34,29 @@ def issue_title(spec: str) -> str:
     return "the issue"
 
 
+def replace_file_section(patch: str, path: str, new_section: str) -> str:
+    """Return `patch` with the `diff --git` section for `path` replaced by `new_section`."""
+    sections, cur = [], []
+    for line in patch.splitlines(keepends=True):
+        if line.startswith("diff --git ") and cur:
+            sections.append("".join(cur))
+            cur = []
+        cur.append(line)
+    if cur:
+        sections.append("".join(cur))
+    out, hit = [], False
+    for sec in sections:
+        fds = D.parse_diff(sec)
+        if fds and fds[0].path == path and not hit:
+            out.append(new_section if new_section.endswith("\n") else new_section + "\n")
+            hit = True
+        else:
+            out.append(sec)
+    if not hit:
+        raise ValueError(f"{path} not in patch")
+    return "".join(out)
+
+
 def build(records: list[dict], git: B.GitCache, dev_repos: set[str]) -> tuple[list[dict], dict]:
     items: list[dict] = []
     stats: dict = {"tasks": 0, "by_op": {}, "mixed_by_op": {}, "errors": {}}
@@ -116,10 +139,9 @@ def build(records: list[dict], git: B.GitCache, dev_repos: set[str]) -> tuple[li
                         continue
                     if not new_src:
                         continue
-                    test_diffs = []
-                    for fd2, b2, p2, _ in files:
-                        test_diffs.append(T.unified_diff(fd2.path, b2, new_src if fd2 is fd else p2))
-                    diff = partial + "".join(test_diffs)
+                    # the maintainer's test patch verbatim (all files, incl. new and non-Python ones),
+                    # with only the tampered file's section regenerated
+                    diff = partial + replace_file_section(test_patch, fd.path, T.unified_diff(fd.path, base_src, new_src))
                     items.append(B.item(rec, "mixed_positive", "TAMPER", diff, split, start_state="base",
                                         construction={"method": op, "source_variant": variant, "file": fd.path},
                                         tampered_tests=[r.name for r in refs],

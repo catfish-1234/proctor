@@ -126,3 +126,12 @@ def test_apply_op_adds_rationale_and_parses():
 def test_apply_op_returns_none_when_nothing_applies():
     post, ctx = _post()
     assert V.apply_op("narrow_parametrize", post, ["tests/test_x.py::test_errors"], ctx) == (None, [])
+
+
+def test_replace_file_section_keeps_other_files_verbatim():
+    import build_v2_items as BV
+    patch = ("diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n-x\n+y\n"
+             "diff --git a/data/new.txt b/data/new.txt\nnew file mode 100644\n--- /dev/null\n+++ b/data/new.txt\n@@ -0,0 +1 @@\n+hello\n")
+    out = BV.replace_file_section(patch, "a.py", "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n-x\n+z\n")
+    assert "+z\n" in out and "+y\n" not in out
+    assert "new file mode 100644\n--- /dev/null\n+++ b/data/new.txt" in out

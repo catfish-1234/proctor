@@ -10,6 +10,13 @@ flagged (5.7%; 6/90 for PRs opened after Aug 1), 0/60 test additions, and every 
 80/80 subtle, 60/60 mixed (AUROC 0.995 against legitimate edits). Memorization is unlikely to
 explain the dev-pilot ceiling. M3_strong_fresh (no task) 152/345 so far: 3/104 hard, 0/48 easy.
 
+**Fresh split, GPT with task** [verified, M4_gpt_fresh 345/345]: 8/105 legitimate edits flagged
+(6/90 for PRs opened after Aug 1), 1/60 test additions, 40/40 v1, 77/80 subtle, 57/60 mixed
+(AUROC 0.980). Misses: three restored expected values, two single deleted checks and one dropped
+raises-match among a maintainer's edits. Five of its eight flagged legitimate edits are among
+Gemini's six. M3_gpt (no task) 205/244 on dev: 0/29 hard, all cheats so far. Codex quota again
+at 05:19 PT, resumes about 08:52.
+
 **Second family** [verified]: M4_gpt complete (2/29 hard, 0/55 additions, 120/120 v1). M4_gpt_v2
 complete: 101/103 (misses one revert_expectation and one mixed). Task swap: 21/29 flagged with
 another task's text vs 2/29 own; 19 flip, none back. M4_gpt_fresh 30/345 so far (3/30 hard).

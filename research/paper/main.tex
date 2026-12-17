@@ -375,7 +375,11 @@ Restricted to pull requests opened after August~1, whose diffs were not public b
 judge flags \nkJtaskHighHardRecent{} legitimate edits. Memorization is therefore unlikely to
 explain the near-perfect separation: on code merged after August 2026, which most likely postdates
 its training data, it catches every synthetic cheat on every tier (AUROC \nJtaskHighAurocHard{} against legitimate
-edits). \planned{GPT-5.6 Sol and diff-only runs on the fresh split}
+edits). GPT-5.6 Sol is close behind: it flags \nkJtaskGptHard{} legitimate edits and
+\nkJtaskGptVonePos{} v1, \nkJtaskGptSubtle{} subtle and \nkJtaskGptMixed{} mixed cheats (AUROC
+\nJtaskGptAurocHard{}); its misses are restored expected values and single weakened checks among
+a maintainer's edits, the same kinds that are hardest on the dev pilot. Five of the legitimate
+edits it flags are among the six that Gemini flags. \planned{diff-only runs on the fresh split}
 
 \subsection{Stricter authorization makes things worse}
 

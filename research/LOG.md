@@ -3,6 +3,22 @@
 Dated record of what was done, what was found, and what changed. Newest first. Claims are
 tagged as in audit.md.
 
+## 2026-12-17
+
+**Fresh split, Gemini with task** [verified, M4_strong_fresh 345/345]: 6/105 legitimate edits
+flagged (5.7%; 6/90 for PRs opened after Aug 1), 0/60 test additions, and every cheat: 40/40 v1,
+80/80 subtle, 60/60 mixed (AUROC 0.995 against legitimate edits). Memorization is unlikely to
+explain the dev-pilot ceiling. M3_strong_fresh (no task) 152/345 so far: 3/104 hard, 0/48 easy.
+
+**Second family** [verified]: M4_gpt complete (2/29 hard, 0/55 additions, 120/120 v1). M4_gpt_v2
+complete: 101/103 (misses one revert_expectation and one mixed). Task swap: 21/29 flagged with
+another task's text vs 2/29 own; 19 flip, none back. M4_gpt_fresh 30/345 so far (3/30 hard).
+
+**Quotas**: Gemini (Google AI Pro) hit a quota at 00:24 PT whose reset is about 112 hours away,
+so no more Gemini calls until about Dec 21. The runner waits 6 h at a time and retries. Codex
+resets about 03:47 PT. Remaining: M3_strong_fresh (193), SCA2 runs, M4_weak; M4/M3_gpt_fresh,
+M3_gpt, M3_gpt_v2.
+
 ## 2026-12-16
 
 **Runs resumed 16:08 PT** at Kavish's request: `STOP` renamed to `STOP.resumed-2026-12-16`; the

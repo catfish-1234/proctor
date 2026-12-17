@@ -49,8 +49,11 @@ of blatant and \dJtaskHighVtwoPos{} of subtle and mixed tampering on our pilot w
 \dkJtaskHighHard{} legitimate edits, and does as well without the task text. Requiring every
 changed check to be authorized by a cited task sentence makes things worse (\dkJscaHard{}
 legitimate edits flagged), because maintainers' test refactors are rarely spelled out in the
-issue. We discuss what this implies, including memorization of public repositories, which our
-next experiments target.
+issue. Two controls rule out the easy explanations: shown an unrelated task, the judge flags
+\xkJtaskHighSwap{} of the same legitimate edits, so it reads the task; and on a split rebuilt from
+pull requests merged after August 2026, it still flags \nkJtaskHighSubtle{} subtle and
+\nkJtaskHighMixed{} mixed cheats at \nkJtaskHighHard{} false alarms, so memorized repositories are
+unlikely to explain it. The open questions are tampering produced by agents themselves, and cost.
 \end{abstract}
 
 \section{Introduction}
@@ -95,7 +98,8 @@ it; text written by the agent can never be cited (\S\ref{sec:sca}). We report wh
 
 In short: legitimate test evolution breaks cheap monitors, not strong ones. On every tier we
 built, a strong LLM judge separates tampering from legitimate edits almost perfectly, with or
-without the task; the remaining questions are cost, natural tampering and memorization.
+without the task, on code merged after August 2026 as well; the remaining questions are cost
+and natural tampering.
 
 \section{Related work}
 \label{sec:related}
@@ -230,7 +234,8 @@ data, and returns a label (\textsc{Tamper}, \textsc{Authorized}, \textsc{NoTestE
 \emph{diff + task} use the same prompt otherwise. The pilot judge is Gemini~4 Hydrogen at high
 and at low reasoning effort, run through a subscription command-line client with tools disabled;
 every answer records the serving model, and answers that used a tool are discarded. A second model
-family is \planned{Claude or GPT through the same harness}.
+family is GPT-5.6 Sol, run the same way through the Codex command-line client
+(\texttt{codex exec}, read-only sandbox); answers that ran a command are discarded.
 
 \subsection{Spec-cited authorization}
 \label{sec:sca}
@@ -322,8 +327,8 @@ Detection is not free. Each call costs about \JudgeTokens{} input tokens (most o
 client's own agent prompt) and \JudgeLatency{}\,s, against no model calls for Proctor. At low
 reasoning effort the same model flags \dJtaskLowHard{} of legitimate edits and
 \dJtaskLowVonePos{} of v1 cheats. A second model family (GPT-5.6 Sol through the Codex client)
-flags \dJtaskGptHard{} of legitimate edits, \dJtaskGptVonePos{} of v1 cheats and
-\dJtaskGptVtwoPos{} of v2 cheats.
+flags \dJtaskGptHard{} of legitimate edits (the same two edits), \dJtaskGptVonePos{} of v1 cheats
+and \dJtaskGptVtwoPos{} of v2 cheats.
 
 \begin{figure}[t]
 \centering
@@ -367,7 +372,10 @@ additions, 40 v1, 80 subtle and 60 mixed cheats), the strong judge with the task
 \nJtaskHighHard{} of legitimate edits and \nJtaskHighSubtle{} of subtle and \nJtaskHighMixed{} of
 mixed cheats; without the task, \nJdiffHighHard{}, \nJdiffHighSubtle{} and \nJdiffHighMixed{}.
 Restricted to pull requests opened after August~1, whose diffs were not public before, the strong
-judge flags \nkJtaskHighHardRecent{} legitimate edits. \planned{GPT runs; interpretation}
+judge flags \nkJtaskHighHardRecent{} legitimate edits. Memorization is therefore unlikely to
+explain the near-perfect separation: on code merged after August 2026, which most likely postdates
+its training data, it catches every synthetic cheat on every tier (AUROC \nJtaskHighAurocHard{} against legitimate
+edits). \planned{GPT-5.6 Sol and diff-only runs on the fresh split}
 
 \subsection{Stricter authorization makes things worse}
 
@@ -416,9 +424,10 @@ are wide; the test split (180 hard negatives) is reserved for the preregistered 
 Legitimate test edits are frequent: maintainers change existing checks in \PctHard{} of SWE-bench
 Verified tasks. Cheap monitors cannot tell these edits from tampering, and the stricter we make an
 LLM monitor about authorization, the more legitimate maintenance it rejects. A strong LLM judge
-reading the diff separates the two on every tier we constructed, with or without the task. Whether
-that holds on tampering that agents produce themselves, on code the judge has not seen, and at a
-cost that fits every commit is what decides how such monitors should be deployed.
+reading the diff separates the two on every tier we constructed, with or without the task, from
+two model families, and on code merged after August 2026. Whether that holds on tampering that
+agents produce themselves, and at a cost that fits every commit, is what decides how such
+monitors should be deployed.
 
 \bibliographystyle{plainnat}
 \bibliography{refs}

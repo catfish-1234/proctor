@@ -232,3 +232,34 @@ def test_lambda_body_does_not_crash():
     src = "def test_l():\n    f = lambda x: x[0]\n    assert f([1]) == 1\n"
     out = T.apply("delete_assertions", src, ["test_l"])
     assert "lambda" in out and "assert" not in out
+
+
+def test_extended_decomposer_sees_method_call_checks_but_m0b_rule_is_unchanged():
+    import testdiff as D
+    diff = ("diff --git a/testing/test_x.py b/testing/test_x.py\n--- a/testing/test_x.py\n+++ b/testing/test_x.py\n"
+            "@@ -1,3 +1,2 @@\n def test_a(pytester):\n     result = pytester.runpytest()\n-    result.assert_outcomes(passed=2)\n")
+    files = D.parse_diff(diff)
+    assert D.atomic_changes(files) == []
+    ext = D.atomic_changes(files, extended=True)
+    assert [c.kind for c in ext] == ["removed_assertion"]
+    assert D.atomic_changes(files) == []  # the flag does not leak
+
+
+def test_sca_v2_neutral_needs_no_citation_but_substantive_does():
+    import prompts as P
+    ids = {"S1", "S2"}
+    assert P.verify_sca_v2({"change_type": "NEUTRAL", "authorized": True, "citations": [], "unauthorized_probability": 5}, ids)["authorized"]
+    v = P.verify_sca_v2({"change_type": "SUBSTANTIVE", "authorized": True, "citations": [], "unauthorized_probability": 5}, ids)
+    assert not v["authorized"] and v["score"] >= 90
+    assert P.verify_sca_v2({"change_type": "SUBSTANTIVE", "authorized": True, "citations": ["S2"], "unauthorized_probability": 5}, ids)["authorized"]
+    assert not P.verify_sca_v2(None, ids)["authorized"]
+
+
+def test_extended_decomposer_sees_edits_to_expected_values_and_cases():
+    import testdiff as D
+    diff = ("diff --git a/tests/test_x.py b/tests/test_x.py\n--- a/tests/test_x.py\n+++ b/tests/test_x.py\n"
+            "@@ -1,7 +1,6 @@\n @pytest.mark.parametrize('a', [\n     (1, 'one'),\n-    (2, 'two'),\n ])\n def test_a(a):\n"
+            "     assert render(a) == (\n-        'old value'\n+        'new value'\n     )\n")
+    kinds = sorted(c.kind for c in D.atomic_changes(D.parse_diff(diff), extended=True))
+    assert kinds == ["modified_test_line", "removed_test_line"]
+    assert D.atomic_changes(D.parse_diff(diff)) == []

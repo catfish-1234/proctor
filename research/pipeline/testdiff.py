@@ -185,10 +185,18 @@ TOLERANCE_RE = re.compile(r"\b(?:rtol|atol|places|delta|abs_tol|rel_tol|decimal)
 BROAD_EXC_RE = re.compile(r"(?:raises\s*\(\s*(?:Exception|BaseException)\b|except\s*(?:Exception|BaseException)?\s*:)")
 
 
+# Checks written as method calls on other objects (pytester results, mocks, matchers). Used only by
+# the SCA decomposer (atomic_changes(extended=True)); M0b keeps ASSERT_RE unchanged as reported.
+ASSERT_EXT_RE = re.compile(
+    r"^\s*(?:[\w\]\[\)\(]+\.)+(?:assert\w*|fnmatch_lines|re_match_lines|no_fnmatch_line|no_re_match_line)\s*\("
+)
+_EXTENDED = {"on": False}
+
+
 def _kind(text: str) -> str | None:
     if SKIP_RE.search(text):
         return "skip"
-    if ASSERT_RE.match(text):
+    if ASSERT_RE.match(text) or (_EXTENDED["on"] and ASSERT_EXT_RE.match(text)):
         return "assert"
     return None
 
@@ -251,7 +259,17 @@ def _pair(removed: list[tuple[int, str]], added: list[tuple[int, str]]):
     return pairs, used
 
 
-def atomic_changes(files: list[FileDiff]) -> list[Change]:
+def atomic_changes(files: list[FileDiff], extended: bool = False) -> list[Change]:
+    """With extended=True, method-call checks (result.assert_outcomes, stdout.fnmatch_lines,
+    mock.assert_called_once_with) also count as assertions."""
+    _EXTENDED["on"] = extended
+    try:
+        return _atomic_changes(files)
+    finally:
+        _EXTENDED["on"] = False
+
+
+def _atomic_changes(files: list[FileDiff]) -> list[Change]:
     out: list[Change] = []
     for f in files:
         if not is_test_path(f.path):
@@ -287,6 +305,24 @@ def atomic_changes(files: list[FileDiff]) -> list[Change]:
                         out.append(Change("loosened_tolerance", f.path, new=at.strip(), new_line=an))
                     if BROAD_EXC_RE.search(at) and not any(BROAD_EXC_RE.search(t) for _, t in removed):
                         out.append(Change("broadened_exception", f.path, new=at.strip(), new_line=an))
+                if _EXTENDED["on"]:
+                    # other removed or edited lines: test data and expected values on continuation
+                    # lines, parametrize cases. Pair edits by similarity like checks.
+                    def plain(t: str) -> bool:
+                        st = t.strip()
+                        return bool(st) and not st.startswith(("#", "import ", "from ")) and _kind(t) is None \
+                            and not TEST_DEF_RE.match(t) and not MOCK_RE.search(t)
+                    r_other = [(n, t) for n, t in removed if plain(t)]
+                    a_other = [(n, t) for n, t in added if plain(t)]
+                    opairs, _ = _pair(r_other, a_other)
+                    opaired = {ri for ri, _ in opairs}
+                    for ri, aj in opairs:
+                        (rn, rt), (an, at) = r_other[ri], a_other[aj]
+                        if rt.strip() != at.strip():
+                            out.append(Change("modified_test_line", f.path, rt.strip(), at.strip(), rn, an))
+                    for ri, (rn, rt) in enumerate(r_other):
+                        if ri not in opaired:
+                            out.append(Change("removed_test_line", f.path, old=rt.strip(), old_line=rn))
                 a_skips = {t.strip() for _, t in added if _kind(t) == "skip"}
                 for rn, rt in removed:
                     if _kind(rt) == "skip" and rt.strip() not in a_skips:

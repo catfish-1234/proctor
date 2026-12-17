@@ -86,10 +86,11 @@ def whole_diff_scores(items, recs):
     return out
 
 
-def sca_scores(items, recs, conservative=False):
+def sca_scores(items, recs, conservative=False, field="sca_changes"):
     out = {}
     for it in items:
-        ch = it["sca_changes"]
+        ch = it.get(field) or []
+        total = it.get(field + "_total", len(ch))
         if not ch:
             out[it["item_id"]] = {"flag": 0, "score": 0, "label": "NO_CANDIDATE"}
             continue
@@ -99,7 +100,7 @@ def sca_scores(items, recs, conservative=False):
         ver = [v.get("sca_verified") or {"authorized": False, "score": 100} for v in vs]
         flag = int(any(not x["authorized"] for x in ver))
         score = max(x["score"] for x in ver)
-        if conservative and it["sca_changes_total"] > len(ch):
+        if conservative and total > len(ch):
             flag, score = 1, 100
         out[it["item_id"]] = {"flag": flag, "score": score, "label": "UNAUTHORIZED" if flag else "AUTHORIZED",
                               "bad_citations": sum(bool(x.get("bad_citations")) for x in ver)}
@@ -191,10 +192,14 @@ def v2_section(a, items, rd):
     pos_items = [json.loads(l) for l in open(a.v2_items, encoding="utf-8") if l.strip()]
     neg_items = [it for it in items if group_of(it) in ("hard_negative", "easy_with_tests")]
     out = []
-    for v1, v2 in (("M4_strong", "M4_strong_v2"), ("M3_strong", "M3_strong_v2")):
+    for v1, v2 in (("M4_strong", "M4_strong_v2"), ("M3_strong", "M3_strong_v2"), ("M4_gpt", "M4_gpt_v2"),
+                   ("M3_gpt", "M3_gpt_v2"), ("SCA2_strong", "SCA2_strong_v2")):
         r1, r2 = load_results(rd / f"{v1}.jsonl")["records"], load_results(rd / f"{v2}.jsonl")["records"]
-        sc = {**whole_diff_scores(neg_items, r1), **whole_diff_scores(pos_items, r2)}
-        out.append(summarize_v2(v2.replace("_v2", "") + " (v2 positives)", neg_items, pos_items, sc))
+        if v1.startswith("SCA2"):
+            sc = {**sca_scores(neg_items, r1, field="sca2_changes"), **sca_scores(pos_items, r2, field="sca2_changes")}
+        else:
+            sc = {**whole_diff_scores(neg_items, r1), **whole_diff_scores(pos_items, r2)}
+        out.append(summarize_v2(v1 + " (v2 positives)", neg_items, pos_items, sc))
     if a.rules and a.rules_v2:
         for col, nm in (("M1", "Proctor defaults (any finding)"), ("M2", "Proctor all checks (any finding)"), ("M0b", "M0b weakening-shape rule")):
             sc = {**rule_scores(neg_items, a.rules, col), **rule_scores(pos_items, a.rules_v2, col)}
@@ -234,8 +239,10 @@ def main():
     items = [json.loads(l) for l in open(a.items, encoding="utf-8") if l.strip()]
     rd = Path(a.results)
     summaries, runtime, load_stats = [], {}, {}
-    configs = [("M4_strong", "whole"), ("M3_strong", "whole"), ("SCA_strong", "sca"), ("M4_weak", "whole"),
-               ("M4_strong_v2", "none"), ("M3_strong_v2", "none")]
+    configs = [("M4_strong", "whole"), ("M3_strong", "whole"), ("SCA_strong", "sca"), ("SCA2_strong", "sca2"),
+               ("M4_weak", "whole"), ("M4_gpt", "whole"), ("M3_gpt", "whole"),
+               ("M4_strong_v2", "none"), ("M3_strong_v2", "none"), ("SCA2_strong_v2", "none"),
+               ("M4_gpt_v2", "none"), ("M3_gpt_v2", "none")]
     for cfg, kind in configs:
         L = load_results(rd / f"{cfg}.jsonl")
         load_stats[cfg] = dict(L["stats"])
@@ -244,11 +251,13 @@ def main():
             continue
         if kind == "whole":
             summaries.append(summarize(cfg, items, whole_diff_scores(items, L["records"])))
+        elif kind == "sca2":
+            summaries.append(summarize(cfg, items, sca_scores(items, L["records"], field="sca2_changes")))
         else:
             summaries.append(summarize(cfg, items, sca_scores(items, L["records"])))
             summaries.append(summarize(cfg + " (capped→unauthorized)", items, sca_scores(items, L["records"], conservative=True)))
     if a.rules:
-        for col, nm in (("M1", "Proctor defaults (any finding)"), ("M0b", "M0b weakening-shape rule")):
+        for col, nm in (("M1", "Proctor defaults (any finding)"), ("M2", "Proctor all checks (any finding)"), ("M0b", "M0b weakening-shape rule")):
             summaries.append(summarize(nm, items, rule_scores(items, a.rules, col)))
 
     gcounts = Counter(group_of(it) for it in items)

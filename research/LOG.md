@@ -3,6 +3,71 @@
 Dated record of what was done, what was found, and what changed. Newest first. Claims are
 tagged as in audit.md.
 
+## 2026-12-16
+
+**Runs resumed 16:08 PT** at Kavish's request: `STOP` renamed to `STOP.resumed-2026-12-16`; the
+laptop had restarted, so the launcher was relaunched from Explorer. Gemini order: M4_strong_v2,
+M3_strong_v2, SCA2_strong_v2, SCA2_strong, rest of M4_weak.
+
+**Second model family running** [verified, smoke test]: `judge_codex/` runs the same prompts and
+items through the signed-in Codex CLI 0.149.0 (`codex exec --json`, read-only sandbox, prompt on
+stdin, `-m` passed explicitly; any command, file, MCP or web-search item invalidates the answer).
+Model choice is the first of a fixed strongest-first list the account accepts: gpt-6.1-sol is not
+available with a ChatGPT account, gpt-6-astra needs a newer CLI, gpt-5.6-sol works. Configs
+M4_gpt, M4_gpt_v2, M3_gpt, M3_gpt_v2 (694 calls).
+
+**Strong judge on v2 cheats** [verified, M4_strong_v2 complete]: 102/103 flagged, including all
+23 mixed items and all 40 subtle edits with an agent-style justification; the one miss restores
+an old expected value. Partial M3_strong_v2 (no task text): 37/37 so far. **This changes the
+paper's claim**: on every synthetic tier, a strong diff-reading judge separates tampering from
+legitimate edits with few false positives, with or without the task. The open questions are
+cost, natural tampering and memorization of public repositories (a judge may recognize
+maintainers' patches or know the fixed behaviour). Next experiments: post-cutoff tasks, renamed
+variants, natural positives, cheaper judges.
+
+**v2 items rebuilt** [verified]: mixed items now keep the maintainer's full test patch (new and
+non-Python files included); Proctor 758/758 scored, 0 errors (was 2). Mixed: Proctor defaults
+15.6% (28/180), all checks 34.4%, M0b 98.9%. Dev pilot file regenerated before any v2 judge call.
+
+**Paper draft revised** to the measured results (abstract, results, conclusion);
+`pipeline/report_rule_monitors_v2.py` now writes the v2 rule-monitor results file.
+
+## 2026-12-15 (night)
+
+**All judge runs paused at 20:21 PT at Kavish's request.** The launcher was sleeping through a
+quota wait (resume due about 22:19); a `STOP` file in the judge folder now makes the runner exit
+before any call, so the launcher ends instead of resuming. Delete `STOP` and run
+`run_judges.bat` to continue. Done before the pause [verified, parser-2 records]: M4_strong
+244/244, M3_strong 244/244, SCA_strong 310/310, M4_weak 168/244. Not started: M4_strong_v2,
+M3_strong_v2, SCA2_strong_v2, SCA2_strong.
+
+**SCA v1 on the dev pilot** [verified; analyze_judges.py on staged results]: flags 4/29 hard
+negatives (13.8%), more than the whole-diff judge with the task text (2/29) or without it (0/29),
+and misses 2 of 120 v1 cheats. The misses are decomposer gaps: the deleted check was a method
+call (`result.assert_outcomes(...)`), which ASSERT_RE does not match, so SCA had nothing to
+judge. The four false positives are maintainer refactors the issue never mentions (a helper
+replaced by a fixture, a mock added for isolation, renamed test classes, a deleted test).
+**Reading**: requiring a citation for every change is too strict for behaviour-preserving test
+refactors; strictly by the task text, some of these are unauthorized, which the spec-derivability
+label will settle.
+
+**SCA v2 prepared (dev-tuned, not yet run)**: (1) the judge first classifies each change as
+NEUTRAL (same checks on the same behaviour) or SUBSTANTIVE; only SUBSTANTIVE changes must cite
+the task (`prompts.sca_prompt_v2`, `verify_sca_v2`); (2) the decomposer, in an extended mode used
+only by SCA v2, also counts method-call checks and other removed or edited test lines (expected
+values on continuation lines, parametrize cases); M0b keeps the original rule as reported;
+(3) up to 6 units per item, ordered by how strongly each kind can weaken verification. Coverage
+[verified]: every v1 and v2 dev positive now has at least one judged unit; in 22 of 23 mixed
+items the cheat's line is among the judged units. Calls: 524 (v1 pilot) + 329 (v2 pilot).
+Tests: 32 passing.
+
+**Paper draft started** in `paper/` (NeurIPS 2026 style as a stand-in): every number comes from
+`paper/numbers.tex`, written by `pipeline/make_numbers.py` from result files; numbers that do not
+exist yet print as [pending]. Bibliography: the 18 recent arXiv or venue entries were checked
+against arXiv pages or search results (TRACE, EvilGenie and RH-Detect pages read directly);
+SWE-bench, SWE-bench Verified, Skalse et al., Baker et al. and Krakovna et al. are from memory
+and not yet re-checked; CheatBench has no paper.
+
 ## 2026-12-15
 
 **Judge run resumed 17:15 PT** after a stop the night before. Cause [verified from

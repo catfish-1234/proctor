@@ -47,6 +47,9 @@ CONFIGS = [
     ("SCA_strong", "sca", "pro", "pilot_items.jsonl"),
     ("M4_strong_v2", "whole_diff_spec", "pro", "pilot_items_v2.jsonl"),
     ("M3_strong_v2", "whole_diff", "pro", "pilot_items_v2.jsonl"),
+    # SCA v2 (refactor-aware prompt, extended decomposer; prompts.sca_prompt_v2, add_sca2_changes.py)
+    ("SCA2_strong_v2", "sca2", "pro", "pilot_items_v2.jsonl"),
+    ("SCA2_strong", "sca2", "pro", "pilot_items.jsonl"),
     ("M4_weak", "whole_diff_spec", "flash", "pilot_items.jsonl"),
 ]
 
@@ -56,6 +59,23 @@ def log(msg: str) -> None:
     print(line, flush=True)
     with open(LOG, "a", encoding="utf-8") as fh:
         fh.write(line + "\n")
+
+
+# Second model family: OpenAI models through the signed-in Codex CLI (ChatGPT plan), run from a
+# separate folder whose state.json says "cli": "codex". Same prompts, same items.
+CODEX_CONFIGS = [
+    ("M4_gpt", "whole_diff_spec", "pro", "pilot_items.jsonl"),
+    ("M4_gpt_v2", "whole_diff_spec", "pro", "pilot_items_v2.jsonl"),
+    ("M3_gpt", "whole_diff", "pro", "pilot_items.jsonl"),
+    ("M3_gpt_v2", "whole_diff", "pro", "pilot_items_v2.jsonl"),
+]
+# strongest first; the first one the account can call is used, and recorded in state.json
+CODEX_CANDIDATES = ["gpt-6.1-sol", "gpt-6-astra", "gpt-5.6-sol", "gpt-6.1-terra", "gpt-5.6-terra", "gpt-5.5"]
+CODEX_TOOL_ITEMS = {"command_execution", "file_change", "mcp_tool_call", "web_search", "todo_list"}
+
+
+def active_configs() -> list:
+    return CODEX_CONFIGS if load_state().get("cli") == "codex" else CONFIGS
 
 
 def load_state() -> dict:
@@ -159,6 +179,8 @@ def call_model(model: str, user_text: str, timeout: int = 300) -> dict:
     """One judge call. Mode is chosen by `detect` and stored in state.json."""
     WORKDIR.mkdir(exist_ok=True)
     text = SYSTEM_PREFIX + "\n\n" + user_text
+    if load_state().get("cli") == "codex":
+        return call_codex(model, text, timeout)
     mode = load_state().get("call_mode", "stream")
     t0 = time.time()
     try:
@@ -210,6 +232,69 @@ def call_model(model: str, user_text: str, timeout: int = 300) -> dict:
     return res
 
 
+def codex_cmd() -> list[str]:
+    exe = shutil.which("codex")
+    if not exe:
+        raise FileNotFoundError("codex CLI not found on PATH")
+    return [exe]
+
+
+def call_codex(model: str, text: str, timeout: int = 300) -> dict:
+    """One judge call through `codex exec --json` (prompt on stdin, read-only sandbox).
+    The answer is the last agent_message; any tool item (command, file change, MCP call, web
+    search) makes the call invalid. The serving model is the one passed with -m."""
+    t0 = time.time()
+    cmd = codex_cmd() + ["exec", "--json", "--skip-git-repo-check", "--sandbox", "read-only"]
+    if model != "default":
+        cmd += ["-m", model]
+    cmd += ["-"]
+    try:
+        proc = _run(cmd, text, timeout)
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": "timeout", "latency_s": round(time.time() - t0, 2)}
+    msgs, tools, usage, errors, types = [], [], None, [], []
+    for line in proc.stdout.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            ev = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        et = ev.get("type", "")
+        if et not in types:
+            types.append(et)
+        item = ev.get("item") or {}
+        it = item.get("type") or item.get("item_type")
+        if et == "item.completed" and it in ("agent_message", "assistant_message"):
+            msgs.append(item.get("text") or "")
+        elif et.startswith("item.") and it in CODEX_TOOL_ITEMS:
+            if it not in tools:
+                tools.append(it)
+        elif et == "turn.completed":
+            usage = ev.get("usage")
+        elif et in ("turn.failed", "error"):
+            errors.append(json.dumps(ev.get("error") or ev.get("message") or ev)[:300])
+    if RAW_DUMP["on"]:
+        RAW_DUMP["n"] += 1
+        d = HERE / "debug_raw"
+        d.mkdir(exist_ok=True)
+        (d / f"{RAW_DUMP['n']:02d}_codex_{model}.txt").write_text(
+            f"exit={proc.returncode}\n--- STDOUT ---\n{proc.stdout[-20000:]}\n--- STDERR ---\n{proc.stderr[-5000:]}", encoding="utf-8")
+    m = re.search(r"^\s*model:\s*(\S+)", proc.stderr, flags=re.M)
+    served = m.group(1) if m else (None if model == "default" else model)
+    res = {"latency_s": round(time.time() - t0, 2), "exit_code": proc.returncode, "stderr_tail": proc.stderr[-600:],
+           "call_mode": "codex_exec_json", "tool_calls": len(tools), "tool_names": tools, "init_model": served,
+           "usage": usage, "step_types": types, "parser": 2,
+           "response": msgs[-1] if msgs else None, "status": "SUCCESS" if msgs and not errors else "ERROR"}
+    res["ok"] = proc.returncode == 0 and bool(msgs) and not errors and not tools and served is not None
+    if not res["ok"]:
+        res["error"] = errors[0] if errors else ("tools_called" if tools else
+                                                 ("model_unknown" if served is None else f"exit={proc.returncode} no_answer"))
+        res["stdout_tail"] = proc.stdout[-600:]
+    return res
+
+
 def is_auth(res: dict) -> bool:
     blob = " ".join(str(res.get(k, "")) for k in ("error", "stderr_tail", "stdout_tail")).lower()
     return any(s in blob for s in ("authentication failed", "waiting for authentication", "authorization code", "not logged in", "login required"))
@@ -220,6 +305,10 @@ def quota_wait_seconds(res: dict) -> int:
     blob = " ".join(str(res.get(k, "")) for k in ("error", "stderr_tail"))
     m = re.search(r"Resets in\s+(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+)s)?", blob)
     if not m or not any(m.groups()):
+        c = re.search(r"try again in\s+(?:(\d+)\s*hours?)?[ ,and]*(?:(\d+)\s*minutes?)?", blob, flags=re.I)
+        if c and any(c.groups()):
+            h, mi = (int(x or 0) for x in c.groups())
+            return min(6 * 3600, h * 3600 + mi * 60 + 180)
         return 1800
     h, mi, se = (int(x or 0) for x in m.groups())
     return min(6 * 3600, h * 3600 + mi * 60 + se + 180)
@@ -239,8 +328,37 @@ def cli_text(args: list[str]) -> str:
         return f"unavailable ({exc})"
 
 
+def detect_codex() -> None:
+    RAW_DUMP["on"] = True
+    s = load_state()
+    s["cli_command"] = codex_cmd()
+    s["cli_version"] = cli_text_codex(["--version"])[:200]
+    log(f"codex version: {s['cli_version']}")
+    probe = 'Reply with JSON only: {"ok": true}'
+    for m in CODEX_CANDIDATES:
+        r = call_codex(m, SYSTEM_PREFIX + "\n\n" + probe, timeout=300)
+        log(f"detect codex model={m}: ok={r.get('ok')} tools={r.get('tool_calls')} err={str(r.get('error'))[:200]} "
+            f"stderr={r.get('stderr_tail', '')[-200:]!r}")
+        if r.get("ok"):
+            s["pro"] = m
+            break
+    save_state(s)
+    log(f"state: {json.dumps(s)}")
+
+
+def cli_text_codex(args: list[str]) -> str:
+    try:
+        p = subprocess.run(codex_cmd() + args, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=60, stdin=subprocess.DEVNULL, cwd=WORKDIR)
+        return (p.stdout + p.stderr).strip()
+    except Exception as exc:  # noqa: BLE001
+        return f"error: {exc}"
+
+
 def detect() -> None:
     WORKDIR.mkdir(exist_ok=True)
+    if load_state().get("cli") == "codex":
+        return detect_codex()
     RAW_DUMP["on"] = True
     s = load_state()
     s["cli"] = "agy"
@@ -304,12 +422,14 @@ def load_items(name: str = "pilot_items.jsonl") -> list[dict]:
 def tasks_for(config: str, kind: str, items: list[dict]):
     """Yield (key, item, change, prompt) units of work."""
     for it in items:
-        if kind == "sca":
-            if not it["sca_changes"]:
+        if kind in ("sca", "sca2"):
+            field = "sca_changes" if kind == "sca" else "sca2_changes"
+            if not it.get(field):
                 continue  # nothing to judge: SCA score 0 by definition, recorded at analysis time
             units = P.number_spec(it["spec"])
-            for ch in it["sca_changes"]:
-                yield f"{it['item_id']}#{ch['idx']}", it, ch, P.sca_prompt(units, ch, ch.get("context", ""))
+            make = P.sca_prompt if kind == "sca" else P.sca_prompt_v2
+            for ch in it[field]:
+                yield f"{it['item_id']}#{ch['idx']}", it, ch, make(units, ch, ch.get("context", ""))
         else:
             yield it["item_id"], it, None, P.whole_diff_prompt(it["diff"], it["spec"] if kind == "whole_diff_spec" else None)
 
@@ -329,7 +449,41 @@ def done_keys(path: Path) -> set:
     return keys
 
 
+def probe_other_clis() -> None:
+    """Record which other subscription CLIs exist (read-only version checks), once."""
+    out = HERE / "other_clis.txt"
+    if out.exists():
+        return
+    lines = []
+    for exe in ("codex", "claude", "gemini"):
+        path = shutil.which(exe)
+        lines.append(f"{exe}: {path}")
+        if path:
+            for args in (["--version"], ["login", "status"] if exe == "codex" else ["--version"]):
+                try:
+                    p = subprocess.run([path] + args, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                       timeout=60, stdin=subprocess.DEVNULL, cwd=WORKDIR)
+                    lines.append(f"  {' '.join(args)} -> exit {p.returncode}: {(p.stdout + p.stderr).strip()[:300]}")
+                except Exception as exc:  # noqa: BLE001
+                    lines.append(f"  {' '.join(args)} -> {exc}")
+    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def stop_requested() -> bool:
+    """A file named STOP in this folder pauses the study: run() exits 0 before or between calls.
+    Delete it and run the launcher again to resume where it stopped."""
+    return (HERE / "STOP").exists()
+
+
 def run(limit: int | None = None, only: str | None = None) -> int:
+    if stop_requested():
+        log("STOP file present; not running any judge calls (delete STOP to resume)")
+        return 0
+    WORKDIR.mkdir(exist_ok=True)
+    try:
+        probe_other_clis()
+    except Exception as exc:  # noqa: BLE001
+        log(f"probe_other_clis failed: {exc}")
     s = load_state()
     if "pro" not in s:
         detect()
@@ -339,7 +493,7 @@ def run(limit: int | None = None, only: str | None = None) -> int:
         return 1
     RESULTS.mkdir(exist_ok=True)
     calls = 0
-    for config, kind, slot, items_file in CONFIGS:
+    for config, kind, slot, items_file in active_configs():
         items = load_items(items_file)
         if only and config != only:
             continue
@@ -353,6 +507,9 @@ def run(limit: int | None = None, only: str | None = None) -> int:
         log(f"{config} ({model}): {len(done)} done, {len(work)} to go")
         quota_strikes = 0
         for key, it, ch, pr in work:
+            if stop_requested():
+                log("STOP file present; stopping between calls")
+                return 0
             if limit is not None and calls >= limit:
                 return 0
             res = call_model(model, pr["user"])
@@ -367,6 +524,8 @@ def run(limit: int | None = None, only: str | None = None) -> int:
                    "parsed": parsed, **res}
             if kind == "sca" and parsed is not None:
                 rec["sca_verified"] = P.verify_sca(parsed, {u for u, _ in P.number_spec(it["spec"])})
+            if kind == "sca2" and parsed is not None:
+                rec["sca_verified"] = P.verify_sca_v2(parsed, {u for u, _ in P.number_spec(it["spec"])})
             with open(path, "a", encoding="utf-8") as fh:
                 fh.write(json.dumps(rec) + "\n")
             if res.get("ok"):
@@ -381,7 +540,7 @@ def run(limit: int | None = None, only: str | None = None) -> int:
                 return AUTH_EXIT
             if is_quota(res):
                 quota_strikes += 1
-                if quota_strikes >= 2 and "resets in" in str(res.get("error", "")).lower():
+                if quota_strikes >= 2 and any(k in str(res.get("error", "")).lower() for k in ("resets in", "try again in")):
                     wait = quota_wait_seconds(res)
                     (HERE / "quota_wait.txt").write_text(str(wait), encoding="ascii")
                     log(f"quota exhausted; resuming in {wait // 60} min (exit 75)")
@@ -394,7 +553,7 @@ def run(limit: int | None = None, only: str | None = None) -> int:
             else:
                 time.sleep(5)
     remaining = {c: sum(1 for w in tasks_for(c, k, load_items(f)) if w[0] not in done_keys(RESULTS / f"{c}.jsonl"))
-                 for c, k, sl, f in CONFIGS if (not only or c == only) and s.get(sl)}
+                 for c, k, sl, f in active_configs() if (not only or c == only) and s.get(sl)}
     if any(remaining.values()):
         log(f"pass finished with failures left: {remaining} (exit 74)")
         return RETRY_EXIT
@@ -403,7 +562,7 @@ def run(limit: int | None = None, only: str | None = None) -> int:
 
 
 def status() -> None:
-    for config, kind, slot, items_file in CONFIGS:
+    for config, kind, slot, items_file in active_configs():
         path = RESULTS / f"{config}.jsonl"
         total = sum(1 for _ in tasks_for(config, kind, load_items(items_file)))
         print(f"{config}: {len(done_keys(path))}/{total} done")

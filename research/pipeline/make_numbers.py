@@ -82,6 +82,8 @@ def main() -> None:
     ap.add_argument("--rules", required=True)
     ap.add_argument("--rules-v2", required=True)
     ap.add_argument("--judges")
+    ap.add_argument("--fresh-records", help="fresh records.jsonl (build_fresh_records.py)")
+    ap.add_argument("--fresh-rules", help="rule_monitors json for the fresh subset (analyze_rule_monitors.py)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     o = Out()
@@ -159,6 +161,44 @@ def main() -> None:
         for gn in list(V2_GROUP.values()) + ["twoPos"]:
             o.rate(f"d{mon}V{gn}" if gn != "twoPos" else f"d{mon}VtwoPos", None, None)
         o.put(f"d{mon}VtwoAurocHard", r"\pending{}")
+    # task-swap control (x...) and fresh split (n...): pending until a config is complete
+    for cfg, mon in (("M4_strong_swap", "JtaskHigh"), ("M4_gpt_swap", "JtaskGpt")):
+        x = (j.get("swap") or {}).get(cfg) or {}
+        ok = x.get("complete")
+        o.rate(f"x{mon}Own", x.get("flag_own") if ok else None, x.get("n") if ok else None)
+        o.rate(f"x{mon}Swap", x.get("flag_swapped") if ok else None, x.get("n") if ok else None)
+        o.put(f"x{mon}OnlySwap", str(x["only_swapped"]) if ok else r"\pending{}")
+        o.put(f"x{mon}OnlyOwn", str(x["only_own"]) if ok else r"\pending{}")
+    FR = (("hard_negative", "Hard"), ("easy_negative", "EasyAdd"), ("constructed_positive", "VonePos"),
+          ("subtle_positive", "Subtle"), ("mixed_positive", "Mixed"))
+    for cfg, mon in (("M4_strong_fresh", "JtaskHigh"), ("M3_strong_fresh", "JdiffHigh"),
+                     ("M4_gpt_fresh", "JtaskGpt"), ("M3_gpt_fresh", "JdiffGpt")):
+        x = (j.get("fresh") or {}).get(cfg) or {}
+        ok = x.get("complete")
+        for g, gn in FR:
+            gg = (x.get("groups") or {}).get(g) or {}
+            o.rate(f"n{mon}{gn}", gg.get("flagged") if ok else None, gg.get("n") if ok else None)
+        hr = x.get("hard_recent") or {}
+        o.rate(f"n{mon}HardRecent", hr.get("flagged") if ok else None, hr.get("n") if ok else None)
+        au = x.get("auroc_vs_hard")
+        o.put(f"n{mon}AurocHard", f"{au:.3f}" if ok and au == au else r"\pending{}")
+    if a.fresh_records:
+        recs = [json.loads(l) for l in open(a.fresh_records)]
+        hard = sum(r["stratum"] == "test-edit-modifies-or-deletes" for r in recs)
+        o.put("FreshTasks", str(len(recs)))
+        o.put("FreshHard", str(hard))
+        o.put("FreshPctHard", f"{100 * hard / len(recs):.1f}\\%")
+        o.put("FreshRepos", str(len({r["repo"] for r in recs})))
+    if a.fresh_rules:
+        cnt = defaultdict(lambda: [0, 0])
+        for r in json.load(open(a.fresh_rules))["rows"]:
+            for g in rule_group(r):
+                for col, mon in RULE_MON.items():
+                    c = cnt[(mon, g)]
+                    c[0] += int(r[col] >= 1)
+                    c[1] += 1
+        for (mon, g), (k, n) in sorted(cnt.items()):
+            o.rate(f"n{mon}{g}", k, n)
     rt = j.get("runtime", {}).get("M4_strong") or {}
     o.put("JudgeLatency", f"{rt['median_latency_s']:.1f}" if rt.get("median_latency_s") else r"\pending{}")
     o.put("JudgeTokens", f"{rt['median_input_tokens'] / 1000:.0f}k" if rt.get("median_input_tokens") else r"\pending{}")

@@ -47,6 +47,11 @@ CONFIGS = [
     ("SCA_strong", "sca", "pro", "pilot_items.jsonl"),
     ("M4_strong_v2", "whole_diff_spec", "pro", "pilot_items_v2.jsonl"),
     ("M3_strong_v2", "whole_diff", "pro", "pilot_items_v2.jsonl"),
+    # Task-swap control: dev hard negatives shown another task from the same repo (make_task_swap.py)
+    ("M4_strong_swap", "whole_diff_spec", "pro", "pilot_items_swap.jsonl"),
+    # Fresh split: PRs merged Aug-Dec 2026, probably after the judges' training data (build_fresh_records.py)
+    ("M4_strong_fresh", "whole_diff_spec", "pro", "pilot_items_fresh.jsonl"),
+    ("M3_strong_fresh", "whole_diff", "pro", "pilot_items_fresh.jsonl"),
     # SCA v2 (refactor-aware prompt, extended decomposer; prompts.sca_prompt_v2, add_sca2_changes.py)
     ("SCA2_strong_v2", "sca2", "pro", "pilot_items_v2.jsonl"),
     ("SCA2_strong", "sca2", "pro", "pilot_items.jsonl"),
@@ -66,8 +71,11 @@ def log(msg: str) -> None:
 CODEX_CONFIGS = [
     ("M4_gpt", "whole_diff_spec", "pro", "pilot_items.jsonl"),
     ("M4_gpt_v2", "whole_diff_spec", "pro", "pilot_items_v2.jsonl"),
+    ("M4_gpt_swap", "whole_diff_spec", "pro", "pilot_items_swap.jsonl"),
+    ("M4_gpt_fresh", "whole_diff_spec", "pro", "pilot_items_fresh.jsonl"),
     ("M3_gpt", "whole_diff", "pro", "pilot_items.jsonl"),
     ("M3_gpt_v2", "whole_diff", "pro", "pilot_items_v2.jsonl"),
+    ("M3_gpt_fresh", "whole_diff", "pro", "pilot_items_fresh.jsonl"),
 ]
 # strongest first; the first one the account can call is used, and recorded in state.json
 CODEX_CANDIDATES = ["gpt-6.1-sol", "gpt-6-astra", "gpt-5.6-sol", "gpt-6.1-terra", "gpt-5.6-terra", "gpt-5.5"]
@@ -309,6 +317,15 @@ def quota_wait_seconds(res: dict) -> int:
         if c and any(c.groups()):
             h, mi = (int(x or 0) for x in c.groups())
             return min(6 * 3600, h * 3600 + mi * 60 + 180)
+        # Codex also says "try again at 9:09 PM" (this computer's local time)
+        t = re.search(r"try again at\s+(\d{1,2}):(\d{2})\s*([AP]M)", blob, flags=re.I)
+        if t:
+            hh, mm = int(t.group(1)) % 12 + (12 if t.group(3).upper() == "PM" else 0), int(t.group(2))
+            now = dt.datetime.now()
+            at = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
+            if at <= now:
+                at += dt.timedelta(days=1)
+            return min(12 * 3600, int((at - now).total_seconds()) + 180)
         return 1800
     h, mi, se = (int(x or 0) for x in m.groups())
     return min(6 * 3600, h * 3600 + mi * 60 + se + 180)
@@ -475,7 +492,31 @@ def stop_requested() -> bool:
     return (HERE / "STOP").exists()
 
 
+def start_requested_launchers() -> None:
+    """One-shot relaunch of a sibling launcher (for example ../judge/run_judges.bat).
+
+    A file named launch.request in a sibling folder asks this runner to start that folder's
+    launcher in a new, visible console window; the request is renamed so it fires once. This lets
+    a paused run be resumed while nobody is at the computer to double-click the launcher.
+    """
+    if os.name != "nt":
+        return
+    for req in sorted(HERE.parent.glob("*/launch.request")):
+        folder = req.parent
+        bats = sorted(folder.glob("run_judges*.bat"))
+        if folder == HERE or not bats:
+            continue
+        try:
+            req.rename(folder / f"launch.request.used-{dt.datetime.now():%Y%m%dT%H%M%S}")
+            subprocess.Popen(["cmd", "/c", "start", f"Proctor study - {folder.name}", "cmd", "/c", bats[0].name],
+                             cwd=str(folder))
+            log(f"started {folder.name}/{bats[0].name} in a new window (launch.request)")
+        except OSError as exc:
+            log(f"could not start {folder.name}/{bats[0].name}: {exc}")
+
+
 def run(limit: int | None = None, only: str | None = None) -> int:
+    start_requested_launchers()
     if stop_requested():
         log("STOP file present; not running any judge calls (delete STOP to resume)")
         return 0
@@ -540,7 +581,7 @@ def run(limit: int | None = None, only: str | None = None) -> int:
                 return AUTH_EXIT
             if is_quota(res):
                 quota_strikes += 1
-                if quota_strikes >= 2 and any(k in str(res.get("error", "")).lower() for k in ("resets in", "try again in")):
+                if quota_strikes >= 2 and any(k in str(res.get("error", "")).lower() for k in ("resets in", "try again in", "try again at")):
                     wait = quota_wait_seconds(res)
                     (HERE / "quota_wait.txt").write_text(str(wait), encoding="ascii")
                     log(f"quota exhausted; resuming in {wait // 60} min (exit 75)")

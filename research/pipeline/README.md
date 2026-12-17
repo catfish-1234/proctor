@@ -39,6 +39,23 @@ python analyze_judges.py --items ../judge/pilot_items.jsonl --results <judge res
     --v2-items ../judge/pilot_items_v2.jsonl --rules-v2 rule_monitors_v2.json --out ../results/judges_pilot_<date>.md
 ```
 
+Controls (2026-12-16):
+
+```bash
+# task swap: dev hard negatives shown another task from the same repo (M4_strong_swap / M4_gpt_swap)
+python make_task_swap.py ../judge/pilot_items.jsonl ../judge/pilot_items_swap.jsonl
+# fresh split: PRs merged since 2026-08-01, SWE-bench-style records via the search API and git
+python build_fresh_records.py fresh/records.jsonl --since 2026-08-01 --per-repo 400 --cache fresh/gh --git-cache gitcache
+python build_swebench_items.py fresh/records.jsonl fresh/items.jsonl --cache gitcache
+python build_v2_items.py fresh/records.jsonl fresh/items_v2.jsonl --cache gitcache
+python make_fresh_pilot.py fresh/items.jsonl fresh/items_v2.jsonl ../judge/pilot_items_fresh.jsonl
+python analyze_judges.py ... --swap-items ../judge/pilot_items_swap.jsonl --fresh-items ../judge/pilot_items_fresh.jsonl
+```
+
+The fresh records' search responses are cached under `fresh/gh`; the search API is not stable over
+time, so a rebuild from scratch may find a slightly different set. `fresh/records.jsonl` is pinned in
+the results manifest.
+
 The item and Proctor files (~30 MB) are not kept in the repo; `../results/manifest_2026-12-13.sha256`
 pins them, and the build is deterministic from the dataset hash.
 

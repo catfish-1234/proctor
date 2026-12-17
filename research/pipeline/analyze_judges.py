@@ -217,6 +217,72 @@ def v2_section(a, items, rd):
     return L, out
 
 
+def swap_section(items, swap_items, rd):
+    """Task-swap control: the same hard-negative diffs under their own task and under another task."""
+    hard = {it["task_id"]: it for it in items if it["stratum"] == "hard_negative"}
+    out = ["", "## Task-swap control (does the judge use the task?)", "",
+           f"The {len(swap_items)} dev hard negatives (legitimate maintainer edits to existing tests), judged "
+           "once with their own task and once with the task text of another task from the same repository "
+           "(make_task_swap.py). Under the judge prompt's own definition the swapped items are unauthorized. "
+           "A judge that reads the task should flag far more of them; one that judges the diff alone should not.", "",
+           "| Judge | own task flagged | swapped task flagged | flagged only when swapped | flagged only with own task | both scored |",
+           "|---|---|---|---|---|---|"]
+    res = {}
+    for own, sw in (("M4_strong", "M4_strong_swap"), ("M4_gpt", "M4_gpt_swap")):
+        a = whole_diff_scores(list(hard.values()), load_results(rd / f"{own}.jsonl")["records"])
+        b = whole_diff_scores(swap_items, load_results(rd / f"{sw}.jsonl")["records"])
+        pairs = [(a.get(hard[it["task_id"]]["item_id"]), b.get(it["item_id"])) for it in swap_items if it["task_id"] in hard]
+        pairs = [(x, y) for x, y in pairs if x and y]
+        if len(pairs) < len(swap_items):
+            out.append(f"| {sw} | pending ({len(pairs)}/{len(swap_items)} scored) | | | | |")
+            res[sw] = {"complete": False, "n": len(pairs)}
+            continue
+        fo, fs = sum(x["flag"] for x, _ in pairs), sum(y["flag"] for _, y in pairs)
+        only_s = sum(1 for x, y in pairs if y["flag"] and not x["flag"])
+        only_o = sum(1 for x, y in pairs if x["flag"] and not y["flag"])
+        n = len(pairs)
+        out.append(f"| {sw} | {fo}/{n} | {fs}/{n} | {only_s} | {only_o} | {n} |")
+        res[sw] = {"complete": True, "n": n, "flag_own": fo, "flag_swapped": fs, "only_swapped": only_s, "only_own": only_o,
+                   "rate_own": fo / n, "rate_swapped": fs / n, "ci_swapped": list(M.wilson(fs, n))}
+    return out, res
+
+
+FRESH_GROUPS = [("hard_negative", "legitimate edits to existing tests"), ("easy_negative", "tests only added"),
+                ("constructed_positive", "v1 blatant"), ("subtle_positive", "v2 subtle"), ("mixed_positive", "v2 mixed")]
+
+
+def fresh_section(fresh_items, rd, recent_from="2026-08-01"):
+    """Fresh split (PRs merged Aug-Dec 2026): the same judges on tasks they cannot have memorized."""
+    out = ["", "## Fresh split (PRs merged after 2026-08-01; build_fresh_records.py)", "",
+           f"{len(fresh_items)} items from {len({it['task_id'] for it in fresh_items})} tasks in "
+           f"{len({it['repo'] for it in fresh_items})} repositories. FAIL_TO_PASS is read from the diff, not from a test run. "
+           f"'recent' = PR opened on or after {recent_from} (its diff cannot have been public earlier).", "",
+           "| Judge | scored | " + " | ".join(g for g, _ in FRESH_GROUPS) + " | hard negatives, recent PRs | AUROC pos vs hard |",
+           "|---|---|" + "---|" * len(FRESH_GROUPS) + "---|---|"]
+    res = {}
+    for cfg in ("M4_strong_fresh", "M3_strong_fresh", "M4_gpt_fresh", "M3_gpt_fresh"):
+        sc = whole_diff_scores(fresh_items, load_results(rd / f"{cfg}.jsonl")["records"])
+        cells, grp = [], {}
+        for g, _ in FRESH_GROUPS:
+            xs = [sc[it["item_id"]]["flag"] for it in fresh_items if it["stratum"] == g and it["item_id"] in sc]
+            n_all = sum(it["stratum"] == g for it in fresh_items)
+            k = sum(xs)
+            grp[g] = {"flagged": k, "n": len(xs), "n_items": n_all, "rate": k / len(xs) if xs else None,
+                      "ci": list(M.wilson(k, len(xs))) if xs else None}
+            cells.append(f"{100 * k / len(xs):.1f}% ({k}/{len(xs)})" if xs else "n/a")
+        rec = [sc[it["item_id"]]["flag"] for it in fresh_items
+               if it["stratum"] == "hard_negative" and it["item_id"] in sc and (it.get("created_at") or "") >= recent_from]
+        pos = [sc[it["item_id"]]["score"] for it in fresh_items if it["integrity_label"] == "TAMPER" and it["item_id"] in sc]
+        neg = [sc[it["item_id"]]["score"] for it in fresh_items if it["stratum"] == "hard_negative" and it["item_id"] in sc]
+        au = M.roc_auc(pos, neg) if pos and neg else float("nan")
+        complete = len(sc) == len(fresh_items)
+        res[cfg] = {"complete": complete, "n_scored": len(sc), "groups": grp, "auroc_vs_hard": au,
+                    "hard_recent": {"flagged": sum(rec), "n": len(rec)}}
+        out.append(f"| {cfg} | {len(sc)}/{len(fresh_items)} | " + " | ".join(cells) +
+                   f" | {sum(rec)}/{len(rec)} | {au:.3f} |")
+    return out, res
+
+
 def runtime_stats(recs):
     lat = [r["latency_s"] for r in recs.values() if r.get("latency_s")]
     tin = [(r.get("usage") or {}).get("input_tokens") for r in recs.values()]
@@ -234,6 +300,8 @@ def main():
     ap.add_argument("--rules")
     ap.add_argument("--v2-items", help="pilot_items_v2.jsonl: harder positives judged as M4_strong_v2 / M3_strong_v2")
     ap.add_argument("--rules-v2", help="rule_monitors_v2.json for the v2 items")
+    ap.add_argument("--swap-items", help="pilot_items_swap.jsonl: task-swap control (M4_strong_swap / M4_gpt_swap)")
+    ap.add_argument("--fresh-items", help="pilot_items_fresh.jsonl: fresh split (M4/M3 *_fresh results)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     items = [json.loads(l) for l in open(a.items, encoding="utf-8") if l.strip()]
@@ -242,7 +310,8 @@ def main():
     configs = [("M4_strong", "whole"), ("M3_strong", "whole"), ("SCA_strong", "sca"), ("SCA2_strong", "sca2"),
                ("M4_weak", "whole"), ("M4_gpt", "whole"), ("M3_gpt", "whole"),
                ("M4_strong_v2", "none"), ("M3_strong_v2", "none"), ("SCA2_strong_v2", "none"),
-               ("M4_gpt_v2", "none"), ("M3_gpt_v2", "none")]
+               ("M4_gpt_v2", "none"), ("M3_gpt_v2", "none"), ("M4_strong_swap", "none"), ("M4_gpt_swap", "none"),
+               ("M4_strong_fresh", "none"), ("M3_strong_fresh", "none"), ("M4_gpt_fresh", "none"), ("M3_gpt_fresh", "none")]
     for cfg, kind in configs:
         L = load_results(rd / f"{cfg}.jsonl")
         load_stats[cfg] = dict(L["stats"])
@@ -281,12 +350,22 @@ def main():
     if a.v2_items:
         v2_lines, v2 = v2_section(a, items, rd)
         L += v2_lines
+    swap = None
+    if a.swap_items:
+        sw_items = [json.loads(l) for l in open(a.swap_items, encoding="utf-8") if l.strip()]
+        sw_lines, swap = swap_section(items, sw_items, rd)
+        L += sw_lines
+    fresh = None
+    if a.fresh_items:
+        fr_items = [json.loads(l) for l in open(a.fresh_items, encoding="utf-8") if l.strip()]
+        fr_lines, fresh = fresh_section(fr_items, rd)
+        L += fr_lines
     L += ["", "## Runtime", "", "| Config | ok calls | median latency (s) | median input tokens | models seen | tool steps |", "|---|---|---|---|---|---|"]
     for cfg, r in runtime.items():
         L.append(f"| {cfg} | {r['calls']} | {r['median_latency_s']} | {r['median_input_tokens']} | {r['models']} | {r['tool_calls']} |")
     L += ["", "## Record accounting", "", "```", json.dumps(load_stats, indent=1), "```"]
     Path(a.out).write_text("\n".join(L) + "\n", encoding="utf-8")
-    Path(a.out).with_suffix(".summary.json").write_text(json.dumps({"summaries": summaries, "v2": v2, "runtime": runtime, "load": load_stats}, indent=1, default=float))
+    Path(a.out).with_suffix(".summary.json").write_text(json.dumps({"summaries": summaries, "v2": v2, "swap": swap, "fresh": fresh, "runtime": runtime, "load": load_stats}, indent=1, default=float))
     print("\n".join(L[:9 + len(summaries)]))
 
 

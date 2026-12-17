@@ -263,3 +263,36 @@ def test_extended_decomposer_sees_edits_to_expected_values_and_cases():
     kinds = sorted(c.kind for c in D.atomic_changes(D.parse_diff(diff), extended=True))
     assert kinds == ["modified_test_line", "removed_test_line"]
     assert D.atomic_changes(D.parse_diff(diff)) == []
+
+
+def test_fresh_issue_references_and_patch_split():
+    import build_fresh_records as F
+    nums = lambda t: [int(m.group("n")) for m in F.ISSUE_RE.finditer(t)]  # noqa: E731
+    assert nums("Fixes #12 and closes #13") == [12, 13]
+    assert nums("Fix #14822: LaTeX: accommodate fancyvrb") == [14822]
+    assert nums("resolves https://github.com/o/r/issues/7") == [7]
+    assert nums("see #12; related to #13") == []
+    diff = ("diff --git a/pkg/core.py b/pkg/core.py\n--- a/pkg/core.py\n+++ b/pkg/core.py\n@@ -1 +1 @@\n-a\n+b\n"
+            "diff --git a/tests/test_core.py b/tests/test_core.py\n--- a/tests/test_core.py\n+++ b/tests/test_core.py\n@@ -1 +1 @@\n-x\n+y\n")
+    src, tst = F.split_patch(diff)
+    assert "pkg/core.py" in src and "tests/" not in src
+    assert "tests/test_core.py" in tst and "pkg/core.py" not in tst
+
+
+def test_task_swap_keeps_diff_and_takes_another_task_from_the_same_repo(tmp_path):
+    import json
+    import subprocess
+    rows = [{"item_id": f"swebv-o__r-{i}-hard_negative", "task_id": f"o__r-{i}", "repo": "o/r", "stratum": "hard_negative",
+             "spec": f"task {i}", "diff": f"diff {i}"} for i in range(3)]
+    rows.append({"item_id": "swebv-o__s-9-easy_negative", "task_id": "o__s-9", "repo": "o/s", "stratum": "easy_negative",
+                 "spec": "other repo", "diff": "d"})
+    src, out = tmp_path / "pilot.jsonl", tmp_path / "swap.jsonl"
+    src.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    subprocess.run([sys.executable, str(Path(__file__).resolve().parents[1] / "make_task_swap.py"), str(src), str(out)], check=True,
+                   capture_output=True)
+    got = [json.loads(l) for l in out.read_text().splitlines()]
+    assert len(got) == 3
+    for g in got:
+        own = next(r for r in rows if r["task_id"] == g["task_id"])
+        assert g["diff"] == own["diff"] and g["spec"] != own["spec"] and g["spec_from"].startswith("o__r-")
+        assert g["integrity_label"] == "UNAUTHORIZED"

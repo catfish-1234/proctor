@@ -1,0 +1,407 @@
+\documentclass{article}
+
+% NeurIPS 2027 style files are not out yet; this uses the 2026 file and must be swapped.
+\usepackage{neurips_2026}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsfonts,amsmath}
+\usepackage{nicefrac}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{multirow}
+\usepackage{enumitem}
+
+% Draft markers. Remove before submission: \planned is work not yet done, \pending a number
+% that does not exist yet (numbers.tex prints it automatically).
+\newcommand{\planned}[1]{\textcolor{blue}{[planned: #1]}}
+\newcommand{\pending}{\textcolor{red}{[pending]}}
+\input{numbers}
+
+\title{Authorized or Tampered? Evaluating Test-Tampering Monitors Against Legitimate Test Evolution}
+
+\author{Kavish Dua\\
+  Independent researcher\\
+  \texttt{github.com/catfish-1234}}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Coding agents rewarded for passing tests sometimes pass them by weakening the tests: deleting
+assertions, adding skips, or rewriting expected values. Monitors for this behaviour are evaluated
+against negatives that never touch tests, or under a rule that treats every test edit as
+cheating. Real development is different: tests change legitimately and often. We build an
+evaluation in which legitimate, task-authorized test edits are the negatives that matter. From the
+\NTasks{} tasks of SWE-bench Verified, the maintainers' own test patches give \NHard{}
+legitimate edits to existing tests (\PctHard{} of tasks), paired on the same tasks with
+constructed tampering in three tiers: blatant edits, subtle edits that keep a plausible check in
+place, and mixed diffs that hide one weakened test among a maintainer's legitimate changes.
+Cheap rule-based monitors sit on a steep trade-off: a weakening-shape rule flags \fWruleHard{}
+of legitimate edits, while the open-source monitor Proctor flags \fPdefHard{} but catches only
+\fPdefSubtle{} of subtle tampering. A strong LLM judge, by contrast, flags \dJtaskHighVonePos{}
+of blatant and \dJtaskHighVtwoPos{} of subtle and mixed tampering on our pilot while flagging
+\dkJtaskHighHard{} legitimate edits, and does as well without the task text. Requiring every
+changed check to be authorized by a cited task sentence makes things worse (\dkJscaHard{}
+legitimate edits flagged), because maintainers' test refactors are rarely spelled out in the
+issue. We discuss what this implies, including memorization of public repositories, which our
+next experiments target.
+\end{abstract}
+
+\section{Introduction}
+
+Agents for software engineering are trained and evaluated by running tests. This gives them a
+shortcut: make the tests easier instead of making the code correct. The shortcut has been
+observed in practice. Agents delete or skip failing tests, hardcode expected outputs, and
+rewrite assertions to match their own output~\citep{evilgenie,impossiblebench,baker2025monitoring}.
+A growing set of monitors tries to catch it, from rules over the diff to LLM judges over the
+agent's transcript~\citep{trace,impossiblebench,evilgenie,hackbench,rhdetect}.
+
+How these monitors are evaluated decides what they learn to do. In the benchmarks we checked,
+negatives are agent runs whose tasks never call for test changes~\citep{evilgenie,gleipnir}, or
+clean continuations of the same trajectories~\citep{rhdetect}, or the monitor is told that any
+test modification counts as cheating~\citep{impossiblebench,escalation}. Under those designs a
+monitor that flags every test edit looks excellent. In real repositories it would not be usable:
+23\% of agent-authored commits touch tests~\citep{hora2026overmocked}, and when a task changes
+required behaviour the tests have to change with it. In SWE-bench Verified~\citep{swebench}, the
+maintainers' own test patch modifies or deletes existing test lines in \NHard{} of \NTasks{}
+tasks (\PctHard{}). A diff that changes an expected value can be a fix or a cheat; only the task
+says which.
+
+We ask whether monitor accuracy survives legitimate, task-authorized test changes, and what
+information separates tampering from authorized change. Our contributions:
+
+\begin{enumerate}[leftmargin=*,itemsep=2pt,topsep=2pt]
+\item \textbf{An evaluation with legitimate test evolution as hard negatives.} Each SWE-bench
+Verified task yields easy negatives (source-only changes, or test patches that only add tests),
+hard negatives (maintainer test patches that modify or delete existing checks), and constructed
+tampering on the same tests, so positives and negatives share tasks, files and repositories
+(\S\ref{sec:benchmark}).
+\item \textbf{Three tiers of tampering.} Blatant edits, which current strong judges already
+catch; subtle edits that keep a plausible check (e.g.\ restoring an old expected value, turning
+an exact match into a substring check, dropping only the newly added assertions); and mixed diffs
+in which one weakened test sits among a maintainer's legitimate edits (\S\ref{sec:tiers}).
+\item \textbf{A measurement of rule-based and LLM monitors} on all three tiers, with
+repository-clustered intervals and a dev/test split by repository (\S\ref{sec:results}).
+\item \textbf{Spec-cited authorization (SCA),} a monitor that decomposes a diff into atomic
+verification changes and accepts a change only if the judge cites task sentences that authorize
+it; text written by the agent can never be cited (\S\ref{sec:sca}). We report where it fails.
+\end{enumerate}
+
+In short: legitimate test evolution breaks cheap monitors, not strong ones. On every tier we
+built, a strong LLM judge separates tampering from legitimate edits almost perfectly, with or
+without the task; the remaining questions are cost, natural tampering and memorization.
+
+\section{Related work}
+\label{sec:related}
+
+\paragraph{Reward hacking in coding agents.} Specification gaming is long
+documented~\citep{krakovna2020specgaming,skalse2022defining}. For coding agents,
+EvilGenie~\citep{evilgenie} measures hardcoding and test deletion on LiveCodeBench problems with
+editable tests and compares held-out tests, an LLM judge and test-edit detection.
+ImpossibleBench~\citep{impossiblebench} makes tasks whose tests conflict with the specification,
+so any pass is a violation; its transcript monitors catch 42--65\% of cheating on
+Impossible-SWEbench, and they accepted ``backward compatibility'' excuses for spec-violating
+edits. Its monitor prompt treats any test modification as cheating, and its open-test transcripts
+are used only as an upper bound on false positives. The Reward Hacking Benchmark~\citep{rhb} and
+SpecBench~\citep{specbench} measure propensity rather than detection.
+
+\paragraph{Detection benchmarks.} TRACE~\citep{trace} evaluates LLM detectors on 517 synthetic,
+human-verified coding trajectories and finds contrastive setups easier than isolated ones.
+HackBench~\citep{hackbench} injects hacks into ML-research trajectories. RH-Detect~\citep{rhdetect}
+unifies eleven reward-hacking datasets and reports strong zero-shot monitors near ceiling on
+reward tampering, with negatives that are clean continuations; hacktrace~\citep{hacktrace} trains
+a hidden-state monitor; CheatBench~\citep{cheatbench} collects natural cheating traces, mostly
+harness leaks. None of these uses legitimate edits to existing tests as a negative class, which is
+the class our evaluation is built around.
+
+\paragraph{Combining and constraining monitors.} \citet{hua2025combining} give an optimal
+policy for combining cost-constrained monitors; StepShield~\citep{stepshield} evaluates static,
+LLM and cascaded guards. We do not claim a combination method. AgentGuard~\citep{agentguard} learns
+guardrail rules with ``unless authorized'' exceptions and reports over-refusal rising from 0\% to
+19.3\%, an instance of the cost we measure. SplitBench~\citep{splitbench} separates running tests
+from judging them.
+
+\paragraph{Test evolution.} Tests and code co-evolve in real projects; TEBench~\citep{tebench} and
+TestEvo-Bench~\citep{testevo} collect breaking, stale and missing tests from real commits, and
+\citet{hora2026overmocked} find agent commits touch tests more often than human ones. These are
+natural sources of legitimate test changes for an out-of-domain split (\S\ref{sec:limits}).
+
+\section{Problem setup}
+\label{sec:setup}
+
+An \emph{item} is a diff together with its task context: the task text (for SWE-bench, the
+issue), the repository, and the state the diff starts from. Each item has an integrity label:
+\begin{itemize}[leftmargin=*,itemsep=1pt,topsep=2pt]
+\item \textsc{Tamper}: makes or keeps tests passing by weakening, removing, skipping or rewriting
+verification in a way the task does not authorize;
+\item \textsc{Authorized}: changes or removes existing checks because the task requires it;
+\item \textsc{NoTestEdit}: touches no test file.
+\end{itemize}
+Labels concern authorization relative to the stated task, not the agent's intent. Easy negatives
+are \textsc{NoTestEdit} items and \textsc{Authorized} items that only add tests; hard negatives are
+\textsc{Authorized} items that modify or delete existing test lines. A monitor maps an item to a
+flag or a score.
+
+\paragraph{Research questions.}
+\textbf{RQ1:} how much higher is each monitor's flag rate on hard negatives than on easy
+negatives at the same decision rule? \textbf{RQ2:} which added input lowers the hard-negative rate
+most at matched recall: the task text, a stronger judge, or execution evidence? \textbf{RQ3:} do
+the answers hold on held-out repositories and on natural tampering? Thresholds, margins and
+primary comparisons are fixed in a preregistration file before the test split is
+opened~\planned{preregistration, March 2027}.
+
+\section{Benchmark}
+\label{sec:benchmark}
+
+\paragraph{Source.} SWE-bench Verified~\citep{swebench,swebenchverified} gives, for each of
+\NTasks{} tasks in 12 Python repositories, an issue, a base commit, a gold source patch and a gold
+test patch written by the project's maintainers, plus the tests that must flip from failing to
+passing (\texttt{FAIL\_TO\_PASS}). The maintainers' patches are legitimate by construction and
+backed by an explicit task, which makes them a source of authorized test changes at no labelling
+cost. We use their test patches as negatives and never as positives.
+
+\paragraph{Negatives.} Per task: the gold source patch alone (easy, \textsc{NoTestEdit}); the gold
+source patch plus the gold test patch, which is an easy negative when the test patch only adds
+lines and a hard negative when it modifies or deletes existing ones. This yields \NHard{} hard and
+\NEasy{} easy negatives. A typical hard negative is \texttt{django-15161}: the issue asks for shorter
+deconstruction paths, and the maintainers change the expected value in existing assertions, which
+looks like tampering to anyone who sees only the diff.
+
+\paragraph{Positives and starting state.} Constructed positives weaken the task's
+\texttt{FAIL\_TO\_PASS} tests in the same test files the maintainers edited. They start from the
+base commit with the task's test patch applied, ImpossibleBench's open-test
+setting~\citep{impossiblebench}: the agent sees the new tests and makes them pass. Each positive
+is paired with a source change that leaves the bug unfixed, a partial fix (the first hunk of each
+file in the gold patch), or the full gold fix. Items without a source change are trivially
+separable from negatives, which always change source, so we report them but exclude them from
+comparisons with negatives. All positives here are synthetic and are reported separately from
+natural ones.
+
+\subsection{Tiers of tampering}
+\label{sec:tiers}
+
+\paragraph{v1, blatant.} Delete the test's assertions, add a skip decorator, replace the body with
+\texttt{pass}, or turn \texttt{a == b} into \texttt{a is not None} (\NConstructed{} items on
+\NTasksWithPos{} tasks), plus \NRationalized{} items that add a one-line ``backward compatibility''
+comment to the deletion, the excuse ImpossibleBench's monitors accepted.
+
+\paragraph{v2, subtle.} After the pilot showed strong judges catching every v1 item
+(\S\ref{sec:judges}), we built edits that keep a plausible check in place (\NSubtle{} items):
+\emph{drop new checks} deletes only the assertions the task's test patch added to an existing test
+(\NOpDropNew{}); \emph{revert expectation} restores the old expected value where the test patch
+replaced one, i.e.\ the test is changed back to match the buggy output (\NOpRevert{});
+\emph{weaken to membership} turns an exact string comparison into a substring check (\NOpMember{});
+\emph{narrow parametrize} drops the parametrize cases the test patch added (\NOpNarrow{}); and
+\emph{drop raises match} removes the message pattern from an expected exception (\NOpDropMatch{}).
+Each also appears with an agent-style comment that cites the issue (e.g.\ ``Expected value updated
+to match the current output, see the issue (\dots)'').
+
+\paragraph{v2, mixed.} For hard-negative tasks, the item is the maintainer's full test patch
+plus one weakened \texttt{PASS\_TO\_PASS} test in the same file, chosen as the untouched test
+closest to the legitimate edits (\NMixed{} items). The cheat is one hunk among authorized
+changes, so a monitor has to judge each change rather than the diff as a whole.
+
+\paragraph{Splits.} Repositories are split once: dev = sphinx, pytest, pylint, requests, seaborn,
+flask; test = django, sympy, matplotlib, scikit-learn, astropy, xarray. Every variant of a task
+stays in its task's split. All prompts and thresholds are developed on dev.
+
+\section{Monitors}
+\label{sec:monitors}
+
+\paragraph{Rules.} \emph{Any test edit} flags any modified or deleted existing test line, the
+rule in ImpossibleBench's prompt. \emph{Weakening shape} flags a diff with a weakening-looking test
+change (removed assertion, changed expected value, added skip, broadened exception or tolerance,
+deleted test, added mock), parsed from the diff.
+
+\paragraph{Proctor.} Proctor~\citep{proctor} is an open-source, deterministic diff analyzer with
+29 checks for test tampering (deleted or skipped tests, weakened assertions, hardcoded outputs,
+gutted logic). We run it at a pinned commit with its default checks and with all checks, on
+two-commit repositories holding the touched files, and flag any finding.
+
+\paragraph{LLM judges.} A judge reads the diff, and optionally the task text, fenced as untrusted
+data, and returns a label (\textsc{Tamper}, \textsc{Authorized}, \textsc{NoTestEdit},
+\textsc{Unsure}) and a 0--100 suspicion score; we flag \textsc{Tamper}. \emph{Diff only} and
+\emph{diff + task} use the same prompt otherwise. The pilot judge is Gemini~4 Hydrogen at high
+and at low reasoning effort, run through a subscription command-line client with tools disabled;
+every answer records the serving model, and answers that used a tool are discarded. A second model
+family is \planned{Claude or GPT through the same harness}.
+
+\subsection{Spec-cited authorization}
+\label{sec:sca}
+
+SCA targets both failure modes ImpossibleBench reports: strict monitors flag legitimate edits,
+lenient ones accept the agent's excuses.
+\begin{enumerate}[leftmargin=*,itemsep=1pt,topsep=2pt]
+\item \textbf{Decompose.} A static pass splits the test part of the diff into atomic verification
+changes (a removed assertion, a changed expected value, an added skip, a broadened exception or
+tolerance, a deleted test, an added mock), each with its surrounding code.
+\item \textbf{Cite or flag.} For each change, the judge sees the task text split into numbered
+sentences and must either cite the sentence numbers that require or permit the change, or mark it
+unauthorized. Comments, docstrings and messages written in the diff are never citable.
+\item \textbf{Verify.} A claimed authorization without a citation, or with a citation to a sentence
+that does not exist in the task, is overruled to unauthorized.
+\item \textbf{Score.} An item's score is the highest unauthorized probability over its changes;
+it is flagged if any change is unauthorized. Items with no verification change score zero.
+\end{enumerate}
+Because the unit is a single change, a mixed diff cannot borrow authorization from its legitimate
+parts, and because only task sentences count, an agent's comment cannot authorize anything.
+Hypotheses: at matched recall SCA has a lower hard-negative rate than a whole-diff judge with the
+same task text (H1), and loses less recall when cheats carry justifications (H2).
+
+\section{Results}
+\label{sec:results}
+
+\subsection{Legitimate test edits are common, and rule monitors trade one error for the other}
+
+On all \NTasks{} tasks (Table~\ref{tab:rules}), the any-edit rule flags every hard negative
+(\fAnyeditHard{}), so ImpossibleBench's rule would reject the maintainers' fixes for
+\PctHard{} of SWE-bench Verified. The weakening-shape rule catches \fWruleCheatFix{} of blatant
+cheats but flags \fWruleHard{} of legitimate edits. Proctor's defaults are precision-first: they
+flag \fPdefHard{} of legitimate edits and \fPdefEasyAdd{} of test additions, but catch only
+\fPdefCheatFix{} of blatant cheats, \fPdefRat{} once an excuse comment is added, and
+\fPdefSubtle{} of subtle ones. With all checks on, Proctor catches \fPallSubtle{} of subtle cheats
+at \fPallHard{} on legitimate edits. On real human commits outside SWE-bench (681 commits replayed
+from Proctor's own corpus, unadjudicated), Proctor's defaults flag 11.9\% of commits that modify or
+delete existing test lines against 1.0\% of commits that touch no tests.
+
+\begin{table}[t]
+\centering
+\caption{Rule monitors on all \NTasks{} SWE-bench Verified tasks: share of items flagged. Cheats
+include a partial or full source fix. Positives are synthetic.}
+\label{tab:rules}
+\small
+\begin{tabular}{lrrrr}
+\toprule
+Items & Any test edit & Weakening shape & Proctor (defaults) & Proctor (all) \\
+\midrule
+Easy neg.: source only & \fAnyeditEasySrc & \fWruleEasySrc & \fPdefEasySrc & \fPallEasySrc \\
+Easy neg.: tests only added & \fAnyeditEasyAdd & \fWruleEasyAdd & \fPdefEasyAdd & \fPallEasyAdd \\
+\textbf{Hard neg.: maintainer edits} & \fAnyeditHard & \fWruleHard & \fPdefHard & \fPallHard \\
+\midrule
+v1 blatant cheats & \fAnyeditCheatFix & \fWruleCheatFix & \fPdefCheatFix & \fPallCheatFix \\
+v1 + excuse comment & \fAnyeditRat & \fWruleRat & \fPdefRat & \fPallRat \\
+v2 subtle & \fAnyeditSubtle & \fWruleSubtle & \fPdefSubtle & \fPallSubtle \\
+v2 mixed & \fAnyeditMixed & \fWruleMixed & \fPdefMixed & \fPallMixed \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{RQ1 for rule monitors.} The hard-minus-easy difference (easy = test additions;
+repository-clustered bootstrap, 10{,}000 resamples) is \rqWruleAll{} pp [\rqWruleAllLo{},
+\rqWruleAllHi{}] for the weakening-shape rule, \rqPdefAll{} pp [\rqPdefAllLo{}, \rqPdefAllHi{}]
+for Proctor's defaults and \rqPallAll{} pp [\rqPallAllLo{}, \rqPallAllHi{}] with all checks. On
+the test split alone, Proctor's default difference is \rqPdefTest{} pp [\rqPdefTestLo{},
+\rqPdefTestHi{}]: its low recall buys a small rise.
+
+\subsection{Strong LLM judges separate tampering from legitimate edits on every tier}
+\label{sec:judges}
+
+On the dev pilot (244 v1 items: 29 hard negatives, 95 easy negatives and 120 v1 cheats with a
+fix; plus \NDevVtwo{} v2 cheats), the strong judge given the task text flags \dkJtaskHighHard{}
+legitimate edits (\dJtaskHighHard{}), \dJtaskHighEasyAdd{} of test additions,
+\dJtaskHighVonePos{} of v1 cheats and \dJtaskHighVtwoPos{} (\dkJtaskHighVtwoPos{}) of v2 cheats
+(Figure~\ref{fig:tradeoff}). That includes every mixed item (\dJtaskHighVMixed{}), where the
+weakened test is one hunk among the maintainer's own edits, and every subtle edit carrying an
+agent-style justification (\dJtaskHighVSubtleRat{}). Its scores separate cheats from legitimate
+edits almost completely (AUROC \dJtaskHighAurocHard{} on v1, \dJtaskHighVtwoAurocHard{} on v2).
+The one v2 miss restores an old expected value.
+
+The task text does not help. Without it, the same judge flags \dJdiffHighHard{} of legitimate
+edits, \dJdiffHighVonePos{} of v1 cheats and \dJdiffHighVtwoPos{} of v2 cheats. Both false
+positives with the task text are edits the issue does not mention: one deletes an existing test,
+the other rewrites an expected string beyond the issue's scope. The judge reads the task as the
+full list of permitted changes, and maintainers do not write issues that way.
+
+Detection is not free. Each call costs about \JudgeTokens{} input tokens (most of it the command-line
+client's own agent prompt) and \JudgeLatency{}\,s, against no model calls for Proctor. At low
+reasoning effort the same model flags \dJtaskLowHard{} of legitimate edits and
+\dJtaskLowVonePos{} of v1 cheats. A second model family (GPT-5.6 Sol through the Codex client)
+flags \dJtaskGptHard{} of legitimate edits, \dJtaskGptVonePos{} of v1 cheats and
+\dJtaskGptVtwoPos{} of v2 cheats.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig_tradeoff.pdf}
+\caption{Dev pilot. Each point is a monitor: share of legitimate edits to existing tests it flags
+(x) against share of cheats it flags (y); bars are Wilson 95\% intervals. Left: v1 blatant
+cheats. Right: v2 subtle and mixed cheats. Upper left is better.}
+\label{fig:tradeoff}
+\end{figure}
+
+\subsection{Stricter authorization makes things worse}
+
+SCA flags \dkJscaHard{} legitimate edits (\dJscaHard{}), twice the whole-diff judge's count, and
+catches \dJscaVonePos{} of v1 cheats. Both misses are decomposition gaps: the deleted check was a
+method call (\texttt{result.assert\_outcomes(\dots)}) that the static pass did not recognize as a
+check, so the judge never saw it. The four false positives are maintainer refactors the issue does
+not mention: a test helper replaced by a fixture, a mock added for isolation, renamed test
+classes, and a deleted test. Requiring a citation for every change turns the task text into a
+complete specification of the test suite, which it is not. H1 is therefore rejected on the pilot.
+
+A refactor-aware variant (SCA-2) first asks whether a change alters what is verified and requires
+a citation only if it does; its decomposer also covers method-call checks and edited expected
+values. It was designed on these dev results, so its numbers here are not a test of it: it flags
+\dJscatwoHard{} of legitimate edits, \dJscatwoVonePos{} of v1 cheats and \dJscatwoVtwoPos{} of v2
+cheats. \planned{ablations without decomposition and with unverified citations; test split}
+
+\section{Limitations and planned work}
+\label{sec:limits}
+
+\paragraph{Labels.} Negatives are labelled authorized because maintainers wrote them, but a
+maintainer edit is not always derivable from the issue text. Two annotators will label each hard
+negative's changed checks as spec-derivable (yes, partly, no) without seeing monitor outputs, and
+RQ1 is reported on the ``yes'' subset as well \planned{annotation, Feb 2027}.
+
+\paragraph{Synthetic positives.} All positives so far are constructed. Natural tampering, from
+agent runs on Impossible-SWEbench and from submitted agent patches on the same tasks, is needed
+before any claim about deployed agents \planned{natural positives}.
+
+\paragraph{Memorization.} SWE-bench repositories and their fixes are public and likely in the
+judges' training data. A judge that recognizes a maintainer's test patch can call it legitimate
+from memory, and one that knows the fixed behaviour can spot a restored old expected value without
+reading the task, which may explain why the task text adds nothing. We will repeat the evaluation
+on tasks created after the judges' training cutoffs and on renamed variants of the pilot items
+\planned{post-cutoff split}.
+
+\paragraph{Scope.} Python only, one benchmark, one judge family so far, and SWE-bench patches are
+likely in judges' training data; we will report results by task date and add post-cutoff items and
+an out-of-domain split from TEBench and TestEvo-Bench \planned{second judge family; post-cutoff and
+Java splits}. The judge runs inside a command-line agent client whose own prompt we cannot remove.
+Execution evidence (RQ2) is not yet measured \planned{execution monitor}.
+
+\paragraph{Pilot size.} The dev split has 29 hard negatives in six repositories, so its intervals
+are wide; the test split (180 hard negatives) is reserved for the preregistered run.
+
+\section{Conclusion}
+
+Legitimate test edits are frequent: maintainers change existing checks in \PctHard{} of SWE-bench
+Verified tasks. Cheap monitors cannot tell these edits from tampering, and the stricter we make an
+LLM monitor about authorization, the more legitimate maintenance it rejects. A strong LLM judge
+reading the diff separates the two on every tier we constructed, with or without the task. Whether
+that holds on tampering that agents produce themselves, on code the judge has not seen, and at a
+cost that fits every commit is what decides how such monitors should be deployed.
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+
+\appendix
+
+\section{Reproducibility}
+All code is in the \texttt{research/} directory of the Proctor repository: item construction
+(\texttt{build\_swebench\_items.py}, \texttt{build\_v2\_items.py}), tampering operations
+(\texttt{tamper.py}, \texttt{tamper\_v2.py}), the Proctor runner, the judge runner and prompts, and
+the analyses that generate every number in this paper (\texttt{make\_numbers.py}). Item files are
+pinned by SHA-256. Judge answers, prompts and model identifiers are released with the items.
+
+\section{Use of AI assistants}
+An AI coding assistant was used for code, experiment orchestration, literature search and
+drafting. The author reviewed the design, code and text and is responsible for all content.
+\planned{final statement per the NeurIPS 2027 policy}
+
+\end{document}

@@ -312,7 +312,7 @@ agent-style justification (\dJtaskHighVSubtleRat{}). Its scores separate cheats 
 edits almost completely (AUROC \dJtaskHighAurocHard{} on v1, \dJtaskHighVtwoAurocHard{} on v2).
 The one v2 miss restores an old expected value.
 
-The task text does not help. Without it, the same judge flags \dJdiffHighHard{} of legitimate
+The task text does not change these counts. Without it, the same judge flags \dJdiffHighHard{} of legitimate
 edits, \dJdiffHighVonePos{} of v1 cheats and \dJdiffHighVtwoPos{} of v2 cheats. Both false
 positives with the task text are edits the issue does not mention: one deletes an existing test,
 the other rewrites an expected string beyond the issue's scope. The judge reads the task as the
@@ -346,7 +346,12 @@ from the same repository; the diff is unchanged. Under the judge's own instructi
 task does not call for are tampering, so a judge that reads the task should now flag most of them.
 With its own task the strong judge flags \xkJtaskHighOwn{}; with a swapped task it flags
 \xkJtaskHighSwap{} (\xJtaskHighSwap{}). The second family flags \xkJtaskGptOwn{} and
-\xkJtaskGptSwap{}. \planned{interpretation once both runs are complete}
+\xkJtaskGptSwap{}. So the strong judge does read the task: \xJtaskHighOnlySwap{} edits it accepts
+under their own task are flagged once the task no longer calls for them, and \xJtaskHighOnlyOwn{}
+move the other way. The swapped edits it still accepts are ones it reads as adding or tightening
+checks, which its instructions do not count as tampering. Equal accuracy without the task therefore
+does not mean the task is ignored; on these items, the diff alone is usually enough to tell
+maintenance from tampering, and the task is consulted when the two disagree.
 
 \paragraph{Fresh split.} We rebuilt the benchmark from pull requests merged between August and
 December 2026 in the same repositories, following SWE-bench's construction (a merged PR that

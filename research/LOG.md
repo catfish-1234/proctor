@@ -10,6 +10,14 @@ flagged (5.7%; 6/90 for PRs opened after Aug 1), 0/60 test additions, and every 
 80/80 subtle, 60/60 mixed (AUROC 0.995 against legitimate edits). Memorization is unlikely to
 explain the dev-pilot ceiling. M3_strong_fresh (no task) 152/345 so far: 3/104 hard, 0/48 easy.
 
+**GPT runs finished** [verified, all Codex configs complete 10:35 PT]: without the task text
+GPT-5.6 Sol flags 0/105 fresh legitimate edits (0/90 recent) and catches 40/40 v1, 77/80 subtle,
+56/60 mixed (AUROC 0.997). With the task it caught one more mixed cheat and flagged 8/105
+legitimate edits, all of which it accepts without the task. So on fresh code the task text costs
+false alarms and buys almost no recall. Exception: restored expected values, where the task says
+what behaviour is wanted (dev: 10/11 with task, 7/11 without). M3_gpt dev: 0/29 hard, 120/120
+v1; M3_gpt_v2 96/103. Gemini runs remaining wait for its quota (about Dec 21).
+
 **Fresh split, GPT with task** [verified, M4_gpt_fresh 345/345]: 8/105 legitimate edits flagged
 (6/90 for PRs opened after Aug 1), 1/60 test additions, 40/40 v1, 77/80 subtle, 57/60 mixed
 (AUROC 0.980). Misses: three restored expected values, two single deleted checks and one dropped

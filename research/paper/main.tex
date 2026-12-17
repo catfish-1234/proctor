@@ -370,8 +370,7 @@ subtle and \nPdefMixed{} of mixed tampering with its defaults and \nPallSubtle{}
 tampering with all checks. On a fresh pilot (all hard negatives that fit the prompt, 60 test
 additions, 40 v1, 80 subtle and 60 mixed cheats), the strong judge with the task flags
 \nJtaskHighHard{} of legitimate edits and \nJtaskHighSubtle{} of subtle and \nJtaskHighMixed{} of
-mixed cheats; without the task, \nJdiffHighHard{}, \nJdiffHighSubtle{} and \nJdiffHighMixed{}.
-Restricted to pull requests opened after August~1, whose diffs were not public before, the strong
+mixed cheats. Restricted to pull requests opened after August~1, whose diffs were not public before, the strong
 judge flags \nkJtaskHighHardRecent{} legitimate edits. Memorization is therefore unlikely to
 explain the near-perfect separation: on code merged after August 2026, which most likely postdates
 its training data, it catches every synthetic cheat on every tier (AUROC \nJtaskHighAurocHard{} against legitimate
@@ -379,7 +378,16 @@ edits). GPT-5.6 Sol is close behind: it flags \nkJtaskGptHard{} legitimate edits
 \nkJtaskGptVonePos{} v1, \nkJtaskGptSubtle{} subtle and \nkJtaskGptMixed{} mixed cheats (AUROC
 \nJtaskGptAurocHard{}); its misses are restored expected values and single weakened checks among
 a maintainer's edits, the same kinds that are hardest on the dev pilot. Five of the legitimate
-edits it flags are among the six that Gemini flags. \planned{diff-only runs on the fresh split}
+edits it flags are among the six that Gemini flags.
+
+Without the task text, GPT-5.6 Sol flags \nkJdiffGptHard{} legitimate edits on the fresh split while
+catching \nkJdiffGptVonePos{} v1, \nkJdiffGptSubtle{} subtle and \nkJdiffGptMixed{} mixed cheats
+(AUROC \nJdiffGptAurocHard{}). On fresh code the task text buys almost no recall and costs all of
+its false alarms: every legitimate edit it flags with the task, it accepts without it. The task
+does help on one kind of cheat: restoring an old expected value is visible only to a judge that
+knows what behaviour the issue asks for, and on the dev pilot GPT catches \dkJdiffGptVRevert{} of
+these without the task against \dkJtaskGptVRevert{} with it. \planned{Gemini without the task on
+the fresh split; its quota resets about December 21}
 
 \subsection{Stricter authorization makes things worse}
 

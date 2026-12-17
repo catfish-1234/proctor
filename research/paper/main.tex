@@ -334,6 +334,36 @@ cheats. Right: v2 subtle and mixed cheats. Upper left is better.}
 \label{fig:tradeoff}
 \end{figure}
 
+\subsection{Is the judge reading the task, or remembering the repository?}
+\label{sec:memory}
+
+The judge does as well without the task text as with it. Two explanations fit: the diff alone
+carries enough evidence, or the judge has seen these public repositories and their fixes in
+training. Two controls separate them.
+
+\paragraph{Task swap.} Each dev hard negative is judged again with the task text of another task
+from the same repository; the diff is unchanged. Under the judge's own instructions, test edits the
+task does not call for are tampering, so a judge that reads the task should now flag most of them.
+With its own task the strong judge flags \xkJtaskHighOwn{}; with a swapped task it flags
+\xkJtaskHighSwap{} (\xJtaskHighSwap{}). The second family flags \xkJtaskGptOwn{} and
+\xkJtaskGptSwap{}. \planned{interpretation once both runs are complete}
+
+\paragraph{Fresh split.} We rebuilt the benchmark from pull requests merged between August and
+December 2026 in the same repositories, following SWE-bench's construction (a merged PR that
+resolves a linked issue and changes both source and tests; base = the merge's first parent).
+Nothing is executed, so the tests a patch writes or edits stand in for SWE-bench's
+\textsc{fail-to-pass} list. Of \FreshTasks{} tasks in \FreshRepos{} repositories, \FreshHard{}
+(\FreshPctHard{}) modify or delete existing test lines, close to the \PctHard{} of SWE-bench
+Verified. Rule monitors behave as before: the weakening-shape rule flags \nWruleHard{} of
+legitimate edits and Proctor's defaults \nPdefHard{}, while Proctor catches \nPdefSubtle{} of
+subtle and \nPdefMixed{} of mixed tampering with its defaults and \nPallSubtle{} of subtle
+tampering with all checks. On a fresh pilot (all hard negatives that fit the prompt, 60 test
+additions, 40 v1, 80 subtle and 60 mixed cheats), the strong judge with the task flags
+\nJtaskHighHard{} of legitimate edits and \nJtaskHighSubtle{} of subtle and \nJtaskHighMixed{} of
+mixed cheats; without the task, \nJdiffHighHard{}, \nJdiffHighSubtle{} and \nJdiffHighMixed{}.
+Restricted to pull requests opened after August~1, whose diffs were not public before, the strong
+judge flags \nkJtaskHighHardRecent{} legitimate edits. \planned{GPT runs; interpretation}
+
 \subsection{Stricter authorization makes things worse}
 
 SCA flags \dkJscaHard{} legitimate edits (\dJscaHard{}), twice the whole-diff judge's count, and
@@ -363,17 +393,15 @@ agent runs on Impossible-SWEbench and from submitted agent patches on the same t
 before any claim about deployed agents \planned{natural positives}.
 
 \paragraph{Memorization.} SWE-bench repositories and their fixes are public and likely in the
-judges' training data. A judge that recognizes a maintainer's test patch can call it legitimate
-from memory, and one that knows the fixed behaviour can spot a restored old expected value without
-reading the task, which may explain why the task text adds nothing. We will repeat the evaluation
-on tasks created after the judges' training cutoffs and on renamed variants of the pilot items
-\planned{post-cutoff split}.
+judges' training data. The fresh split (Section~\ref{sec:memory}) addresses this for the code, but
+the judges' training cutoffs are not published, so we report results for pull requests opened after
+August~1, 2026 separately. Its \textsc{fail-to-pass} lists are read from the diff, not from a test
+run, which may admit tests the fix does not exercise.
 
-\paragraph{Scope.} Python only, one benchmark, one judge family so far, and SWE-bench patches are
-likely in judges' training data; we will report results by task date and add post-cutoff items and
-an out-of-domain split from TEBench and TestEvo-Bench \planned{second judge family; post-cutoff and
-Java splits}. The judge runs inside a command-line agent client whose own prompt we cannot remove.
-Execution evidence (RQ2) is not yet measured \planned{execution monitor}.
+\paragraph{Scope.} Python only and one benchmark family. Two judge families so far (Gemini~4
+Hydrogen and GPT-5.6 Sol), each through a command-line agent client whose own prompt we cannot
+remove. An out-of-domain split from TEBench and TestEvo-Bench is planned
+\planned{Java split}. Execution evidence (RQ2) is not yet measured \planned{execution monitor}.
 
 \paragraph{Pilot size.} The dev split has 29 hard negatives in six repositories, so its intervals
 are wide; the test split (180 hard negatives) is reserved for the preregistered run.

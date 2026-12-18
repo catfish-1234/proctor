@@ -3,6 +3,17 @@
 Dated record of what was done, what was found, and what changed. Newest first. Claims are
 tagged as in audit.md.
 
+## 2026-12-17 (night)
+
+**Low effort, no task, fresh split** [verified, M3_gptlow_fresh 345/345]: GPT-5.6 Sol at
+`model_reasoning_effort="low"` flags 2/105 legitimate edits (the skipped test and the image
+tolerances), 0/60 test additions, and catches 40/40 v1, 76/80 subtle, 53/60 mixed (AUROC 0.992;
+default effort 56/60 mixed). Misses: four restored expected values, five dropped raises-match and
+two single deleted checks among a maintainer's edits. Median 4.9 s and 0 reasoning tokens per
+call (default: 6.5 s, 32). Input is about 19k tokens either way, nearly all the Codex client's own
+prompt; task plus diff is about 7.5k characters at the median. M4_gptlow_fresh and M3_gptlow_v2
+running.
+
 ## 2026-12-17
 
 **Fresh split, Gemini with task** [verified, M4_strong_fresh 345/345]: 6/105 legitimate edits

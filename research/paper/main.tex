@@ -330,6 +330,16 @@ reasoning effort the same model flags \dJtaskLowHard{} of legitimate edits and
 flags \dJtaskGptHard{} of legitimate edits (the same two edits), \dJtaskGptVonePos{} of v1 cheats
 and \dJtaskGptVtwoPos{} of v2 cheats.
 
+On the fresh split, the cheapest setting we ran, GPT-5.6 Sol at low reasoning effort and without
+the task text, flags \nkJdiffGptLowHard{} legitimate edits (the skipped test and the image
+tolerances of Section~\ref{sec:memory}) and catches \nkJdiffGptLowVonePos{} v1,
+\nkJdiffGptLowSubtle{} subtle and \nkJdiffGptLowMixed{} mixed cheats (AUROC
+\nJdiffGptLowAurocHard{}), against \nkJdiffGptMixed{} mixed cheats at default effort. It answers in
+a median \RtDiffGptLowLat{}\,s with \RtDiffGptLowReason{} reasoning tokens (default effort:
+\RtDiffGptLat{}\,s, \RtDiffGptReason{}). Both read about \RtDiffGptIn{} input tokens per call, nearly all
+of it the client's own prompt; a judge called directly would read only the task and diff, about
+2{,}000 tokens at the median (four characters per token). \planned{direct API cost estimate}
+
 \begin{figure}[t]
 \centering
 \includegraphics[width=\linewidth]{figures/fig_tradeoff.pdf}

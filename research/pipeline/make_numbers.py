@@ -200,6 +200,13 @@ def main() -> None:
                     c[1] += 1
         for (mon, g), (k, n) in sorted(cnt.items()):
             o.rate(f"n{mon}{g}", k, n)
+    for cfg, mon in (("M3_gpt_fresh", "DiffGpt"), ("M3_gptlow_fresh", "DiffGptLow")):
+        r = j.get("runtime", {}).get(cfg) or {}
+        done = ((j.get("fresh") or {}).get(cfg) or {}).get("complete")
+        for key, nm, fmt in (("median_latency_s", "Lat", "{:.1f}"), ("median_input_tokens", "In", "{:,.0f}"),
+                             ("median_output_tokens", "Out", "{:.0f}"), ("median_reasoning_tokens", "Reason", "{:.0f}")):
+            v = r.get(key)
+            o.put(f"Rt{mon}{nm}", fmt.format(v).replace(",", "{,}") if v is not None and done else r"\pending{}")
     rt = j.get("runtime", {}).get("M4_strong") or {}
     o.put("JudgeLatency", f"{rt['median_latency_s']:.1f}" if rt.get("median_latency_s") else r"\pending{}")
     o.put("JudgeTokens", f"{rt['median_input_tokens'] / 1000:.0f}k" if rt.get("median_input_tokens") else r"\pending{}")

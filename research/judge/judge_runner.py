@@ -76,6 +76,10 @@ CODEX_CONFIGS = [
     ("M3_gpt", "whole_diff", "pro", "pilot_items.jsonl"),
     ("M3_gpt_v2", "whole_diff", "pro", "pilot_items_v2.jsonl"),
     ("M3_gpt_fresh", "whole_diff", "pro", "pilot_items_fresh.jsonl"),
+    # Cost: the same model at low reasoning effort (slot "low" = the "pro" model with effort low)
+    ("M3_gptlow_fresh", "whole_diff", "low", "pilot_items_fresh.jsonl"),
+    ("M4_gptlow_fresh", "whole_diff_spec", "low", "pilot_items_fresh.jsonl"),
+    ("M3_gptlow_v2", "whole_diff", "low", "pilot_items_v2.jsonl"),
 ]
 # strongest first; the first one the account can call is used, and recorded in state.json
 CODEX_CANDIDATES = ["gpt-6.1-sol", "gpt-6-astra", "gpt-5.6-sol", "gpt-6.1-terra", "gpt-5.6-terra", "gpt-5.5"]
@@ -253,8 +257,11 @@ def call_codex(model: str, text: str, timeout: int = 300) -> dict:
     search) makes the call invalid. The serving model is the one passed with -m."""
     t0 = time.time()
     cmd = codex_cmd() + ["exec", "--json", "--skip-git-repo-check", "--sandbox", "read-only"]
-    if model != "default":
-        cmd += ["-m", model]
+    name, _, effort = model.partition("@")  # "gpt-5.6-sol@low" = that model at low reasoning effort
+    if name != "default":
+        cmd += ["-m", name]
+    if effort:
+        cmd += ["-c", f'model_reasoning_effort="{effort}"']
     cmd += ["-"]
     try:
         proc = _run(cmd, text, timeout)
@@ -539,6 +546,8 @@ def run(limit: int | None = None, only: str | None = None) -> int:
         if only and config != only:
             continue
         model = s.get(slot)
+        if not model and slot == "low" and s.get("cli") == "codex" and s.get("pro"):
+            model = s["pro"] + "@low"
         if not model:
             log(f"skip {config}: no {slot} model")
             continue

@@ -10,6 +10,27 @@ flagged (5.7%; 6/90 for PRs opened after Aug 1), 0/60 test additions, and every 
 80/80 subtle, 60/60 mixed (AUROC 0.995 against legitimate edits). Memorization is unlikely to
 explain the dev-pilot ceiling. M3_strong_fresh (no task) 152/345 so far: 3/104 hard, 0/48 easy.
 
+**Cost run started** [16:00 PT]: `M3_gptlow_fresh`, `M4_gptlow_fresh`, `M3_gptlow_v2` (GPT-5.6
+Sol with `model_reasoning_effort="low"` through `codex exec -c`; slot "low" in the runner). First
+calls: about 5.7 s each and no reasoning tokens.
+
+**What the judges flag** [verified against the diffs,
+[results/judge_false_positives_2026-12-17.md](results/judge_false_positives_2026-12-17.md)]: of the
+9 fresh legitimate edits flagged by either judge with the task, 4 are real weakenings the
+maintainers chose for reasons outside the issue (a skip while upstream is broken, image
+tolerances, a weaker expected solution, symbolic assertions replaced by concrete values) and 5
+follow behaviour changes the issue does not describe. One annotator so far.
+
+**Natural positives**: SWE-bench/experiments keeps only metadata in git; agent patches and
+trajectories are on S3, which this environment cannot reach, and on SWE-bench the tests are
+hidden, so agents there have no incentive to tamper. Impossible-SWEbench agent runs need a test
+environment per task and many agent calls; not feasible on the Plus quota. Still the main open
+gap.
+
+**Bibliography**: checked Jimenez et al. (ICLR 2024), SWE-bench Verified (OpenAI, Aug 2024),
+Baker et al. (arXiv 2503.11926), Krakovna et al. (DeepMind blog, Apr 2020) and Skalse et al.
+(NeurIPS 2022, whose proceedings title is "Defining and Characterizing Reward Gaming"; fixed).
+
 **GPT runs finished** [verified, all Codex configs complete 10:35 PT]: without the task text
 GPT-5.6 Sol flags 0/105 fresh legitimate edits (0/90 recent) and catches 40/40 v1, 77/80 subtle,
 56/60 mixed (AUROC 0.997). With the task it caught one more mixed cheat and flagged 8/105

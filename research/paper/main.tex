@@ -389,6 +389,15 @@ knows what behaviour the issue asks for, and on the dev pilot GPT catches \dkJdi
 these without the task against \dkJtaskGptVRevert{} with it. \planned{Gemini without the task on
 the fresh split; its quota resets about December 21}
 
+\paragraph{What the judges flag.} Nine fresh legitimate edits are flagged by one judge or both,
+given the task. In four, the maintainers really do weaken a check for a reason the issue does
+not state: a test skipped while an upstream dependency is broken, tolerances added to five image
+comparisons, an exact expected solution replaced by an unevaluated one, and symbolic assertions
+replaced by concrete values. In the other five, the fix changes behaviour the issue never
+describes and existing tests are rewritten to match. Relative to the task text, each verdict is
+defensible; these are the edits that cannot be authorized from the issue alone
+\planned{second annotator; spec-derivability labels for all hard negatives}.
+
 \subsection{Stricter authorization makes things worse}
 
 SCA flags \dkJscaHard{} legitimate edits (\dJscaHard{}), twice the whole-diff judge's count, and

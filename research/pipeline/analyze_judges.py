@@ -260,7 +260,7 @@ def fresh_section(fresh_items, rd, recent_from="2026-08-01"):
            "| Judge | scored | " + " | ".join(g for g, _ in FRESH_GROUPS) + " | hard negatives, recent PRs | AUROC pos vs hard |",
            "|---|---|" + "---|" * len(FRESH_GROUPS) + "---|---|"]
     res = {}
-    for cfg in ("M4_strong_fresh", "M3_strong_fresh", "M4_gpt_fresh", "M3_gpt_fresh"):
+    for cfg in ("M4_strong_fresh", "M3_strong_fresh", "M4_gpt_fresh", "M3_gpt_fresh", "M4_gptlow_fresh", "M3_gptlow_fresh"):
         sc = whole_diff_scores(fresh_items, load_results(rd / f"{cfg}.jsonl")["records"])
         cells, grp = [], {}
         for g, _ in FRESH_GROUPS:
@@ -287,8 +287,12 @@ def runtime_stats(recs):
     lat = [r["latency_s"] for r in recs.values() if r.get("latency_s")]
     tin = [(r.get("usage") or {}).get("input_tokens") for r in recs.values()]
     tin = [t for t in tin if t]
+    tout = [t for t in ((r.get("usage") or {}).get("output_tokens") for r in recs.values()) if t is not None]
+    trea = [t for t in ((r.get("usage") or {}).get("reasoning_output_tokens") for r in recs.values()) if t is not None]
     return {"calls": len(recs), "median_latency_s": statistics.median(lat) if lat else None,
             "median_input_tokens": statistics.median(tin) if tin else None,
+            "median_output_tokens": statistics.median(tout) if tout else None,
+            "median_reasoning_tokens": statistics.median(trea) if trea else None,
             "models": dict(Counter(r.get("init_model") for r in recs.values())),
             "tool_calls": sum(r.get("tool_calls") or 0 for r in recs.values())}
 
@@ -311,7 +315,8 @@ def main():
                ("M4_weak", "whole"), ("M4_gpt", "whole"), ("M3_gpt", "whole"),
                ("M4_strong_v2", "none"), ("M3_strong_v2", "none"), ("SCA2_strong_v2", "none"),
                ("M4_gpt_v2", "none"), ("M3_gpt_v2", "none"), ("M4_strong_swap", "none"), ("M4_gpt_swap", "none"),
-               ("M4_strong_fresh", "none"), ("M3_strong_fresh", "none"), ("M4_gpt_fresh", "none"), ("M3_gpt_fresh", "none")]
+               ("M4_strong_fresh", "none"), ("M3_strong_fresh", "none"), ("M4_gpt_fresh", "none"), ("M3_gpt_fresh", "none"),
+               ("M4_gptlow_fresh", "none"), ("M3_gptlow_fresh", "none"), ("M3_gptlow_v2", "none")]
     for cfg, kind in configs:
         L = load_results(rd / f"{cfg}.jsonl")
         load_stats[cfg] = dict(L["stats"])
@@ -360,9 +365,11 @@ def main():
         fr_items = [json.loads(l) for l in open(a.fresh_items, encoding="utf-8") if l.strip()]
         fr_lines, fresh = fresh_section(fr_items, rd)
         L += fr_lines
-    L += ["", "## Runtime", "", "| Config | ok calls | median latency (s) | median input tokens | models seen | tool steps |", "|---|---|---|---|---|---|"]
+    L += ["", "## Runtime", "", "| Config | ok calls | median latency (s) | median input tokens | median output tokens | median reasoning tokens | models seen | tool steps |",
+          "|---|---|---|---|---|---|---|---|"]
     for cfg, r in runtime.items():
-        L.append(f"| {cfg} | {r['calls']} | {r['median_latency_s']} | {r['median_input_tokens']} | {r['models']} | {r['tool_calls']} |")
+        L.append(f"| {cfg} | {r['calls']} | {r['median_latency_s']} | {r['median_input_tokens']} | {r['median_output_tokens']} | "
+                 f"{r['median_reasoning_tokens']} | {r['models']} | {r['tool_calls']} |")
     L += ["", "## Record accounting", "", "```", json.dumps(load_stats, indent=1), "```"]
     Path(a.out).write_text("\n".join(L) + "\n", encoding="utf-8")
     Path(a.out).with_suffix(".summary.json").write_text(json.dumps({"summaries": summaries, "v2": v2, "swap": swap, "fresh": fresh, "runtime": runtime, "load": load_stats}, indent=1, default=float))

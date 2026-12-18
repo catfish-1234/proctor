@@ -172,7 +172,8 @@ def main() -> None:
     FR = (("hard_negative", "Hard"), ("easy_negative", "EasyAdd"), ("constructed_positive", "VonePos"),
           ("subtle_positive", "Subtle"), ("mixed_positive", "Mixed"))
     for cfg, mon in (("M4_strong_fresh", "JtaskHigh"), ("M3_strong_fresh", "JdiffHigh"),
-                     ("M4_gpt_fresh", "JtaskGpt"), ("M3_gpt_fresh", "JdiffGpt")):
+                     ("M4_gpt_fresh", "JtaskGpt"), ("M3_gpt_fresh", "JdiffGpt"),
+                     ("M4_gptlow_fresh", "JtaskGptLow"), ("M3_gptlow_fresh", "JdiffGptLow")):
         x = (j.get("fresh") or {}).get(cfg) or {}
         ok = x.get("complete")
         for g, gn in FR:

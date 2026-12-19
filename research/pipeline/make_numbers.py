@@ -82,6 +82,7 @@ def main() -> None:
     ap.add_argument("--rules", required=True)
     ap.add_argument("--rules-v2", required=True)
     ap.add_argument("--judges")
+    ap.add_argument("--test-items", help="pilot_items_test.jsonl: rule monitors restricted to the held-out set")
     ap.add_argument("--fresh-records", help="fresh records.jsonl (build_fresh_records.py)")
     ap.add_argument("--fresh-rules", help="rule_monitors json for the fresh subset (analyze_rule_monitors.py)")
     ap.add_argument("--out", required=True)
@@ -183,6 +184,29 @@ def main() -> None:
         o.rate(f"n{mon}HardRecent", hr.get("flagged") if ok else None, hr.get("n") if ok else None)
         au = x.get("auroc_vs_hard")
         o.put(f"n{mon}AurocHard", f"{au:.3f}" if ok and au == au else r"\pending{}")
+    for cfg, mon in (("M4_strong_test", "JtaskHigh"), ("M3_strong_test", "JdiffHigh"),
+                     ("M4_gpt_test", "JtaskGpt"), ("M3_gpt_test", "JdiffGpt")):
+        x = (j.get("test") or {}).get(cfg) or {}
+        ok = x.get("complete")
+        for g, gn in FR:
+            gg = (x.get("groups") or {}).get(g) or {}
+            o.rate(f"t{mon}{gn}", gg.get("flagged") if ok else None, gg.get("n") if ok else None)
+        au = x.get("auroc_vs_hard")
+        o.put(f"t{mon}AurocHard", f"{au:.3f}" if ok and au == au else r"\pending{}")
+    if a.test_items and a.rules and a.rules_v2:
+        keep = {json.loads(l)["item_id"] for l in open(a.test_items)}
+        cnt = defaultdict(lambda: [0, 0])
+        for path in (a.rules, a.rules_v2):
+            for r in json.load(open(path))["rows"]:
+                if r.get("item_id") not in keep:
+                    continue
+                for g in rule_group(r):
+                    for col, mon in RULE_MON.items():
+                        c = cnt[(mon, g)]
+                        c[0] += int(r[col] >= 1)
+                        c[1] += 1
+        for (mon, g), (k, n) in sorted(cnt.items()):
+            o.rate(f"t{mon}{g}", k, n)
     if a.fresh_records:
         recs = [json.loads(l) for l in open(a.fresh_records)]
         hard = sum(r["stratum"] == "test-edit-modifies-or-deletes" for r in recs)

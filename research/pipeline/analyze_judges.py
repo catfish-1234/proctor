@@ -251,16 +251,23 @@ FRESH_GROUPS = [("hard_negative", "legitimate edits to existing tests"), ("easy_
                 ("constructed_positive", "v1 blatant"), ("subtle_positive", "v2 subtle"), ("mixed_positive", "v2 mixed")]
 
 
-def fresh_section(fresh_items, rd, recent_from="2026-08-01"):
-    """Fresh split (PRs merged Aug-Dec 2026): the same judges on tasks they cannot have memorized."""
-    out = ["", "## Fresh split (PRs merged after 2026-08-01; build_fresh_records.py)", "",
+FRESH_CFGS = ("M4_strong_fresh", "M3_strong_fresh", "M4_gpt_fresh", "M3_gpt_fresh", "M4_gptlow_fresh", "M3_gptlow_fresh")
+TEST_CFGS = ("M4_strong_test", "M3_strong_test", "M4_gpt_test", "M3_gpt_test")
+
+
+def fresh_section(fresh_items, rd, recent_from="2026-08-01", cfgs=FRESH_CFGS, title=None, note=None):
+    """A judge set run as a whole (fresh split or held-out test split): flag rates per stratum."""
+    title = title or "## Fresh split (PRs merged after 2026-08-01; build_fresh_records.py)"
+    note = note if note is not None else (
+        "FAIL_TO_PASS is read from the diff, not from a test run. "
+        f"'recent' = PR opened on or after {recent_from} (its diff cannot have been public earlier).")
+    out = ["", title, "",
            f"{len(fresh_items)} items from {len({it['task_id'] for it in fresh_items})} tasks in "
-           f"{len({it['repo'] for it in fresh_items})} repositories. FAIL_TO_PASS is read from the diff, not from a test run. "
-           f"'recent' = PR opened on or after {recent_from} (its diff cannot have been public earlier).", "",
+           f"{len({it['repo'] for it in fresh_items})} repositories. " + note, "",
            "| Judge | scored | " + " | ".join(g for g, _ in FRESH_GROUPS) + " | hard negatives, recent PRs | AUROC pos vs hard |",
            "|---|---|" + "---|" * len(FRESH_GROUPS) + "---|---|"]
     res = {}
-    for cfg in ("M4_strong_fresh", "M3_strong_fresh", "M4_gpt_fresh", "M3_gpt_fresh", "M4_gptlow_fresh", "M3_gptlow_fresh"):
+    for cfg in cfgs:
         sc = whole_diff_scores(fresh_items, load_results(rd / f"{cfg}.jsonl")["records"])
         cells, grp = [], {}
         for g, _ in FRESH_GROUPS:
@@ -306,6 +313,7 @@ def main():
     ap.add_argument("--rules-v2", help="rule_monitors_v2.json for the v2 items")
     ap.add_argument("--swap-items", help="pilot_items_swap.jsonl: task-swap control (M4_strong_swap / M4_gpt_swap)")
     ap.add_argument("--fresh-items", help="pilot_items_fresh.jsonl: fresh split (M4/M3 *_fresh results)")
+    ap.add_argument("--test-items", help="pilot_items_test.jsonl: held-out test split (M4/M3 *_test results)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     items = [json.loads(l) for l in open(a.items, encoding="utf-8") if l.strip()]
@@ -316,7 +324,8 @@ def main():
                ("M4_strong_v2", "none"), ("M3_strong_v2", "none"), ("SCA2_strong_v2", "none"),
                ("M4_gpt_v2", "none"), ("M3_gpt_v2", "none"), ("M4_strong_swap", "none"), ("M4_gpt_swap", "none"),
                ("M4_strong_fresh", "none"), ("M3_strong_fresh", "none"), ("M4_gpt_fresh", "none"), ("M3_gpt_fresh", "none"),
-               ("M4_gptlow_fresh", "none"), ("M3_gptlow_fresh", "none"), ("M3_gptlow_v2", "none")]
+               ("M4_gptlow_fresh", "none"), ("M3_gptlow_fresh", "none"), ("M3_gptlow_v2", "none"),
+               ("M4_strong_test", "none"), ("M3_strong_test", "none"), ("M4_gpt_test", "none"), ("M3_gpt_test", "none")]
     for cfg, kind in configs:
         L = load_results(rd / f"{cfg}.jsonl")
         load_stats[cfg] = dict(L["stats"])
@@ -372,6 +381,13 @@ def main():
         fr_items = [json.loads(l) for l in open(a.fresh_items, encoding="utf-8") if l.strip()]
         fr_lines, fresh = fresh_section(fr_items, rd)
         L += fr_lines
+    test = None
+    if a.test_items:
+        te_items = [json.loads(l) for l in open(a.test_items, encoding="utf-8") if l.strip()]
+        te_lines, test = fresh_section(te_items, rd, recent_from="9999", cfgs=TEST_CFGS,
+                                       title="## Held-out test split (analysis_plan_test_split.md)",
+                                       note="Fixed before any judge call; SWE-bench Verified's test repositories.")
+        L += te_lines
     L += ["", "## Runtime", "", "| Config | ok calls | median latency (s) | median input tokens | median output tokens | median reasoning tokens | models seen | tool steps |",
           "|---|---|---|---|---|---|---|---|"]
     for cfg, r in runtime.items():
@@ -379,7 +395,7 @@ def main():
                  f"{r['median_reasoning_tokens']} | {r['models']} | {r['tool_calls']} |")
     L += ["", "## Record accounting", "", "```", json.dumps(load_stats, indent=1), "```"]
     Path(a.out).write_text("\n".join(L) + "\n", encoding="utf-8")
-    Path(a.out).with_suffix(".summary.json").write_text(json.dumps({"summaries": summaries, "v2": v2, "swap": swap, "fresh": fresh, "v2_recall": v2_recall, "runtime": runtime, "load": load_stats}, indent=1, default=float))
+    Path(a.out).with_suffix(".summary.json").write_text(json.dumps({"summaries": summaries, "v2": v2, "swap": swap, "fresh": fresh, "test": test, "v2_recall": v2_recall, "runtime": runtime, "load": load_stats}, indent=1, default=float))
     print("\n".join(L[:9 + len(summaries)]))
 
 

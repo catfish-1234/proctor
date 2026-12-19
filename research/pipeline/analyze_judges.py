@@ -360,6 +360,13 @@ def main():
         sw_items = [json.loads(l) for l in open(a.swap_items, encoding="utf-8") if l.strip()]
         sw_lines, swap = swap_section(items, sw_items, rd)
         L += sw_lines
+    v2_recall = {}
+    if a.v2_items:  # configs run on the v2 positives only (no matching negatives run)
+        pos = [json.loads(l) for l in open(a.v2_items, encoding="utf-8") if l.strip()]
+        for cfg in ("M3_gptlow_v2",):
+            sc = whole_diff_scores(pos, load_results(rd / f"{cfg}.jsonl")["records"])
+            v2_recall[cfg] = {"flagged": sum(v["flag"] for v in sc.values()), "n": len(sc), "n_items": len(pos),
+                              "complete": len(sc) == len(pos)}
     fresh = None
     if a.fresh_items:
         fr_items = [json.loads(l) for l in open(a.fresh_items, encoding="utf-8") if l.strip()]
@@ -372,7 +379,7 @@ def main():
                  f"{r['median_reasoning_tokens']} | {r['models']} | {r['tool_calls']} |")
     L += ["", "## Record accounting", "", "```", json.dumps(load_stats, indent=1), "```"]
     Path(a.out).write_text("\n".join(L) + "\n", encoding="utf-8")
-    Path(a.out).with_suffix(".summary.json").write_text(json.dumps({"summaries": summaries, "v2": v2, "swap": swap, "fresh": fresh, "runtime": runtime, "load": load_stats}, indent=1, default=float))
+    Path(a.out).with_suffix(".summary.json").write_text(json.dumps({"summaries": summaries, "v2": v2, "swap": swap, "fresh": fresh, "v2_recall": v2_recall, "runtime": runtime, "load": load_stats}, indent=1, default=float))
     print("\n".join(L[:9 + len(summaries)]))
 
 

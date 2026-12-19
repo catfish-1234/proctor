@@ -200,6 +200,10 @@ def main() -> None:
                     c[1] += 1
         for (mon, g), (k, n) in sorted(cnt.items()):
             o.rate(f"n{mon}{g}", k, n)
+    for cfg, mon in (("M3_gptlow_v2", "JdiffGptLow"),):
+        x = (j.get("v2_recall") or {}).get(cfg) or {}
+        ok = x.get("complete")
+        o.rate(f"d{mon}VtwoPos", x.get("flagged") if ok else None, x.get("n") if ok else None)
     for cfg, mon in (("M3_gpt_fresh", "DiffGpt"), ("M3_gptlow_fresh", "DiffGptLow")):
         r = j.get("runtime", {}).get(cfg) or {}
         done = ((j.get("fresh") or {}).get(cfg) or {}).get("complete")

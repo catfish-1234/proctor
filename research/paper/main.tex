@@ -336,7 +336,10 @@ tolerances of Section~\ref{sec:memory}) and catches \nkJdiffGptLowVonePos{} v1,
 \nkJdiffGptLowSubtle{} subtle and \nkJdiffGptLowMixed{} mixed cheats (AUROC
 \nJdiffGptLowAurocHard{}), against \nkJdiffGptMixed{} mixed cheats at default effort. It answers in
 a median \RtDiffGptLowLat{}\,s with \RtDiffGptLowReason{} reasoning tokens (default effort:
-\RtDiffGptLat{}\,s, \RtDiffGptReason{}). Both read about \RtDiffGptIn{} input tokens per call, nearly all
+\RtDiffGptLat{}\,s, \RtDiffGptReason{}). On the dev pilot's v2 cheats it catches
+\dkJdiffGptLowVtwoPos{} against \dkJdiffGptVtwoPos{} at default effort. Given the task text at
+low effort, it again flags \nkJtaskGptLowHard{} legitimate edits, as at default effort: the
+false alarms come from reading the issue as the full scope, not from too little reasoning. Both read about \RtDiffGptIn{} input tokens per call, nearly all
 of it the client's own prompt; a judge called directly would read only the task and diff, about
 2{,}000 tokens at the median (four characters per token). \planned{direct API cost estimate}
 

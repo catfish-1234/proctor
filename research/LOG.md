@@ -3,6 +3,17 @@
 Dated record of what was done, what was found, and what changed. Newest first. Claims are
 tagged as in audit.md.
 
+## 2026-12-18
+
+**Cost runs finished** [verified, Codex all configs finished 11:08 PT]: low effort with the task
+flags 8/105 fresh legitimate edits (same as default effort) and catches 40/40, 76/80, 54/60
+(AUROC 0.974); so the task-scope false alarms do not come from too little reasoning. Low effort
+without the task on the dev v2 cheats: 93/103 (default 96/103). Median 5.0 s per call.
+
+**Gemini**: its sign-in expired at 10:41 PT (exit 76); the quota is also still in force until
+about Dec 21. Needs Kavish to run `agy login` once. M3_strong_fresh stands at 153/345 (3/105
+legitimate edits flagged, 0/48 test additions so far).
+
 ## 2026-12-17 (night)
 
 **Low effort, no task, fresh split** [verified, M3_gptlow_fresh 345/345]: GPT-5.6 Sol at

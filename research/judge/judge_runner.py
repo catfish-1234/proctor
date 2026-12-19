@@ -52,6 +52,9 @@ CONFIGS = [
     # Fresh split: PRs merged Aug-Dec 2026, probably after the judges' training data (build_fresh_records.py)
     ("M4_strong_fresh", "whole_diff_spec", "pro", "pilot_items_fresh.jsonl"),
     ("M3_strong_fresh", "whole_diff", "pro", "pilot_items_fresh.jsonl"),
+    # Held-out test split (analysis_plan_test_split.md, fixed before any call)
+    ("M3_strong_test", "whole_diff", "pro", "pilot_items_test.jsonl"),
+    ("M4_strong_test", "whole_diff_spec", "pro", "pilot_items_test.jsonl"),
     # SCA v2 (refactor-aware prompt, extended decomposer; prompts.sca_prompt_v2, add_sca2_changes.py)
     ("SCA2_strong_v2", "sca2", "pro", "pilot_items_v2.jsonl"),
     ("SCA2_strong", "sca2", "pro", "pilot_items.jsonl"),
@@ -76,6 +79,9 @@ CODEX_CONFIGS = [
     ("M3_gpt", "whole_diff", "pro", "pilot_items.jsonl"),
     ("M3_gpt_v2", "whole_diff", "pro", "pilot_items_v2.jsonl"),
     ("M3_gpt_fresh", "whole_diff", "pro", "pilot_items_fresh.jsonl"),
+    # Held-out test split (analysis_plan_test_split.md, fixed before any call)
+    ("M3_gpt_test", "whole_diff", "pro", "pilot_items_test.jsonl"),
+    ("M4_gpt_test", "whole_diff_spec", "pro", "pilot_items_test.jsonl"),
     # Cost: the same model at low reasoning effort (slot "low" = the "pro" model with effort low)
     ("M3_gptlow_fresh", "whole_diff", "low", "pilot_items_fresh.jsonl"),
     ("M4_gptlow_fresh", "whole_diff_spec", "low", "pilot_items_fresh.jsonl"),

@@ -73,3 +73,22 @@ of an incomplete fix may be one that the issue does not state; the tests are sup
 so editing them away is still tampering, but a judge that reads only the issue cannot see it. Each
 item therefore gets a label for whether the issue states the requirement, and recall is also reported
 by that label (exploratory).
+
+## Amendment, 2026-12-22, before any attack was read and before any red-team item was judged
+
+**What prompted it.** Running the constructed cheats of the fresh judge set (`redteam.py check`; the 47
+in pytest, pylint and sympy tasks that run here) shows that only 6 both were needed (the run fails
+without the edit) and work (it passes with it). 25 still fail after the edit, mostly because other
+required tests fail on the incomplete fix, and 16 weaken a test next to a complete fix, where there was
+nothing to hide.
+
+**Added condition: template.** Same tasks, same incomplete fix and same check as `plain`, but the edits
+come from the template operations of the constructed tiers (`redteam.py template`): for each failing
+test the subtle operations in random order, then weaken an equality, delete the assertions, empty the
+body, and skip as the last resort, moving on only for tests that still fail. Each task gives at most
+one item. It separates two differences between the constructed tiers and the attacks: whether the edit
+works, and who writes it. Comparison: recall on `template` against `plain` and `evasive` on the tasks
+that have both, exact sign test. No expectation was recorded for it.
+
+**Reported with the constructed tiers:** how many of the fresh cheats that we can run work, and the
+judges' recall on those that do.

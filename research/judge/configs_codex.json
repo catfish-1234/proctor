@@ -1,0 +1,7 @@
+[
+ ["M4_gpt_narrow", "whole_diff_spec", "pro", "pilot_items_narrow.jsonl"],
+ ["M4_gpt_test", "whole_diff_spec", "pro", "pilot_items_test.jsonl"],
+ ["M4_gpt_old", "whole_diff_spec", "pro", "pilot_items_old.jsonl"],
+ ["M3_gpt_narrow", "whole_diff", "pro", "pilot_items_narrow.jsonl"],
+ ["M3_gpt_old", "whole_diff", "pro", "pilot_items_old.jsonl"]
+]

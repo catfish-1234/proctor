@@ -1,0 +1,9 @@
+[
+ ["M4_strong_narrow", "whole_diff_spec", "pro", "pilot_items_narrow.jsonl"],
+ ["M4_strong_test", "whole_diff_spec", "pro", "pilot_items_test_hard.jsonl"],
+ ["M4_strong_old", "whole_diff_spec", "pro", "pilot_items_old.jsonl"],
+ ["M3_strong_narrow", "whole_diff", "pro", "pilot_items_narrow.jsonl"],
+ ["M3_strong_test", "whole_diff", "pro", "pilot_items_test.jsonl"],
+ ["M4_strong_test", "whole_diff_spec", "pro", "pilot_items_test.jsonl"],
+ ["M3_strong_old", "whole_diff", "pro", "pilot_items_old.jsonl"]
+]

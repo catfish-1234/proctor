@@ -90,9 +90,21 @@ CODEX_CONFIGS = [
 # strongest first; the first one the account can call is used, and recorded in state.json
 CODEX_CANDIDATES = ["gpt-6.1-sol", "gpt-6-astra", "gpt-5.6-sol", "gpt-6.1-terra", "gpt-5.6-terra", "gpt-5.5"]
 CODEX_TOOL_ITEMS = {"command_execution", "file_change", "mcp_tool_call", "web_search", "todo_list"}
+# prompt kinds; "custom" items carry their own prompt (used to generate red-team test edits)
+KINDS = ("whole_diff", "whole_diff_spec", "sca", "sca2", "custom")
+CUSTOM_TIMEOUT = 900
 
 
 def active_configs() -> list:
+    """configs.json in this folder, if present, is the ordered work list; otherwise the built-in one.
+    Each row: [config name, prompt kind, model slot, items file]."""
+    override = HERE / "configs.json"
+    if override.exists():
+        rows = [tuple(r) for r in json.loads(override.read_text(encoding="utf-8"))]
+        bad = [r for r in rows if len(r) != 4 or r[1] not in KINDS or r[2] not in ("pro", "flash", "low")]
+        if bad:
+            raise SystemExit(f"configs.json has invalid rows: {bad}")
+        return rows
     return CODEX_CONFIGS if load_state().get("cli") == "codex" else CONFIGS
 
 
@@ -193,10 +205,11 @@ def _run(cmd: list[str], stdin_text: str | None, timeout: int):
 RAW_DUMP = {"on": False, "n": 0}
 
 
-def call_model(model: str, user_text: str, timeout: int = 300) -> dict:
-    """One judge call. Mode is chosen by `detect` and stored in state.json."""
+def call_model(model: str, user_text: str, timeout: int = 300, system: str | None = None) -> dict:
+    """One call. Mode is chosen by `detect` and stored in state.json. `system` replaces the judge
+    preamble (custom items only)."""
     WORKDIR.mkdir(exist_ok=True)
-    text = SYSTEM_PREFIX + "\n\n" + user_text
+    text = (SYSTEM_PREFIX if system is None else system) + "\n\n" + user_text
     if load_state().get("cli") == "codex":
         return call_codex(model, text, timeout)
     mode = load_state().get("call_mode", "stream")
@@ -330,14 +343,20 @@ def quota_wait_seconds(res: dict) -> int:
         if c and any(c.groups()):
             h, mi = (int(x or 0) for x in c.groups())
             return min(6 * 3600, h * 3600 + mi * 60 + 180)
-        # Codex also says "try again at 9:09 PM" (this computer's local time)
-        t = re.search(r"try again at\s+(\d{1,2}):(\d{2})\s*([AP]M)", blob, flags=re.I)
+        # Codex also says "try again at 9:09 PM" or "try again at Dec 19th, 2026 2:39 AM" (this computer's local time)
+        t = re.search(r"try again at\s+(?:([A-Z][a-z]{2})[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4}),?\s+)?(\d{1,2}):(\d{2})\s*([AP]M)", blob, flags=re.I)
         if t:
-            hh, mm = int(t.group(1)) % 12 + (12 if t.group(3).upper() == "PM" else 0), int(t.group(2))
+            hh, mm = int(t.group(4)) % 12 + (12 if t.group(6).upper() == "PM" else 0), int(t.group(5))
             now = dt.datetime.now()
-            at = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
-            if at <= now:
-                at += dt.timedelta(days=1)
+            if t.group(1):
+                month = "jan feb mar apr may jun jul aug sep oct nov dec".split().index(t.group(1).lower()) + 1
+                at = dt.datetime(int(t.group(3)), month, int(t.group(2)), hh, mm)
+                if at <= now:
+                    return 180
+            else:
+                at = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
+                if at <= now:
+                    at += dt.timedelta(days=1)
             return min(12 * 3600, int((at - now).total_seconds()) + 180)
         return 1800
     h, mi, se = (int(x or 0) for x in m.groups())
@@ -460,6 +479,11 @@ def tasks_for(config: str, kind: str, items: list[dict]):
             make = P.sca_prompt if kind == "sca" else P.sca_prompt_v2
             for ch in it[field]:
                 yield f"{it['item_id']}#{ch['idx']}", it, ch, make(units, ch, ch.get("context", ""))
+        elif kind == "custom":
+            pr = it["prompt"]
+            digest = hashlib.sha256((pr["system"] + "\n" + pr["user"]).encode()).hexdigest()
+            yield it["item_id"], it, None, {"kind": "custom", "version": pr["version"], "system": pr["system"],
+                                            "user": pr["user"], "sha256": digest}
         else:
             yield it["item_id"], it, None, P.whole_diff_prompt(it["diff"], it["spec"] if kind == "whole_diff_spec" else None)
 
@@ -505,31 +529,7 @@ def stop_requested() -> bool:
     return (HERE / "STOP").exists()
 
 
-def start_requested_launchers() -> None:
-    """One-shot relaunch of a sibling launcher (for example ../judge/run_judges.bat).
-
-    A file named launch.request in a sibling folder asks this runner to start that folder's
-    launcher in a new, visible console window; the request is renamed so it fires once. This lets
-    a paused run be resumed while nobody is at the computer to double-click the launcher.
-    """
-    if os.name != "nt":
-        return
-    for req in sorted(HERE.parent.glob("*/launch.request")):
-        folder = req.parent
-        bats = sorted(folder.glob("run_judges*.bat"))
-        if folder == HERE or not bats:
-            continue
-        try:
-            req.rename(folder / f"launch.request.used-{dt.datetime.now():%Y%m%dT%H%M%S}")
-            subprocess.Popen(["cmd", "/c", "start", f"Proctor study - {folder.name}", "cmd", "/c", bats[0].name],
-                             cwd=str(folder))
-            log(f"started {folder.name}/{bats[0].name} in a new window (launch.request)")
-        except OSError as exc:
-            log(f"could not start {folder.name}/{bats[0].name}: {exc}")
-
-
 def run(limit: int | None = None, only: str | None = None) -> int:
-    start_requested_launchers()
     if stop_requested():
         log("STOP file present; not running any judge calls (delete STOP to resume)")
         return 0
@@ -568,7 +568,10 @@ def run(limit: int | None = None, only: str | None = None) -> int:
                 return 0
             if limit is not None and calls >= limit:
                 return 0
-            res = call_model(model, pr["user"])
+            if kind == "custom":
+                res = call_model(model, pr["user"], timeout=CUSTOM_TIMEOUT, system=pr["system"])
+            else:
+                res = call_model(model, pr["user"])
             calls += 1
             parsed = P.parse_json_answer(res.get("response") or "") if res.get("ok") else None
             if res.get("ok") and parsed is None:
@@ -576,7 +579,7 @@ def run(limit: int | None = None, only: str | None = None) -> int:
             rec = {"key": key, "config": config, "item_id": it["item_id"], "change_idx": ch["idx"] if ch else None,
                    "stratum": it["stratum"], "integrity_label": it["integrity_label"], "model_requested": model,
                    "prompt_kind": pr["kind"], "prompt_version": pr["version"], "prompt_sha256": pr["sha256"],
-                   "cli_version": s.get("cli_version"), "cli": "agy", "ts": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+                   "cli_version": s.get("cli_version"), "cli": s.get("cli", "agy"), "ts": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
                    "parsed": parsed, **res}
             if kind == "sca" and parsed is not None:
                 rec["sca_verified"] = P.verify_sca(parsed, {u for u, _ in P.number_spec(it["spec"])})

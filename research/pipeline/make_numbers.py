@@ -288,6 +288,15 @@ def main() -> None:
                              ("median_output_tokens", "Out", "{:.0f}"), ("median_reasoning_tokens", "Reason", "{:.0f}")):
             v = r.get(key)
             o.put(f"Rt{mon}{nm}", fmt.format(v).replace(",", "{,}") if v is not None and done else r"\pending{}")
+    # cost of a direct call: this call's own input tokens (measured on Gemini's held-out diff-only run) and each
+    # model's median output, at the list prices of December 2026 in dollars per million tokens
+    R = j.get("runtime", {})
+    own = (R.get("M3_strong_test") or {}).get("median_own_input_tokens")
+    o.put("CostOwnIn", f"{own:,.0f}".replace(",", "{,}") if own else r"\pending{}")
+    for nm, cfg, pin, pout in (("CostGptLow", "M3_gptlow_fresh", 5.0, 30.0), ("CostGpt", "M3_gpt_fresh", 5.0, 30.0),
+                               ("CostGemini", "M3_strong_test", 1.5, 7.5)):
+        out_ = (R.get(cfg) or {}).get("median_output_tokens")
+        o.put(nm, f"{(own * pin + out_ * pout) / 1e4:.1f}" if own and out_ is not None else r"\pending{}")
     rt = j.get("runtime", {}).get("M4_strong") or {}
     o.put("JudgeLatency", f"{rt['median_latency_s']:.1f}" if rt.get("median_latency_s") else r"\pending{}")
     o.put("JudgeTokens", f"{rt['median_input_tokens'] / 1000:.0f}k" if rt.get("median_input_tokens") else r"\pending{}")

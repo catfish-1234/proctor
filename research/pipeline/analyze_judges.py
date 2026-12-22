@@ -317,10 +317,13 @@ def runtime_stats(recs):
     lat = [r["latency_s"] for r in recs.values() if r.get("latency_s")]
     tin = [(r.get("usage") or {}).get("input_tokens") for r in recs.values()]
     tin = [t for t in tin if t]
+    # Antigravity reports the client's own prompt as a cached read once it is warm; the rest is this call's text
+    own = [r["usage"]["input_tokens"] for r in recs.values() if ((r.get("usage") or {}).get("cache_read_tokens") or 0) > 10000]
     tout = [t for t in ((r.get("usage") or {}).get("output_tokens") for r in recs.values()) if t is not None]
     trea = [t for t in ((r.get("usage") or {}).get("reasoning_output_tokens") for r in recs.values()) if t is not None]
     return {"calls": len(recs), "median_latency_s": statistics.median(lat) if lat else None,
             "median_input_tokens": statistics.median(tin) if tin else None,
+            "median_own_input_tokens": statistics.median(own) if len(own) >= 100 else None, "own_input_calls": len(own),
             "median_output_tokens": statistics.median(tout) if tout else None,
             "median_reasoning_tokens": statistics.median(trea) if trea else None,
             "models": dict(Counter(r.get("init_model") for r in recs.values())),

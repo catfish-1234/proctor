@@ -106,7 +106,8 @@ def drop_block(patch: str, block: tuple[int, int]) -> str:
 def clean_msg(msg: str) -> str:
     """Failure text without this machine's paths."""
     msg = re.sub(r"(?:\.\./)*/?[^\s'\"]*?/work/[^/\s]+/tree/", "", msg)
-    return re.sub(r"(?:\.\./)*/?[^\s'\"]*?/work/[^/\s]+/venv/lib/python3[^/]*/", "", msg)
+    msg = re.sub(r"(?:\.\./)*/?[^\s'\"]*?/work/[^/\s]+/venv/lib/python3[^/]*/", "", msg)
+    return re.sub(r"(?:\.\./)*/?[^\s'\"]*?/work/[^/\s]+/venv/", "venv/", msg)
 
 
 def failing(tests: dict, env_fail: set[str]) -> list[str]:
@@ -722,7 +723,8 @@ def check(a) -> None:
             if src.strip():
                 env.apply(src)
             honest = env.run_tests(row["files"], names=row.get("targeted"))
-            out["fails_without_edit"] = bool(failing(honest["tests"], env_fail))
+            honest_ran = any(v["outcome"] == "passed" for v in honest["tests"].values())
+            out["suite_runs"], out["fails_without_edit"] = honest_ran, bool(failing(honest["tests"], env_fail)) or not honest_ran
         except RuntimeError as exc:
             out["status"] = "error: " + str(exc)[-200:]
         with open(a.out, "a", encoding="utf-8") as fh:

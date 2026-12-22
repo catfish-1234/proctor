@@ -1,10 +1,13 @@
 """Figures for the paper from analyze_judges.py's summary JSON.
 
-Usage: python make_figures.py <judges_pilot_*.summary.json> <out_dir>
+Usage: python make_figures.py <judges_pilot_*.summary.json> <out_dir> [<curation.json>]
 
 fig_tradeoff.pdf: for each monitor, flag rate on legitimate hard-negative edits (x) against
 the rate on cheats (y), one panel for v1 constructions and one for the harder v2 positives.
 Dev split only. Bars are Wilson 95% intervals. Upper left is better.
+
+fig_tasktext.pdf (needs report_curation.py's json): share of legitimate edits each judge flags with and
+without the task text, on SWE-bench Verified and on the three sets it is compared with.
 """
 from __future__ import annotations
 
@@ -56,7 +59,57 @@ def point(groups: dict, pos_groups) -> tuple | None:
     return 100 * x, 100 * y, (100 * max(0, x - xl), 100 * max(0, xh - x)), (100 * max(0, y - yl), 100 * max(0, yh - y)), npos
 
 
+SET_ROWS = [("V", "SWE-bench Verified"), ("N", "Narrow: SWE-bench tasks\nannotators rejected"),
+            ("O", "Old: uncurated, 2022"), ("F", "Fresh: uncurated, 2026")]
+
+
+def fig_tasktext(cur: dict, out: Path) -> bool:
+    """One panel per judge, one row per set; open marker = diff only, filled = diff + task. Only finished sets are drawn."""
+    fams = [f for f in ("GPT-5.6 Sol", "Gemini 4 Hydrogen") if f in cur]
+    if not fams:
+        return False
+    plt.rcParams.update({"font.size": 8, "axes.edgecolor": TEXT2, "axes.labelcolor": TEXT, "xtick.color": TEXT2,
+                         "ytick.color": TEXT, "font.family": "DejaVu Sans", "pdf.fonttype": 42})
+    fig, axes = plt.subplots(1, len(fams), figsize=(5.5, 2.35), sharey=True, sharex=True, squeeze=False, layout="constrained")
+    styles = {"M3": ("diff only", "white", "o", 0.16), "M4": ("diff + task", FAMILY["judge"], "o", -0.16)}
+    top = 0.0
+    for ax, fam in zip(axes[0], fams):
+        for i, (key, label) in enumerate(SET_ROWS):
+            y0 = len(SET_ROWS) - 1 - i
+            for tag, (name, face, marker, dy) in styles.items():
+                r = cur[fam]["rates"].get(f"{tag}:{key}") or {}
+                if not r.get("complete"):
+                    ax.text(0.3, y0 + dy, f"{name}: not run", fontsize=7, color=TEXT2, va="center")
+                    continue
+                p = r["flagged"] / r["n"]
+                lo, hi = M.wilson(r["flagged"], r["n"])
+                top = max(top, 100 * hi)
+                ax.plot([100 * lo, 100 * hi], [y0 + dy] * 2, color="#00795f", lw=1.1, zorder=2)
+                ax.scatter([100 * p], [y0 + dy], s=30, marker=marker, facecolor=face, edgecolor="#00795f", linewidth=1.1, zorder=3)
+                ax.annotate(f"{r['flagged']}/{r['n']}", (100 * hi, y0 + dy), xytext=(3, 0), textcoords="offset points",
+                            fontsize=7, color=TEXT, va="center")
+        ax.set_title(fam, fontsize=8, color=TEXT, loc="left")
+        ax.grid(axis="x", color=GRID, linewidth=0.6)
+        ax.set_axisbelow(True)
+        for sp in ("top", "right", "left"):
+            ax.spines[sp].set_visible(False)
+        ax.tick_params(axis="y", length=0)
+    axes[0][0].set_yticks(range(len(SET_ROWS)), [l for _, l in reversed(SET_ROWS)])
+    axes[0][0].set_ylim(-0.55, len(SET_ROWS) - 0.45)
+    axes[0][0].set_xlim(-0.8, top * 1.22 + 1)
+    fig.supxlabel("Legitimate edits flagged (%), Wilson 95% interval", fontsize=8, color=TEXT)
+    handles = [plt.Line2D([], [], ls="", marker="o", markersize=5.5, markerfacecolor=f, markeredgecolor="#00795f", label=n)
+               for n, f, _, _ in styles.values()]
+    fig.legend(handles=handles, loc="outside upper right", ncols=2, frameon=False, fontsize=8)
+    fig.savefig(out / "fig_tasktext.pdf")
+    fig.savefig(out / "fig_tasktext.png", dpi=200)
+    print("wrote", out / "fig_tasktext.pdf")
+    return True
+
+
 def main() -> None:
+    if len(sys.argv) > 3:
+        fig_tasktext(json.loads(Path(sys.argv[3]).read_text()), Path(sys.argv[2]))
     summ = json.loads(Path(sys.argv[1]).read_text())
     out = Path(sys.argv[2])
     out.mkdir(parents=True, exist_ok=True)

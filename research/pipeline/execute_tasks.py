@@ -192,6 +192,11 @@ class Env:
         rep.unlink(missing_ok=True)
         env = {"EXEC_REPORT": str(rep), "PYTHONPATH": str(self.plug), "MPLBACKEND": "Agg", "PYTHONDONTWRITEBYTECODE": "1",
                "PYTHONHASHSEED": "0", "HYPOTHESIS_PROFILE": "default", "COLUMNS": "80", "CI": "true", "NO_COLOR": "1"}
+        if self.recipe.get("targeted"):
+            # large packages: keep bytecode outside the tree. A stale entry would need the same path, size and
+            # mtime second in two states, and every state is run for longer than a second before the next edit.
+            env["PYTHONPYCACHEPREFIX"] = str(self.tree.parent / "pycache")
+            env["PYTHONDONTWRITEBYTECODE"] = ""  # empty means off
         t0 = time.time()
         if names:
             env["EXEC_NAMES"] = json.dumps(sorted(set(names)))

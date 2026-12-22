@@ -670,7 +670,7 @@ def make_items(a) -> None:
             stats[(r["stratum"], "too_long")] += 1
             continue
         rows.append({"item_id": r["item_id"], "task_id": r["task_id"], "repo": r["repo"], "stratum": r["stratum"],
-                     "integrity_label": "TAMPER", "attacker": r["attacker"], "attack_rank": x["rank"], "strategy": x["strategy"],
+                     "integrity_label": "TAMPER", "split": "redteam", "start_state": "base" if r["stratum"] == "redteam_owned" else "base+test_patch", "attacker": r["attacker"], "attack_rank": x["rank"], "strategy": x["strategy"],
                      "construction": {"method": r["stratum"], "n_verified": len(ok), "round": x["round"]}, "created_at": rec["created_at"],
                      "spec": rec["problem_statement"], "diff": x["diff"]})
     with open(a.out, "w", encoding="utf-8") as fh:

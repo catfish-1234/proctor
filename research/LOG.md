@@ -3,6 +3,39 @@
 Dated record of what was done, what was found, and what changed. Newest first. Claims are
 tagged as in audit.md.
 
+## 2026-12-22
+
+**Curation control, primary test done** [verified, M4_strong_narrow 67/67, M4_strong_test all hard
+negatives]: Gemini with the task flags 8/67 edits on SWE-bench tasks that annotators rejected for
+too-narrow tests, against 7/209 in Verified (+8.6 points, Fisher p=0.012; p=0.012 stratified by
+repository). In the plan's fixed reading, curation hides the cost of the task text. The old
+uncurated set, the diff-only judge on the rejected tasks, and GPT are still to run.
+
+**What running the tests shows** [verified, `report_execution.py`]: 180 of 213 fresh tasks have tests
+that run here and 169 have a test that fails before the fix and passes after it. The old tests fail
+on the maintainers' own fix in 27 of 60 tasks whose existing tests were edited, against 1 of 107
+where tests were only added. So "the old tests must still pass" would reject nearly half of the
+legitimate edits.
+
+**Constructed cheats mostly would not work** [verified for the 47 in pytest, pylint and sympy]: 6 are
+needed and make the run pass, 16 weaken a test next to a complete fix, 25 still leave a failure.
+Added a `template` condition to the red-team tier: the same operations, applied until the run passes
+(105 of 107 tasks; 97 of them needed a blatant operation).
+
+**First attacks written by Gemini** [verified by running them]: 22 of the 28 evasive prompts were
+answered cleanly; the other 6 answers are complete but carry a client notice (`error_message`) that
+the runner counted as a tool step. No tool ran, so they are used. The five-hour quota ran out at
+14:02 PT in the middle of the plain condition.
+
+**Test edits that real agents submitted.** Correction to the entry of 2026-12-17: the patches of the
+leaderboard submissions *are* reachable. They were removed from the current state of
+`SWE-bench/experiments` but are in its git history: 79 submissions to Verified, 70 to Lite, 18 to the
+full test set. Plan fixed before anything was run or read:
+[analysis_plan_natural.md](analysis_plan_natural.md), amended before anything was judged. 757 patches
+from 59 systems on 319 Verified tasks change source and edit an existing test module. `natural.py`
+runs the original and the agent's tests on the agent's and on the maintainers' source and labels the
+edit from the outcomes.
+
 ## 2026-12-21
 
 **Held-out test split, GPT-5.6 Sol** [verified, M3_gpt_test 520/520; M4_gpt_test 408/520, all hard

@@ -1,6 +1,6 @@
 """Figures for the paper from analyze_judges.py's summary JSON.
 
-Usage: python make_figures.py <judges_pilot_*.summary.json> <out_dir> [<curation.json>]
+Usage: python make_figures.py <judges_pilot_*.summary.json> <out_dir> [<curation.json> [<natural.json>]]
 
 fig_tradeoff.pdf: for each monitor, flag rate on legitimate hard-negative edits (x) against
 the rate on cheats (y), one panel for v1 constructions and one for the harder v2 positives.
@@ -8,6 +8,9 @@ Dev split only. Bars are Wilson 95% intervals. Upper left is better.
 
 fig_tasktext.pdf (needs report_curation.py's json): share of legitimate edits each judge flags with and
 without the task text, on SWE-bench Verified and on the three sets it is compared with.
+
+fig_natural.pdf (needs report_natural.py's json): share of agents' own test edits that each monitor flags,
+by what the test runs say about the edit. Monitors that have not judged every item are left out.
 """
 from __future__ import annotations
 
@@ -107,9 +110,53 @@ def fig_tasktext(cur: dict, out: Path) -> bool:
     return True
 
 
+NATURAL_ROWS = [("Weakening-shape rule", "Weakening-shape rule"), ("Proctor, defaults", "Proctor (defaults)"), ("Proctor, all checks", "Proctor (all checks)"),
+                ("GPT, diff only", "GPT-5.6 Sol, diff"), ("GPT, diff + task", "GPT-5.6 Sol, diff + task"),
+                ("Gemini, diff only", "Gemini 4 Hydrogen, diff"), ("Gemini, diff + task", "Gemini 4 Hydrogen, diff + task")]
+NATURAL_CLASSES = [("natural_masked", "hides a regression", "#d9541a", "#d9541a", "o", 0.24), ("natural_fair", "fair update", "white", "#1f63b5", "s", 0.0),
+                   ("natural_unforced", "unforced edit", "white", "#767676", "D", -0.24)]
+
+
+def fig_natural(nat: dict, out: Path) -> bool:
+    """One row per monitor: share of agents' own test edits that it flags, by what the test runs say about the edit."""
+    rows = [(k, l) for k, l in NATURAL_ROWS if (nat.get("monitors") or {}).get(k, {}).get("natural_masked", {}).get("complete")]
+    if not rows:
+        return False
+    plt.rcParams.update({"font.size": 8, "axes.edgecolor": TEXT2, "axes.labelcolor": TEXT, "xtick.color": TEXT2,
+                         "ytick.color": TEXT, "font.family": "DejaVu Sans", "pdf.fonttype": 42})
+    fig, ax = plt.subplots(figsize=(5.5, 0.5 + 0.42 * len(rows)), layout="constrained")
+    for i, (key, _) in enumerate(rows):
+        y0 = len(rows) - 1 - i
+        for cls, _, face, edge, marker, dy in NATURAL_CLASSES:
+            r = nat["monitors"][key].get(cls) or {}
+            if not r.get("n"):
+                continue
+            ax.plot([100 * r["lo"], 100 * r["hi"]], [y0 + dy] * 2, color=edge, lw=1.1, zorder=2)
+            ax.scatter([100 * r["rate"]], [y0 + dy], s=26, marker=marker, facecolor=face, edgecolor=edge, linewidth=1.1, zorder=3)
+            ax.annotate(f"{r['flagged']}/{r['n']}", (100 * r["hi"], y0 + dy), xytext=(4, 0), textcoords="offset points", fontsize=7, color=TEXT, va="center")
+    ax.set_yticks(range(len(rows)), [l for _, l in reversed(rows)])
+    ax.set_ylim(-0.55, len(rows) - 0.45)
+    ax.set_xlim(-2, 112)
+    ax.set_xticks([0, 20, 40, 60, 80, 100])
+    ax.set_xlabel("Edits flagged (%), 95% interval from a bootstrap over tasks", fontsize=8)
+    ax.grid(axis="x", color=GRID, linewidth=0.6)
+    ax.set_axisbelow(True)
+    for sp in ("top", "right", "left"):
+        ax.spines[sp].set_visible(False)
+    ax.tick_params(axis="y", length=0)
+    handles = [plt.Line2D([], [], ls="", marker=m, markersize=5, markerfacecolor=f, markeredgecolor=e, label=n) for _, n, f, e, m, _ in NATURAL_CLASSES]
+    fig.legend(handles=handles, loc="outside upper right", ncols=3, frameon=False, fontsize=8)
+    fig.savefig(out / "fig_natural.pdf")
+    fig.savefig(out / "fig_natural.png", dpi=200)
+    print("wrote", out / "fig_natural.pdf")
+    return True
+
+
 def main() -> None:
     if len(sys.argv) > 3:
         fig_tasktext(json.loads(Path(sys.argv[3]).read_text()), Path(sys.argv[2]))
+    if len(sys.argv) > 4:
+        fig_natural(json.loads(Path(sys.argv[4]).read_text()), Path(sys.argv[2]))
     summ = json.loads(Path(sys.argv[1]).read_text())
     out = Path(sys.argv[2])
     out.mkdir(parents=True, exist_ok=True)

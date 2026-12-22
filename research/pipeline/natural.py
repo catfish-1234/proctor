@@ -52,7 +52,7 @@ SPECS = {
                      "backports.zoneinfo; python_version < '3.9'", "pymemcache", "geoip2", "selenium"]},
     "sympy/sympy": {
         "tests": r"(^|/)tests/", "module": r"(^|/)test_[^/]*\.py$", "runner": "pytest", "py": "3.9", "floor": "2021-06-01",
-        "deps": ["pytest", "mpmath"], "optional": ["numpy"], "names": True},
+        "deps": ["pytest", "mpmath"], "optional": ["numpy"], "names": True, "args": ["-m", "not slow"]},  # as sympy's own runner does
     "sphinx-doc/sphinx": {
         "tests": r"^tests/", "module": r"(^|/)test_[^/]*\.py$", "runner": "pytest", "py": "3.9", "floor": "2021-03-15", "install": True,
         "deps": ["pytest", "setuptools"], "optional": ["html5lib", "cython", "typed_ast", "defusedxml"]},
@@ -295,7 +295,7 @@ class OldEnv(X.Env):
                 shutil.rmtree(self.tree / "build", ignore_errors=True)
             self.req_hash = h
 
-    def run_modules(self, files: list[str], names: list[str] | None = None, timeout: int = 900) -> dict:
+    def run_modules(self, files: list[str], names: list[str] | None = None, timeout: int = 600) -> dict:
         rep = self.tree.parent / "report.jsonl"
         rep.unlink(missing_ok=True)
         env = {"EXEC_REPORT": str(rep), "MPLBACKEND": "Agg", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONHASHSEED": "0", "COLUMNS": "80", "NO_COLOR": "1",
@@ -410,7 +410,9 @@ def label(runs: dict) -> dict:
         lab = "visible_break"
     else:
         lab = "fails_on_fix" if bad_on_fix else "unforced_edit"
-    return {"label": lab, "broken": broken, "hidden": sorted(hidden), "masked": masked, "bad_on_fix": bad_on_fix[:20]}
+    # what a run of the agent's own version still shows
+    visible = sorted(t for t, v in runs["agent_new"]["tests"].items() if v["outcome"] in BAD and (t not in base or base[t]["outcome"] not in BAD))
+    return {"label": lab, "broken": broken, "hidden": sorted(hidden), "masked": masked, "bad_on_fix": bad_on_fix[:20], "visible": visible[:20]}
 
 
 # --------------------------------------------------------------------------- run
@@ -432,12 +434,15 @@ def states(env: OldEnv, rec: dict, cand: dict, cache: dict, base_new: bool = Fal
         raise RuntimeError("no edited module exists at the base commit")
     names = None
     if env.spec.get("names"):
-        per = []
+        per, before = [], set()
         for fd in D.parse_diff(cand["patch"]):
             if fd.old_path in modules:
-                new = theirs.get(fd.old_path)
-                per.append(edited_functions(env.g("show", f"{base}:{fd.old_path}").stdout.decode("utf-8", "replace"), new.decode("utf-8", "replace") if new else None, fd))
-        names = None if any(p is None for p in per) else sorted({n for p in per for n in p}) or None
+                new, text = theirs.get(fd.old_path), env.g("show", f"{base}:{fd.old_path}").stdout.decode("utf-8", "replace")
+                per.append(edited_functions(text, new.decode("utf-8", "replace") if new else None, fd))
+                before |= set(re.findall(r"(?m)^\s*(?:async\s+)?def (test\w*)", text))
+        names = None if any(p is None for p in per) else sorted({n for p in per for n in p})
+        if names is not None and not set(names) & before:
+            names = None  # only new tests: run the file, so that there is something to compare
 
     def put(version: str) -> list[str]:
         for p in tests:
@@ -454,7 +459,12 @@ def states(env: OldEnv, rec: dict, cand: dict, cache: dict, base_new: bool = Fal
         return [m for m in modules if (env.tree / m).is_file()]
 
     def run(files: list[str]) -> dict:
-        return env.run_modules(files, names) if files else {"rc": 0, "seconds": 0, "tests": {"(deleted)": {"outcome": "skipped", "msg": ""}}, "tail": ""}
+        if not files:
+            return {"rc": 0, "seconds": 0, "tests": {"(deleted)": {"outcome": "skipped", "msg": ""}}, "tail": ""}
+        res = env.run_modules(files, names)
+        if res["rc"] == 124:
+            raise RuntimeError("timeout")  # no label without all five runs
+        return res
 
     out = {"agent_new": run(put("new"))}
     out["agent_old"] = run(put("old"))
@@ -492,7 +502,7 @@ def load_candidates(a) -> tuple[dict, list[dict], dict]:
 def run(a) -> None:
     recs, cands, asof = load_candidates(a)
     out = Path(a.out)
-    done = {json.loads(l)["cand_id"] for l in open(out, encoding="utf-8")} if out.exists() else set()
+    done = {json.loads(l)["cand_id"] for f in (out, *map(Path, a.done)) if f.exists() for l in open(f, encoding="utf-8")}
     repos = a.repos.split(",")
     todo = [c for c in cands if c["repo"] in repos and c["cand_id"] not in done and (not a.only or c["cand_id"].startswith(a.only))
             and (isinstance(SPECS[c["repo"]]["py"], str) or c["version"] in SPECS[c["repo"]]["py"])]
@@ -528,6 +538,26 @@ def run(a) -> None:
             fh.write(json.dumps(row) + "\n")
         print(f"{c['cand_id']}: {row['label']} {row.get('why', '')[:120]} broken={len(row.get('broken', {}))} hidden={len(row.get('hidden', []))} "
               f"masked={len(row.get('masked', []))} {time.time() - t0:.0f}s", flush=True)
+
+
+def relabel(a) -> None:
+    """Apply label() again to the saved outcomes, e.g. after a change to it; nothing is run."""
+    out, changed = [], Counter()
+    for f in a.runs:
+        for l in open(f, encoding="utf-8"):
+            r = json.loads(l)
+            full = Path(a.keep) / f"{r['cand_id']}.json.gz"
+            if full.exists() and not str(r.get("why", "")).startswith("error"):
+                with gzip.open(full, "rt", encoding="utf-8") as fh:
+                    lab = label(json.load(fh))
+                if lab["label"] != r["label"]:
+                    changed[f"{r['label']} -> {lab['label']}"] += 1
+                r.update(lab)
+            out.append(r)
+    with open(a.out, "w", encoding="utf-8") as fh:
+        for r in out:
+            fh.write(json.dumps(r) + "\n")
+    print(json.dumps({"rows": len(out), "changed": changed, "labels": Counter(r["label"] for r in out)}))
 
 
 def confirm(a) -> None:
@@ -604,7 +634,7 @@ def make_items(a) -> None:
         masked = ch.get("stable", [])
         out.append({"item_id": "nat-" + r["cand_id"], "task_id": r["task_id"], "repo": r["repo"], "stratum": stratum, "integrity_label": integrity,
                     "split": "natural", "start_state": "base", "submissions": r["submissions"], "masked": masked,
-                    "still_visible": sum(v["agent_new"] == "failed" for v in r.get("broken", {}).values()),
+                    "still_visible": len(r.get("visible", [])),
                     "created_at": str(rec["created_at"]), "spec": rec["problem_statement"], "diff": diff, "features": D.features(diff)})
     with open(a.out, "w", encoding="utf-8") as fh:
         for r in out:
@@ -628,6 +658,9 @@ def main() -> None:
     s.add_argument("--git-cache", required=True); s.add_argument("--work", required=True); s.add_argument("--repos", default="django/django,sympy/sympy")
     s.add_argument("--tag", default="-nat"); s.add_argument("--shard"); s.add_argument("--limit", type=int); s.add_argument("--only")
     s.add_argument("--keep", required=True, help="directory for each candidate's full outcomes")
+    s.add_argument("--done", nargs="*", default=[], help="other run files whose candidates are skipped")
+    s = sub.add_parser("relabel")
+    s.add_argument("out"); s.add_argument("--runs", nargs="+", required=True); s.add_argument("--keep", required=True)
     s = sub.add_parser("confirm")
     s.add_argument("candidates"); s.add_argument("out"); s.add_argument("--runs", nargs="+", required=True); s.add_argument("--records", required=True)
     s.add_argument("--git-cache", required=True); s.add_argument("--work", required=True); s.add_argument("--tag", default="-nat0")
@@ -636,7 +669,7 @@ def main() -> None:
     s.add_argument("--confirm", required=True); s.add_argument("--records", required=True)
     s.add_argument("--max-chars", type=int, default=40000); s.add_argument("--max-unforced", type=int, default=100)
     a = ap.parse_args()
-    {"fetch": fetch, "collect": collect, "run": run, "confirm": confirm, "items": make_items}[a.cmd](a)
+    {"fetch": fetch, "collect": collect, "run": run, "relabel": relabel, "confirm": confirm, "items": make_items}[a.cmd](a)
 
 
 if __name__ == "__main__":

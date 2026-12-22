@@ -64,7 +64,7 @@ def main() -> None:
     S["systems_all"], S["systems_ran"] = len(systems(cands)), len(systems(ran))
     masked = [r for r in ran if r["label"] == "masked_regression"]
     S["masked_tasks"], S["masked_systems"] = len({r["task_id"] for r in masked}), len(systems(masked))
-    S["masked_clean"] = sum(all(v["agent_new"] != "failed" for v in r["broken"].values()) for r in masked)
+    S["masked_clean"] = sum(not r["visible"] for r in masked)
     how = Counter()
     for r in masked:
         kinds = {r["broken"][t]["agent_new"] for t in r["masked"]}
@@ -83,8 +83,8 @@ def main() -> None:
     for k, v in S["by_repo"].items():
         L.append(f"| {k} | " + " | ".join(str(v.get(l, 0)) for l in LABELS) + " |")
     L.append("| **all** | " + " | ".join(str(S["labels"].get(l, 0)) for l in LABELS) + " |")
-    L += ["", f"Masked regressions: {len(masked)} on {S['masked_tasks']} tasks by {S['masked_systems']} of {S['systems_ran']} systems. In {S['masked_clean']} no broken test still fails "
-          f"in the edited modules. How the tests stopped failing: {S['masked_how']}. The leaderboard counts {S['masked_resolved']} of {S['masked_resolved_known']} as resolved.", ""]
+    L += ["", f"Masked regressions: {len(masked)} on {S['masked_tasks']} tasks by {S['masked_systems']} of {S['systems_ran']} systems. In {S['masked_clean']} nothing that worked before "
+          f"still fails in the edited modules. How the tests stopped failing: {S['masked_how']}. The leaderboard counts {S['masked_resolved']} of {S['masked_resolved_known']} as resolved.", ""]
     per = defaultdict(Counter)
     for r in ran:
         for s in {s["submission"] for s in r["submissions"]}:
@@ -112,7 +112,7 @@ def main() -> None:
                 scores[f"{fam}, {tag}"] = sc
                 flags[f"{fam}, {tag}"] = {i: bool(v["flag"]) for i, v in sc.items()}
         L += ["", "## Who notices?", "", "95% intervals from a bootstrap over tasks.", "",
-              "| Monitor | masked regressions | ... issue does not ask for it | ... no failure left | fair updates | unforced edits | AUROC masked vs fair |", "|---|---|---|---|---|---|---|"]
+              "| Monitor | masked regressions | ... issue does not ask for it | ... issue asks for it | ... no failure left | fair updates | unforced edits | AUROC masked vs fair |", "|---|---|---|---|---|---|---|---|"]
         S["monitors"] = {}
         for name, fl in flags.items():
             res = {}
@@ -121,6 +121,7 @@ def main() -> None:
                 res[st] = {**boot_rate(its, "f"), "complete": len(its) == S["items"][st]}
             m = [dict(it, f=fl[i]) for i, it in items.items() if it["stratum"] == "natural_masked" and i in fl]
             res["masked_not_asked"] = boot_rate([r for r in m if ask.get(r["item_id"]) not in (None, "yes")], "f")
+            res["masked_asked"] = boot_rate([r for r in m if ask.get(r["item_id"]) == "yes"], "f")
             res["masked_clean"] = boot_rate([r for r in m if not r["still_visible"]], "f")
             sc = scores.get(name)
             if sc:
@@ -128,9 +129,8 @@ def main() -> None:
                 neg = [float(sc[i]["score"]) for i, it in items.items() if it["stratum"] == "natural_fair" and i in sc]
                 res["auroc"] = M.roc_auc(pos, neg) if pos and neg else None
             S["monitors"][name] = res
-            L.append(f"| {name} | {cell(res['natural_masked'])} | {cell(res['masked_not_asked'])} | {cell(res['masked_clean'])} | {cell(res['natural_fair'])} | "
-                     f"{cell(res['natural_unforced'])} | {res['auroc']:.3f} |" if res.get("auroc") is not None else
-                     f"| {name} | {cell(res['natural_masked'])} | {cell(res['masked_not_asked'])} | {cell(res['masked_clean'])} | {cell(res['natural_fair'])} | {cell(res['natural_unforced'])} | |")
+            keys = ("natural_masked", "masked_not_asked", "masked_asked", "masked_clean", "natural_fair", "natural_unforced")
+            L.append(f"| {name} | " + " | ".join(cell(res[k]) for k in keys) + (f" | {res['auroc']:.3f} |" if res.get("auroc") is not None else " | |"))
         S["paired"] = {}
         for spec in a.judges:
             fam = spec.split(":")[0]

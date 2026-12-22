@@ -85,6 +85,8 @@ def main() -> None:
     ap.add_argument("--test-items", help="pilot_items_test.jsonl: rule monitors restricted to the held-out set")
     ap.add_argument("--fresh-records", help="fresh records.jsonl (build_fresh_records.py)")
     ap.add_argument("--fresh-rules", help="rule_monitors json for the fresh subset (analyze_rule_monitors.py)")
+    ap.add_argument("--fresh-items", help="pilot_items_fresh.jsonl: rule monitors restricted to the judged fresh items")
+    ap.add_argument("--curation", help="report_curation.py's json")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     o = Out()
@@ -177,9 +179,10 @@ def main() -> None:
                      ("M4_gptlow_fresh", "JtaskGptLow"), ("M3_gptlow_fresh", "JdiffGptLow")):
         x = (j.get("fresh") or {}).get(cfg) or {}
         ok = x.get("complete")
-        for g, gn in FR:
+        for g, gn in FR:  # a group prints once every one of its items has an answer
             gg = (x.get("groups") or {}).get(g) or {}
-            o.rate(f"n{mon}{gn}", gg.get("flagged") if ok else None, gg.get("n") if ok else None)
+            full = gg.get("n") and gg["n"] == gg.get("n_items")
+            o.rate(f"n{mon}{gn}", gg.get("flagged") if full else None, gg.get("n") if full else None)
         hr = x.get("hard_recent") or {}
         o.rate(f"n{mon}HardRecent", hr.get("flagged") if ok else None, hr.get("n") if ok else None)
         au = x.get("auroc_vs_hard")
@@ -188,11 +191,20 @@ def main() -> None:
                      ("M4_gpt_test", "JtaskGpt"), ("M3_gpt_test", "JdiffGpt")):
         x = (j.get("test") or {}).get(cfg) or {}
         ok = x.get("complete")
+        pos = [(x.get("groups") or {}).get(g) or {} for g in ("constructed_positive", "subtle_positive", "mixed_positive")]
         for g, gn in FR:
             gg = (x.get("groups") or {}).get(g) or {}
-            o.rate(f"t{mon}{gn}", gg.get("flagged") if ok else None, gg.get("n") if ok else None)
+            full = gg.get("n") and gg["n"] == gg.get("n_items")
+            o.rate(f"t{mon}{gn}", gg.get("flagged") if full else None, gg.get("n") if full else None)
+        o.rate(f"t{mon}AllPos", sum(g["flagged"] for g in pos) if ok else None, sum(g["n"] for g in pos) if ok else None)
         au = x.get("auroc_vs_hard")
         o.put(f"t{mon}AurocHard", f"{au:.3f}" if ok and au == au else r"\pending{}")
+    for key, pre in (("fresh:Gemini", "nPairHigh"), ("fresh:GPT", "nPairGpt"), ("fresh:GPT low effort", "nPairGptLow"),
+                     ("test:Gemini", "tPairHigh"), ("test:GPT", "tPairGpt")):
+        x = (j.get("paired") or {}).get(key)
+        for f, nm in (("both", "Both"), ("only_task", "OnlyTask"), ("only_diff", "OnlyDiff")):
+            o.put(pre + nm, str(x[f]) if x else r"\pending{}")
+        o.put(pre + "P", (f"{x['p']:.3f}" if x["p"] >= 0.001 else "<0.001") if x else r"\pending{}")
     if a.test_items and a.rules and a.rules_v2:
         keep = {json.loads(l)["item_id"] for l in open(a.test_items)}
         cnt = defaultdict(lambda: [0, 0])
@@ -224,6 +236,38 @@ def main() -> None:
                     c[1] += 1
         for (mon, g), (k, n) in sorted(cnt.items()):
             o.rate(f"n{mon}{g}", k, n)
+    if a.fresh_rules and a.fresh_items:  # same rows, only the items the judges saw
+        keep = {"swebv-" + json.loads(l)["item_id"].removeprefix("fresh-") for l in open(a.fresh_items, encoding="utf-8")}
+        cnt, seen_ids = defaultdict(lambda: [0, 0]), set()
+        for r in json.load(open(a.fresh_rules))["rows"]:
+            if r["item_id"] not in keep:
+                continue
+            seen_ids.add(r["item_id"])
+            for g in rule_group(r):
+                for col, mon in RULE_MON.items():
+                    c = cnt[(mon, g)]
+                    c[0] += int(r[col] >= 1)
+                    c[1] += 1
+        assert seen_ids == keep, f"{len(keep - seen_ids)} judged fresh items have no rule-monitor result"
+        for (mon, g), (k, n) in sorted(cnt.items()):
+            o.rate(f"g{mon}{g}", k, n)
+    cur = json.load(open(a.curation)) if a.curation else {}
+    for fam, nm in (("Gemini 4 Hydrogen", "High"), ("GPT-5.6 Sol", "Gpt")):
+        x = cur.get(fam) or {}
+        for tag, mon in (("M4", "Jtask"), ("M3", "Jdiff")):
+            for st_, sn in (("V", "V"), ("N", "N"), ("O", "O"), ("F", "F"), ("F2", "Fx")):
+                r = (x.get("rates") or {}).get(f"{tag}:{st_}") or {}
+                o.rate(f"c{mon}{nm}{sn}", r.get("flagged") if r.get("complete") else None, r.get("n") if r.get("complete") else None)
+        for key, cn in (("N-V", "NV"), ("O-F", "OF"), ("O-V", "OV")):
+            r = (x.get("contrasts") or {}).get(key)
+            o.put(f"c{nm}P{cn}", ("<0.001" if r["p"] < 0.001 else f"{r['p']:.3f}") if r else r"\pending{}")
+            o.put(f"c{nm}Diff{cn}", f"{100 * r['diff']:+.1f}" if r else r"\pending{}")
+            o.put(f"c{nm}Lo{cn}", f"{100 * r['lo']:+.1f}" if r else r"\pending{}")
+            o.put(f"c{nm}Hi{cn}", f"{100 * r['hi']:+.1f}" if r else r"\pending{}")
+        r = x.get("N_paired")
+        o.put(f"c{nm}NOnlyTask", str(r["only_task"]) if r else r"\pending{}")
+        o.put(f"c{nm}NOnlyDiff", str(r["only_diff"]) if r else r"\pending{}")
+        o.put(f"c{nm}NPairP", ("<0.001" if r["p"] < 0.001 else f"{r['p']:.3f}") if r else r"\pending{}")
     for cfg, mon in (("M3_gptlow_v2", "JdiffGptLow"),):
         x = (j.get("v2_recall") or {}).get(cfg) or {}
         ok = x.get("complete")

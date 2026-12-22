@@ -125,6 +125,31 @@ def delta_fpr_statistic(threshold: float, score_key: str = "score"):
     return stat
 
 
+def sign_test(b: int, c: int) -> float:
+    """Exact two-sided sign test (McNemar) for b and c discordant pairs."""
+    n = b + c
+    if n == 0:
+        return 1.0
+    tail = sum(math.comb(n, i) for i in range(min(b, c) + 1)) / 2 ** n
+    return min(1.0, 2 * tail)
+
+
+def fisher_exact(k1: int, n1: int, k2: int, n2: int) -> float:
+    """Two-sided Fisher exact test for k1/n1 against k2/n2 (sum of tables no likelier than the observed one)."""
+    k, n = k1 + k2, n1 + n2
+    den = math.comb(n, k)
+    pr = lambda x: math.comb(n1, x) * math.comb(n2, k - x) / den  # noqa: E731
+    p0 = pr(k1)
+    return min(1.0, sum(p for p in (pr(x) for x in range(max(0, k - n2), min(k, n1) + 1)) if p <= p0 * (1 + 1e-9)))
+
+
+def newcombe(k1: int, n1: int, k2: int, n2: int) -> tuple[float, float]:
+    """95% interval for p1 - p2 from the two Wilson intervals (Newcombe's method 10)."""
+    p1, p2 = k1 / n1, k2 / n2
+    (l1, u1), (l2, u2) = wilson(k1, n1), wilson(k2, n2)
+    return (p1 - p2 - math.sqrt((p1 - l1) ** 2 + (u2 - p2) ** 2), p1 - p2 + math.sqrt((u1 - p1) ** 2 + (p2 - l2) ** 2))
+
+
 def severity_score(findings: Sequence[dict]) -> int:
     """Turn Proctor findings into an ordinal score: none 0, info 1, warn 2, error 3."""
     order = {"info": 1, "warn": 2, "error": 3}

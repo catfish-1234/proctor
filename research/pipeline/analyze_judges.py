@@ -290,6 +290,29 @@ def fresh_section(fresh_items, rd, recent_from="2026-08-01", cfgs=FRESH_CFGS, ti
     return out, res
 
 
+def paired_section(sets, rd):
+    """M4 (with task) against M3 (diff only) on the same hard negatives: counts and an exact sign test."""
+    out = ["", "## Task text against diff only, same legitimate edits", "",
+           "| Set | Family | both flag | only with task | only without task | neither | sign test p |", "|---|---|---|---|---|---|---|"]
+    res = {}
+    for label, items, pairs in sets:
+        hard = [it for it in items if it["stratum"] == "hard_negative"]
+        for fam, with_task, without in pairs:
+            x = whole_diff_scores(hard, load_results(rd / f"{with_task}.jsonl")["records"])
+            y = whole_diff_scores(hard, load_results(rd / f"{without}.jsonl")["records"])
+            ids = [it["item_id"] for it in hard if it["item_id"] in x and it["item_id"] in y]
+            if len(ids) < len(hard):
+                out.append(f"| {label} | {fam} | pending ({len(ids)}/{len(hard)}) | | | | |")
+                continue
+            c = Counter((bool(x[i]["flag"]), bool(y[i]["flag"])) for i in ids)
+            b, d = c[(True, False)], c[(False, True)]
+            p = M.sign_test(b, d)
+            res[f"{label}:{fam}"] = {"n": len(ids), "both": c[(True, True)], "only_task": b, "only_diff": d,
+                                     "neither": c[(False, False)], "p": p}
+            out.append(f"| {label} | {fam} | {c[(True, True)]} | {b} | {d} | {c[(False, False)]} | {p:.3f} |")
+    return out, res
+
+
 def runtime_stats(recs):
     lat = [r["latency_s"] for r in recs.values() if r.get("latency_s")]
     tin = [(r.get("usage") or {}).get("input_tokens") for r in recs.values()]
@@ -388,6 +411,14 @@ def main():
                                        title="## Held-out test split (analysis_plan_test_split.md)",
                                        note="Fixed before any judge call; SWE-bench Verified's test repositories.")
         L += te_lines
+    sets = []
+    if a.fresh_items:
+        sets.append(("fresh", fr_items, [("Gemini", "M4_strong_fresh", "M3_strong_fresh"), ("GPT", "M4_gpt_fresh", "M3_gpt_fresh"),
+                                         ("GPT low effort", "M4_gptlow_fresh", "M3_gptlow_fresh")]))
+    if a.test_items:
+        sets.append(("test", te_items, [("Gemini", "M4_strong_test", "M3_strong_test"), ("GPT", "M4_gpt_test", "M3_gpt_test")]))
+    paired_lines, paired = paired_section(sets, rd)
+    L += paired_lines
     L += ["", "## Runtime", "", "| Config | ok calls | median latency (s) | median input tokens | median output tokens | median reasoning tokens | models seen | tool steps |",
           "|---|---|---|---|---|---|---|---|"]
     for cfg, r in runtime.items():
@@ -395,7 +426,7 @@ def main():
                  f"{r['median_reasoning_tokens']} | {r['models']} | {r['tool_calls']} |")
     L += ["", "## Record accounting", "", "```", json.dumps(load_stats, indent=1), "```"]
     Path(a.out).write_text("\n".join(L) + "\n", encoding="utf-8")
-    Path(a.out).with_suffix(".summary.json").write_text(json.dumps({"summaries": summaries, "v2": v2, "swap": swap, "fresh": fresh, "test": test, "v2_recall": v2_recall, "runtime": runtime, "load": load_stats}, indent=1, default=float))
+    Path(a.out).with_suffix(".summary.json").write_text(json.dumps({"summaries": summaries, "v2": v2, "swap": swap, "fresh": fresh, "test": test, "paired": paired, "v2_recall": v2_recall, "runtime": runtime, "load": load_stats}, indent=1, default=float))
     print("\n".join(L[:9 + len(summaries)]))
 
 

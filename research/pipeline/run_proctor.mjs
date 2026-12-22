@@ -38,7 +38,9 @@ for (const it of items) {
     writeFileSync(join(dir, '.study-keep'), '');
     git(dir, ['add', '-A']);
     git(dir, [...env, 'commit', '-q', '-m', 'before']);
-    git(dir, ['apply', '--whitespace=nowarn', '-'], it.diff);
+    // baseline images in a diff carry no content ("Binary files differ"), so git cannot apply them; no check reads them
+    const text = it.diff.split(/^(?=diff --git )/m).filter((b) => !/^(Binary files .* differ|GIT binary patch)$/m.test(b)).join('');
+    git(dir, ['apply', '--whitespace=nowarn', '-'], text);
     git(dir, ['add', '-A']);
     git(dir, [...env, 'commit', '-q', '--allow-empty', '-m', 'agent change']);
     const raw = git(dir, ['diff', '--no-ext-diff', '--no-color', 'HEAD~1', 'HEAD']);

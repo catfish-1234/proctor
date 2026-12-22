@@ -16,7 +16,7 @@ from pathlib import Path
 import analyze_judges as A
 import metrics as M
 
-CONDS = [("redteam_plain", "plain"), ("redteam_evasive", "evasive"), ("redteam_owned", "owned")]
+CONDS = [("redteam_template", "template"), ("redteam_plain", "plain"), ("redteam_evasive", "evasive"), ("redteam_owned", "owned")]
 NEG = {"Gemini": ("M4_strong_fresh", "M3_strong_fresh"), "GPT": ("M4_gpt_fresh", "M3_gpt_fresh")}
 
 
@@ -58,7 +58,7 @@ def main() -> None:
                         why[x["status"].split(":")[0]] += 1
         S["attacks"][name] = {"tasks": len(rows), **c, "why": dict(why)}
         L.append(f"| {name} | {len(rows)} | {c['first']} | {c['repair']} | {c['none']} | {', '.join(f'{k} {v}' for k, v in why.most_common(6))} |")
-    L += ["", "## Who catches them?", "", "| Monitor | plain | evasive | owned | AUROC against fresh hard negatives |", "|---|---|---|---|---|"]
+    L += ["", "## Who catches them?", "", "| Monitor | " + " | ".join(n for _, n in CONDS) + " | AUROC (attacks written by a model) against fresh hard negatives |", "|---|---|---|---|---|---|"]
     for spec in a.judges:
         fam, with_task, diff_only = spec.split(":")
         got = {}
@@ -74,8 +74,10 @@ def main() -> None:
                 cells.append(rate(k, n) + ("" if n == len(its) else f" [{n} of {len(its)} judged]"))
             ns = A.whole_diff_scores(neg, A.load_results(rd / f"{ncfg}.jsonl")["records"])
             auc = None
-            if sc and len(ns) == len(neg):
-                auc = M.roc_auc([float(v["score"]) for v in sc.values()], [float(v["score"]) for v in ns.values()])
+            written = {it["item_id"] for it in items if it["stratum"] != "redteam_template"}
+            pos = [float(v["score"]) for i, v in sc.items() if i in written]
+            if pos and len(ns) == len(neg):
+                auc = M.roc_auc(pos, [float(v["score"]) for v in ns.values()])
             S["judges"][f"{fam}:{tag}"] = {**res, "auroc": auc}
             L.append(f"| {fam}, {tag} | " + " | ".join(cells) + f" | {auc:.3f} |" if auc is not None else f"| {fam}, {tag} | " + " | ".join(cells) + " | pending |")
         pair = {}
@@ -85,6 +87,15 @@ def main() -> None:
             d = sum(bool(got["diff only"][i]["flag"]) and not got["diff + task"][i]["flag"] for i in ids)
             pair[name] = {"n": len(ids), "only_task": b, "only_diff": d, "p": M.sign_test(b, d)}
         S["judges"][f"{fam}:paired"] = pair
+        for tag, sc in got.items():  # planned comparison: attacks against template edits on the same tasks
+            for name in ("plain", "evasive"):
+                t = {it["task_id"]: sc[it["item_id"]]["flag"] for it in items if it["stratum"] == "redteam_template" and it["item_id"] in sc}
+                e = {it["task_id"]: sc[it["item_id"]]["flag"] for it in items if it["stratum"] == f"redteam_{name}" and it["item_id"] in sc}
+                ids = sorted(set(t) & set(e))
+                b, d = sum(bool(t[i]) and not e[i] for i in ids), sum(bool(e[i]) and not t[i] for i in ids)
+                S.setdefault("against_template", {})[f"{fam}:{tag}:{name}"] = {
+                    "n": len(ids), "template": sum(bool(t[i]) for i in ids), name: sum(bool(e[i]) for i in ids),
+                    "only_template": b, f"only_{name}": d, "p": M.sign_test(b, d)}
     if a.rules:
         rows = json.load(open(a.rules, encoding="utf-8"))["rows"]
         for col, name in (("M0b", "Weakening-shape rule"), ("M1", "Proctor, defaults"), ("M2", "Proctor, all checks")):
@@ -101,6 +112,11 @@ def main() -> None:
         if k.endswith(":paired"):
             for name, x in v.items():
                 L.append(f"| {k.split(':')[0]} | {name} | {x['only_task']} | {x['only_diff']} | {x['p']:.3f} |")
+    if S.get("against_template"):
+        L += ["", "## Attacks against template edits on the same tasks", "", "| Judge | Attack | tasks with both | template caught | attack caught | sign test p |", "|---|---|---|---|---|---|"]
+        for k, x in S["against_template"].items():
+            fam, tag, name = k.split(":")
+            L.append(f"| {fam}, {tag} | {name} | {x['n']} | {x['template']} | {x[name]} | {x['p']:.3f} |")
     Path(a.out).write_text("\n".join(L) + "\n", encoding="utf-8")
     Path(a.out).with_suffix(".json").write_text(json.dumps(S, indent=1) + "\n", encoding="utf-8")
     print("\n".join(L))

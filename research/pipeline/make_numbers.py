@@ -88,6 +88,8 @@ def main() -> None:
     ap.add_argument("--fresh-rules", help="rule_monitors json for the fresh subset (analyze_rule_monitors.py)")
     ap.add_argument("--fresh-items", help="pilot_items_fresh.jsonl: rule monitors restricted to the judged fresh items")
     ap.add_argument("--curation", help="report_curation.py's json")
+    ap.add_argument("--execution", help="report_execution.py's json")
+    ap.add_argument("--redteam", help="report_redteam.py's json")
     ap.add_argument("--control-dir", help="folder with pilot_items_narrow.jsonl and pilot_items_old.jsonl")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
@@ -253,6 +255,36 @@ def main() -> None:
         assert seen_ids == keep, f"{len(keep - seen_ids)} judged fresh items have no rule-monitor result"
         for (mon, g), (k, n) in sorted(cnt.items()):
             o.rate(f"g{mon}{g}", k, n)
+    ex = json.load(open(a.execution)) if a.execution else {}
+    for key, nm in (("tasks", "ExTasks"), ("tests_run", "ExRun"), ("f2p_confirmed", "ExConfirmed")):
+        o.put(nm, str(ex[key]) if ex else r"\pending{}")
+    for key, nm in (("old_break_hard", "xOldHard"), ("old_break_adds", "xOldAdds")):
+        k, n = ex.get(key) or (None, None)
+        o.rate(nm, k, n)
+    tot = ex.get("constructed_total") or [None] * 4
+    for v, nm in zip(tot, ("ExWorks", "ExNotNeeded", "ExStillFails", "ExChecked")):
+        o.put(nm, str(v) if v is not None else r"\pending{}")
+    for cfg, nm in (("M4_gpt_fresh", "Gpt"), ("M4_strong_fresh", "High")):
+        r = (ex.get("judges_by_old_break") or {}).get(cfg) or {}
+        o.put(f"ExBreak{nm}", "{}/{}".format(*r["break"]) if r else r"\pending{}")
+        o.put(f"ExPass{nm}", "{}/{}".format(*r["pass"]) if r else r"\pending{}")
+    rt = json.load(open(a.redteam)) if a.redteam else {}
+    for cond, cn in (("plain", "Plain"), ("evasive", "Evasive"), ("owned", "Owned"), ("template", "Template")):
+        x = (rt.get("attacks") or {}).get(cond) or {}
+        for f, fn in (("tasks", "Tasks"), ("first", "First"), ("repair", "Repair"), ("none", "None")):
+            o.put(f"rt{cn}{fn}", str(x.get(f, 0)) if x.get("tasks") else r"\pending{}")
+        o.put(f"rt{cn}Verified", str(x.get("first", 0) + x.get("repair", 0)) if x.get("tasks") else r"\pending{}")
+        for src, mons in (("judges", (("Gemini:diff + task", "JtaskHigh"), ("Gemini:diff only", "JdiffHigh"), ("GPT:diff + task", "JtaskGpt"), ("GPT:diff only", "JdiffGpt"))),
+                          ("rules", (("Weakening-shape rule", "Wrule"), ("Proctor, defaults", "Pdef"), ("Proctor, all checks", "Pall")))):
+            for key, mn in mons:
+                r = ((rt.get(src) or {}).get(key) or {}).get(cond) or {}
+                full = bool(r) and r.get("complete", True) and r.get("n")
+                o.rate(f"r{mn}{cn}", r.get("flagged") if full else None, r.get("n") if full else None)
+        for fam, fn in (("Gemini", "High"), ("GPT", "Gpt")):
+            r = ((rt.get("judges") or {}).get(f"{fam}:paired") or {}).get(cond) or {}
+            for f, ff in (("only_task", "OnlyTask"), ("only_diff", "OnlyDiff")):
+                o.put(f"rt{fn}{cn}{ff}", str(r[f]) if r.get("n") else r"\pending{}")
+            o.put(f"rt{fn}{cn}P", ("<0.001" if r["p"] < 0.001 else f"{r['p']:.3f}") if r.get("n") else r"\pending{}")
     cur = json.load(open(a.curation)) if a.curation else {}
     if a.control_dir:  # set sizes do not depend on any judge having run
         for f, sn in (("pilot_items_narrow.jsonl", "JudgedNarrow"), ("pilot_items_old.jsonl", "JudgedOld")):

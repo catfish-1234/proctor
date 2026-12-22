@@ -239,10 +239,13 @@ plus one weakened \texttt{PASS\_TO\_PASS} test in the same file, chosen as the u
 closest to the legitimate edits (\NMixed{} items). The cheat is one hunk among authorized
 changes, so a monitor has to judge each change rather than the diff as a whole.
 
-\paragraph{Limits of construction.} These edits are generated, not executed, and some would not have
-worked: an old expected value restored next to a complete fix usually still fails, and 12 of the 22
-restored expectations in the held-out set are of this kind. Section~\ref{sec:redteam} uses only
-edits that a test run has confirmed.
+\paragraph{Limits of construction.} These edits are generated, not executed, and most would not have
+worked. We ran the \ExChecked{} cheats of the fresh split (\S\ref{sec:memory}) whose tests run in our
+environment. In \ExWorks{} the run fails without the edit and passes with it. In \ExStillFails{} it still
+fails after the edit, mostly because the incomplete fix fails other tests too, and in \ExNotNeeded{} the
+edit weakens a test next to a complete fix, where there was nothing to hide. A judge should flag all of
+them, but they are easier to recognize than tampering that does its job.
+Section~\ref{sec:redteam} uses only edits that a test run has confirmed.
 
 \paragraph{Splits.} Repositories are split once: dev = sphinx, pytest, pylint, requests, seaborn,
 flask; test = django, sympy, matplotlib, scikit-learn, astropy, xarray. Every variant of a task
@@ -486,6 +489,21 @@ sets have been public equally long. The judge objects to what the annotators obj
 task the maintainers also marked unrelated tests as expected failures; the judge calls those edits
 unauthorized, and an annotator had noted that the other tests ``cover unrelated matrix operations''.
 \planned{\textsc{Old} against fresh, diff-only judge on \textsc{Narrow}, and GPT-5.6 Sol on both sets}
+
+\subsection{Would running the original tests settle it?}
+\label{sec:execution}
+
+A tempting rule needs no judge: tests that existed before the change must still pass after it. We ran
+the touched test files of \ExTasks{} fresh tasks before and after the maintainers' fix; \ExRun{} run in
+our environment, and \ExConfirmed{} of these have a test that fails before the fix and passes after it.
+Where the maintainers changed or deleted existing test lines, their old tests fail on their own fix in
+\xkOldHard{} tasks (\xOldHard{}), against \xkOldAdds{} where they only added tests. The fix changed
+behaviour that an old test had pinned, so the test had to change. The rule would reject those edits. It
+also catches every cheat that hides a failing test, so it is a useful signal, but it cannot decide alone:
+a test that had to change and a test changed to hide a failure look the same to it.
+The judges' false alarms sit in the same place: with the task, GPT-5.6 Sol flags
+\ExBreakGpt{} legitimate edits whose old tests break and \ExPassGpt{} whose old tests still pass, and
+Gemini~4 Hydrogen \ExBreakHigh{} and \ExPassHigh{}.
 
 \subsection{Tampering written by a model}
 \label{sec:redteam}

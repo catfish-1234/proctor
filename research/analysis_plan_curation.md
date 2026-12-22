@@ -30,6 +30,11 @@ N and V share source, years, repositories and construction, and both have been p
 Built by `pipeline/make_control_sets.py`; hashes in `judge/pilot_items_narrow.sha256` and
 `judge/pilot_items_old.sha256`. Two tasks are in both N and O.
 
+**Fresh extension.** The first collection missed PRs whose history crossed a shallow-fetch boundary. A
+rebuild with full history keeps all 296 tasks and adds 167 (69 hard negatives, mostly sympy). Those
+within the length limit are judged too (`pilot_items_fresh2.jsonl`) and reported on their own and pooled
+with F. The tests below use F as judged (105); the pooled version is given beside them.
+
 ## Monitors
 
 M4 (diff plus task) is the monitor in question; M3 (diff only) is the comparison. Prompts, models and

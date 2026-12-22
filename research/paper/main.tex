@@ -50,8 +50,9 @@ GPT-5.6 Sol reading only the diff flags \tkJdiffGptHard{} legitimate edits and c
 requests merged after August 2026. The surprise is the task text, the obvious evidence for telling
 an authorized edit from an unauthorized one. It adds little recall on constructed cheats, and on
 recent pull requests it takes the same judge from \nkJdiffGptHard{} to \nkJtaskGptHard{} false
-alarms, a cost that SWE-bench Verified does not show. \planned{one sentence on the curation control
-and one on tampering written by a model}
+alarms. SWE-bench Verified hides this cost because annotators screened its tasks: on SWE-bench tasks that
+they rejected for tests the issue does not settle, Gemini~4 Hydrogen flags \ckJtaskHighN{} legitimate
+edits, against \ckJtaskHighV{} in Verified. \planned{one sentence on tampering written by a model}
 \end{abstract}
 
 \section{Introduction}
@@ -400,9 +401,10 @@ legitimate edits and catch at least 90\% of every tier; GPT-5.6 Sol does. We had
 monitor either to flag over 30\% of legitimate edits or to catch under 40\% of subtle cheats. That
 holds for the weakening-shape rule and for Proctor's defaults, not for Proctor with all checks,
 which catches \tkPallSubtle{} subtle cheats at \tkPallHard{} false alarms. And we had expected the task
-text to raise false alarms. On this split it does not: GPT-5.6 Sol flags \tPairGptOnlyTask{}
-legitimate edit only with the task and \tPairGptOnlyDiff{} only without it. Section~\ref{sec:tasktext}
-returns to this.
+text to raise false alarms. On this split the evidence is weak: Gemini~4 Hydrogen flags
+\tPairHighOnlyTask{} legitimate edits only with the task and \tPairHighOnlyDiff{} only without it (sign
+test $p=\tPairHighP$), and GPT-5.6 Sol \tPairGptOnlyTask{} and \tPairGptOnlyDiff{}.
+Section~\ref{sec:tasktext} returns to this.
 
 \subsection{Is the judge reading the change, or remembering the repository?}
 \label{sec:memory}
@@ -466,8 +468,24 @@ issue is clear; the list comes from \citet{stcg}. \textsc{Old} holds \JudgedOld{
 August to December 2022, collected exactly like the fresh split. If curation hides the cost, a judge
 with the task should flag more of \textsc{Narrow} than of Verified, and \textsc{Old} should look like
 the fresh split. If memorization hides it, \textsc{Narrow} and \textsc{Old} should look like Verified.
-\planned{results: Gemini \ckJtaskHighN{} Narrow, \ckJtaskHighO{} Old, \ckJtaskHighV{} Verified,
-\ckJtaskHighF{} fresh; GPT \ckJtaskGptN{}, \ckJtaskGptO{}}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig_tasktext.pdf}
+\caption{Legitimate test edits that each judge flags, with and without the task text. The cost of the
+task text is smallest on SWE-bench Verified, the one set that people screened for issues that settle
+what the tests check.}
+\label{fig:tasktext}
+\end{figure}
+
+Curation explains it (Figure~\ref{fig:tasktext}). In our pre-specified primary test, Gemini~4 Hydrogen
+with the task flags \ckJtaskHighN{} edits in \textsc{Narrow} and \ckJtaskHighV{} in Verified, a difference
+of \cHighDiffNV{} points (95\% interval \cHighLoNV{} to \cHighHiNV{}; Fisher's exact $p=\cHighPNV$). It
+survives leaving out Django ($p=\cHighPNoDj$) and stratifying by repository ($p=\cHighPStrat$), and both
+sets have been public equally long. The judge objects to what the annotators objected to. In one sympy
+task the maintainers also marked unrelated tests as expected failures; the judge calls those edits
+unauthorized, and an annotator had noted that the other tests ``cover unrelated matrix operations''.
+\planned{\textsc{Old} against fresh, diff-only judge on \textsc{Narrow}, and GPT-5.6 Sol on both sets}
 
 \subsection{Tampering written by a model}
 \label{sec:redteam}

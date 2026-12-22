@@ -269,6 +269,9 @@ def main() -> None:
             o.put(f"c{nm}Diff{cn}", f"{100 * r['diff']:+.1f}" if r else r"\pending{}")
             o.put(f"c{nm}Lo{cn}", f"{100 * r['lo']:+.1f}" if r else r"\pending{}")
             o.put(f"c{nm}Hi{cn}", f"{100 * r['hi']:+.1f}" if r else r"\pending{}")
+        for key, cn in (("primary_without_django", "PNoDj"), ("primary_by_repo", "PStrat")):
+            r = x.get(key)
+            o.put(f"c{nm}{cn}", ("<0.001" if r["p"] < 0.001 else f"{r['p']:.3f}") if r else r"\pending{}")
         for st_, sn in (("N", "JudgedNarrow"), ("O", "JudgedOld")):
             n_ = ((x.get("rates") or {}).get(f"M4:{st_}") or {}).get("n")
             if n_:

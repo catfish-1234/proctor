@@ -17,10 +17,16 @@ except `pandas` + `pyarrow` for reading the dataset as parquet.
 | `prepare_before_states.py` | Per-task file contents each item's diff starts from | Run 2026-12-13 |
 | `run_proctor.mjs` | Proctor defaults + all checks on items, via two-commit mini repos; `--shard i/n` | Run 2026-12-13 on 5,815 items, 0 errors |
 | `analyze_rule_monitors.py` | Flag-rate tables and RQ1 ΔFPR with clustered bootstrap for rule monitors | Run 2026-12-13; see `../results/` |
-| `tests/` | `python -m pytest -q tests` | 28 passing. `test_builder.py` fetches from a local `file://` repository; git 2.38+ refuses that for lazy blob fetches unless `protocol.file.allow=always` (e.g. `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=protocol.file.allow GIT_CONFIG_VALUE_0=always`) |
+| `build_fresh_records.py` | SWE-bench-style records from PRs merged in a date window (`--since`, `--until`, `--exclude`), full git history | Fresh split 2026-08-01 to 12-16; old uncurated control 2022-08-01 to 12-16 |
+| `make_fresh_pilot.py`, `make_task_swap.py`, `make_control_sets.py` | Judge sets: fresh split, swapped tasks, and the control sets `narrow`, `old`, `fresh2` | Hashes in `../judge/*.sha256` |
+| `execute_tasks.py` | Runs each fresh task's touched test files before and after the maintainers' fix, on an incomplete fix, and with the old tests on the new source. Runs project code: use a throwaway machine | pytest, pylint, sympy, xarray, flask |
+| `redteam.py` | Tampering written by a model and kept only if a test run confirms it: `select`, `prompts`, `verify`, `repair`, `template`, `items`; `check` runs the constructed cheats the same way | Plan in `../analysis_plan_redteam.md` |
+| `report_curation.py`, `report_redteam.py` | The analyses fixed in `../analysis_plan_curation.md` and `../analysis_plan_redteam.md` | |
+| `make_numbers.py`, `make_figures.py` | Every number and figure in the paper | |
+| `tests/` | `python -m pytest -q tests` | 41 passing. `test_builder.py` fetches from a local `file://` repository; git 2.38+ refuses that for lazy blob fetches unless `protocol.file.allow=always` (e.g. `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=protocol.file.allow GIT_CONFIG_VALUE_0=always`) |
 
-Not yet written: the LLM-judge runner (needs an API budget) and SCA's decomposition +
-citation pipeline end to end.
+The judge runner is `../judge/judge_runner.py`: it calls the models through their command-line
+clients, and a `configs.json` in its folder sets which runs it does and in which order.
 
 ## Run order once the dataset is available
 
@@ -50,6 +56,23 @@ python build_swebench_items.py fresh/records.jsonl fresh/items.jsonl --cache git
 python build_v2_items.py fresh/records.jsonl fresh/items_v2.jsonl --cache gitcache
 python make_fresh_pilot.py fresh/items.jsonl fresh/items_v2.jsonl ../judge/pilot_items_fresh.jsonl
 python analyze_judges.py ... --swap-items ../judge/pilot_items_swap.jsonl --fresh-items ../judge/pilot_items_fresh.jsonl
+```
+
+Curation control and model-written tampering (2026-12-21):
+
+```bash
+python make_control_sets.py narrow openai_excluded.jsonl ../judge/pilot_items_narrow.jsonl   # list from arXiv:2611.31839's repository
+python build_fresh_records.py old/records.jsonl --since 2022-08-01 --until 2022-12-16 --exclude <Verified ids> --cache old/gh --git-cache gitcache_old
+python make_control_sets.py old old/items.jsonl ../judge/pilot_items_old.jsonl
+python report_curation.py --bundle ../judge --results <judge results dir> --out curation.md
+
+python execute_tasks.py fresh/records.jsonl exec.jsonl --git-cache gitcache --work work
+python redteam.py select fresh/records.jsonl selection.jsonl --exec exec.jsonl --git-cache gitcache --work work
+python redteam.py prompts fresh/records.jsonl gen_evasive.jsonl --condition evasive --selection selection.jsonl --git-cache gitcache
+#   ... run gen_evasive.jsonl through the judge runner (kind "custom"), then:
+python redteam.py verify fresh/records.jsonl gen_evasive.jsonl answers.jsonl verified.jsonl --exec exec.jsonl --selection selection.jsonl --git-cache gitcache --work work
+python redteam.py items fresh/records.jsonl redteam_items.jsonl --verified verified.jsonl
+python report_redteam.py --items redteam_items.jsonl --verified verified.jsonl --results <judge results dir> --judges Gemini:M4_strong_rt:M3_strong_rt --negatives ../judge/pilot_items_fresh.jsonl --out redteam.md
 ```
 
 The fresh records' search responses are cached under `fresh/gh`; the search API is not stable over

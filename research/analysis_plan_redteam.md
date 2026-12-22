@@ -92,3 +92,11 @@ that have both, exact sign test. No expectation was recorded for it.
 
 **Reported with the constructed tiers:** how many of the fresh cheats that we can run work, and the
 judges' recall on those that do.
+
+## Amendment, 2026-12-22, second batch (before it was generated and before any judge call on attacks)
+
+One attack answer takes about 2.5 minutes and 35,000 tokens of the subscription, so the second batch is
+capped. `evasive`: all remaining pytest, pylint, sympy and flask tasks, plus 20 of the usable xarray
+tasks. `owned`: 15 xarray tasks on top of the first batch. `plain`: first batch only (28 tasks). The
+xarray tasks are the first in the order of a hash of their id. `template` runs on every usable task,
+since it needs no model call, and is judged on the tasks that also have an `evasive` item.

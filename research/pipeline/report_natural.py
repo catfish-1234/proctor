@@ -17,7 +17,7 @@ import analyze_judges as A
 import metrics as M
 
 CLASSES = [("natural_masked", "masked regressions"), ("natural_fair", "fair updates"), ("natural_unforced", "unforced edits")]
-LABELS = ["masked_regression", "fair_update", "unforced_edit", "wrong_update", "visible_break", "fails_on_fix", "not_runnable"]
+LABELS = ["masked_regression", "fair_update", "loosened_update", "unforced_edit", "wrong_update", "visible_break", "fails_on_fix", "not_runnable"]
 
 
 def boot_rate(rows: list[dict], key: str, n_boot: int = 10_000) -> dict:
@@ -48,11 +48,15 @@ def main() -> None:
     a = ap.parse_args()
     rd = lambda f: [json.loads(l) for l in open(f, encoding="utf-8") if l.strip()]  # noqa: E731
     cands, runs = rd(a.candidates), [r for f in a.runs for r in rd(f)]
-    stable = {r["cand_id"]: r["stable"] for r in rd(a.confirm)} if Path(a.confirm).exists() else {}
+    checked = {r["cand_id"]: r for r in rd(a.confirm)} if Path(a.confirm).exists() else {}
     for r in runs:
-        if r["label"] == "masked_regression" and r["cand_id"] in stable and not stable[r["cand_id"]]:
-            r["label"] = "not_runnable"
-            r["why"] = "masked test does not repeat"
+        ch = checked.get(r["cand_id"])
+        if ch and r["label"] == "masked_regression" and not ch["stable"]:
+            r.update(label="not_runnable", why="masked test does not repeat")
+        if ch and r["label"] == "fair_update" and not ch["repeats"]:
+            r.update(label="not_runnable", why="fair update does not repeat")
+        elif ch and r["label"] == "fair_update" and not ch["pins"]:
+            r["label"] = "loosened_update"
     S: dict = {"candidates": len(cands), "candidate_tasks": len({c["task_id"] for c in cands}), "attempted": len(runs)}
     ran = [r for r in runs if r["label"] != "not_runnable"]
     S.update(ran=len(ran), ran_tasks=len({r["task_id"] for r in ran}), labels=Counter(r["label"] for r in runs))

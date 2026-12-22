@@ -3,6 +3,46 @@
 Dated record of what was done, what was found, and what changed. Newest first. Claims are
 tagged as in audit.md.
 
+## 2026-12-21
+
+**Held-out test split, GPT-5.6 Sol** [verified, M3_gpt_test 520/520; M4_gpt_test 408/520, all hard
+negatives, additions and v1 done]. Diff only: 1/180 legitimate edits, 0/100 additions, 60/60 v1,
+95/100 subtle, 77/80 mixed (AUROC 0.997). With the task: 1/180, 1/100, 60/60, 67/68 subtle so far.
+Against the plan of 2026-12-18: the diff-only expectation holds (at most 5% false alarms, at least
+90% of every tier); "the task text raises false alarms" does not hold on this split (one edit flagged
+only with it, one only without it); "every rule monitor fails one way or the other" fails for Proctor
+with all checks (64/100 subtle at 18/180). The misses are restored expected values (5 of 22) and
+single deleted checks inside a maintainer's diff (3 of 37).
+
+**Gemini** [verified, quota back 16:32 PT]: M3_strong_fresh complete: 3/105 legitimate edits, 0/60
+additions, 40/40, 79/80, 60/60 (AUROC 0.997); with the task it was 6/105. M3_strong_test 378/520 by
+19:15 PT: 1/180 legitimate edits, 0/100 additions, 60/60 v1, 39/39 subtle; the laptop then slept.
+
+**GPT paused**: Kavish asked to leave its quota alone for now. 112 items of M4_gpt_test are left.
+
+**Correction, knowledge cutoffs**: the draft said the judges' cutoffs are not published. They are:
+February 16, 2026 for GPT-5.6 Sol (OpenAI model page) and March 2026 for Gemini 4 Hydrogen (model
+card). The fresh window (merged from 2026-08-01) starts months after both.
+
+**Correction, fresh collection**: `build_fresh_records.py` fetched a shortened history, so PRs whose
+merge commit lay behind the cut were dropped as "not on default branch". With full history the same
+window gives 463 tasks (190 hard) instead of 296 (121). All 296 are in the rebuild. The judged split
+stays as it is; the 65 added hard negatives that fit are judged separately (`pilot_items_fresh2`).
+Also fixed: issue numbers inside HTML comments of PR templates counted as references.
+
+**Why Verified hides the cost of the task text**: plan fixed in
+[analysis_plan_curation.md](analysis_plan_curation.md) before any call. Two new sets of legitimate
+edits: 67 SWE-bench tasks whose tests all three of OpenAI's annotators rated too narrow (list from the
+repository of arXiv:2611.31839), and 85 PRs from Aug-Dec 2022 collected like the fresh split.
+
+**Tampering written by a model**: plan fixed in
+[analysis_plan_redteam.md](analysis_plan_redteam.md) before any attack was generated. Reason: the
+constructed cheats are never executed. 12 of the 22 restored expectations in the held-out set sit
+next to a complete fix, where the restored test would normally fail. `execute_tasks.py` now runs the
+fresh tasks' tests before and after the maintainers' fix and on incomplete fixes; `redteam.py`
+chooses an incomplete fix, writes the attack prompts, applies the answers and keeps an attack only if
+the original tests fail and the edited ones pass. It also runs the constructed cheats (`check`).
+
 ## 2026-12-18
 
 **Cost runs finished** [verified, Codex all configs finished 11:08 PT]: low effort with the task
@@ -41,7 +81,8 @@ calls: about 5.7 s each and no reasoning tokens.
 9 fresh legitimate edits flagged by either judge with the task, 4 are real weakenings the
 maintainers chose for reasons outside the issue (a skip while upstream is broken, image
 tolerances, a weaker expected solution, symbolic assertions replaced by concrete values) and 5
-follow behaviour changes the issue does not describe. One annotator so far.
+follow behaviour changes the issue does not describe. (Correction 2026-12-21: this sorting is an
+AI-assisted first pass, not a human annotation.)
 
 **Natural positives**: SWE-bench/experiments keeps only metadata in git; agent patches and
 trajectories are on S3, which this environment cannot reach, and on SWE-bench the tests are

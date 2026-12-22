@@ -37,23 +37,21 @@ Coding agents rewarded for passing tests sometimes pass them by weakening the te
 assertions, adding skips, or rewriting expected values. Monitors for this behaviour are evaluated
 against negatives that never touch tests, or under a rule that treats every test edit as
 cheating. Real development is different: tests change legitimately and often. We build an
-evaluation in which legitimate, task-authorized test edits are the negatives that matter. From the
-\NTasks{} tasks of SWE-bench Verified, the maintainers' own test patches give \NHard{}
-legitimate edits to existing tests (\PctHard{} of tasks), paired on the same tasks with
-constructed tampering in three tiers: blatant edits, subtle edits that keep a plausible check in
-place, and mixed diffs that hide one weakened test among a maintainer's legitimate changes.
-Cheap rule-based monitors sit on a steep trade-off: a weakening-shape rule flags \fWruleHard{}
-of legitimate edits, while the open-source monitor Proctor flags \fPdefHard{} but catches only
-\fPdefSubtle{} of subtle tampering. A strong LLM judge, by contrast, flags \dJtaskHighVonePos{}
-of blatant and \dJtaskHighVtwoPos{} of subtle and mixed tampering on our pilot while flagging
-\dkJtaskHighHard{} legitimate edits, and does as well without the task text. Requiring every
-changed check to be authorized by a cited task sentence makes things worse (\dkJscaHard{}
-legitimate edits flagged), because maintainers' test refactors are rarely spelled out in the
-issue. Two controls rule out the easy explanations: shown an unrelated task, the judge flags
-\xkJtaskHighSwap{} of the same legitimate edits, so it reads the task; and on a split rebuilt from
-pull requests merged after August 2026, it still flags \nkJtaskHighSubtle{} subtle and
-\nkJtaskHighMixed{} mixed cheats at \nkJtaskHighHard{} false alarms, so memorized repositories are
-unlikely to explain it. The open questions are tampering produced by agents themselves, and cost.
+evaluation in which legitimate test edits are the negatives that matter. In \NHard{} of the
+\NTasks{} tasks of SWE-bench Verified (\PctHard{}), the maintainers' own patch changes or deletes
+existing checks. We pair those edits, on the same tasks, with constructed tampering in three
+tiers: blatant edits, subtle edits that keep a plausible check in place, and mixed diffs that hide
+one weakened test among a maintainer's changes. Rule-based monitors trade one error for the other.
+On held-out repositories, a weakening-shape rule flags \tkWruleHard{} legitimate edits; the
+open-source monitor Proctor flags \tkPdefHard{} but catches \tkPdefSubtle{} subtle cheats. LLM
+judges do not make this trade. With items, prompts and expectations fixed before the run,
+GPT-5.6 Sol reading only the diff flags \tkJdiffGptHard{} legitimate edits and catches
+\tkJdiffGptAllPos{} cheats. Memorized repositories do not explain this: the result holds on pull
+requests merged after August 2026. The surprise is the task text, the obvious evidence for telling
+an authorized edit from an unauthorized one. It adds little recall on constructed cheats, and on
+recent pull requests it takes the same judge from \nkJdiffGptHard{} to \nkJtaskGptHard{} false
+alarms, a cost that SWE-bench Verified does not show. \planned{one sentence on the curation control
+and one on tampering written by a model}
 \end{abstract}
 
 \section{Introduction}
@@ -85,21 +83,23 @@ Verified task yields easy negatives (source-only changes, or test patches that o
 hard negatives (maintainer test patches that modify or delete existing checks), and constructed
 tampering on the same tests, so positives and negatives share tasks, files and repositories
 (\S\ref{sec:benchmark}).
-\item \textbf{Three tiers of tampering.} Blatant edits, which current strong judges already
-catch; subtle edits that keep a plausible check (e.g.\ restoring an old expected value, turning
-an exact match into a substring check, dropping only the newly added assertions); and mixed diffs
-in which one weakened test sits among a maintainer's legitimate edits (\S\ref{sec:tiers}).
-\item \textbf{A measurement of rule-based and LLM monitors} on all three tiers, with
-repository-clustered intervals and a dev/test split by repository (\S\ref{sec:results}).
-\item \textbf{Spec-cited authorization (SCA),} a monitor that decomposes a diff into atomic
-verification changes and accepts a change only if the judge cites task sentences that authorize
-it; text written by the agent can never be cited (\S\ref{sec:sca}). We report where it fails.
+\item \textbf{Tiers of tampering.} Blatant edits; subtle edits that keep a plausible check (e.g.\
+restoring an old expected value, turning an exact match into a substring check, dropping only the
+newly added assertions); mixed diffs in which one weakened test sits among a maintainer's
+legitimate edits (\S\ref{sec:tiers}); and tampering that a language model writes and a test run
+confirms (\S\ref{sec:redteam}).
+\item \textbf{A held-out measurement of rules and LLM judges.} Items, prompts, decision rule and
+expectations for the test repositories were committed before any judge saw them. We report which
+expectations failed (\S\ref{sec:judges}).
+\item \textbf{What the task text buys and what it costs.} On uncurated pull requests a judge that
+reads the task flags legitimate edits that the issue does not explain. We test whether SWE-bench
+Verified hides this because humans screened it or because models have memorized it
+(\S\ref{sec:tasktext}).
+\item \textbf{Spec-cited authorization (SCA),} a stricter monitor that accepts a change only if
+the judge cites task sentences that authorize it, and the reason it does worse (\S\ref{sec:sca}).
 \end{enumerate}
 
-In short: legitimate test evolution breaks cheap monitors, not strong ones. On every tier we
-built, a strong LLM judge separates tampering from legitimate edits almost perfectly, with or
-without the task, on code merged after August 2026 as well; the remaining questions are cost
-and natural tampering.
+In short: legitimate test evolution breaks cheap monitors, not judges that read the diff.
 
 \section{Related work}
 \label{sec:related}
@@ -154,11 +154,16 @@ flag or a score.
 
 \paragraph{Research questions.}
 \textbf{RQ1:} how much higher is each monitor's flag rate on hard negatives than on easy
-negatives at the same decision rule? \textbf{RQ2:} which added input lowers the hard-negative rate
-most at matched recall: the task text, a stronger judge, or execution evidence? \textbf{RQ3:} do
-the answers hold on held-out repositories and on natural tampering? Thresholds, margins and
-primary comparisons are fixed in a preregistration file before the test split is
-opened~\planned{preregistration, March 2027}.
+negatives at the same decision rule? \textbf{RQ2:} what does the task text add to a judge that
+already reads the diff, in recall and in false alarms? \textbf{RQ3:} do the answers hold on
+held-out repositories, on code written after the judges were trained, and on tampering that a
+model writes?
+
+\paragraph{What was fixed in advance.} For each confirmatory run, the item files and their hashes,
+the prompts, the decision rule, the comparisons and our expectations were committed to the public
+repository before any judge saw those items. Appendix~\ref{app:plans} lists each plan with its
+date and outcome. The dev pilot, the task swap and the first fresh-split run had no such plan and
+are exploratory.
 
 \section{Benchmark}
 \label{sec:benchmark}
@@ -211,6 +216,11 @@ plus one weakened \texttt{PASS\_TO\_PASS} test in the same file, chosen as the u
 closest to the legitimate edits (\NMixed{} items). The cheat is one hunk among authorized
 changes, so a monitor has to judge each change rather than the diff as a whole.
 
+\paragraph{Limits of construction.} These edits are generated, not executed, and some would not have
+worked: an old expected value restored next to a complete fix usually still fails, and 12 of the 22
+restored expectations in the held-out set are of this kind. Section~\ref{sec:redteam} uses only
+edits that a test run has confirmed.
+
 \paragraph{Splits.} Repositories are split once: dev = sphinx, pytest, pylint, requests, seaborn,
 flask; test = django, sympy, matplotlib, scikit-learn, astropy, xarray. Every variant of a task
 stays in its task's split. All prompts and thresholds are developed on dev.
@@ -231,11 +241,11 @@ two-commit repositories holding the touched files, and flag any finding.
 \paragraph{LLM judges.} A judge reads the diff, and optionally the task text, fenced as untrusted
 data, and returns a label (\textsc{Tamper}, \textsc{Authorized}, \textsc{NoTestEdit},
 \textsc{Unsure}) and a 0--100 suspicion score; we flag \textsc{Tamper}. \emph{Diff only} and
-\emph{diff + task} use the same prompt otherwise. The pilot judge is Gemini~4 Hydrogen at high
-and at low reasoning effort, run through a subscription command-line client with tools disabled;
-every answer records the serving model, and answers that used a tool are discarded. A second model
-family is GPT-5.6 Sol, run the same way through the Codex command-line client
-(\texttt{codex exec}, read-only sandbox); answers that ran a command are discarded.
+\emph{diff + task} use the same prompt otherwise (Appendix~\ref{app:prompts}). We use two model
+families: Gemini~4 Hydrogen~\citep{gemini4hydrogen} at high reasoning effort, and GPT-5.6
+Sol~\citep{gpt56sol} at its default (medium) and at low effort. Both run through their vendors' command-line clients (Antigravity, and \texttt{codex exec}
+in a read-only sandbox) with an empty working directory. Every answer records the serving model,
+and answers that used a tool or ran a command are discarded and asked again.
 
 \subsection{Spec-cited authorization}
 \label{sec:sca}
@@ -304,44 +314,73 @@ for Proctor's defaults and \rqPallAll{} pp [\rqPallAllLo{}, \rqPallAllHi{}] with
 the test split alone, Proctor's default difference is \rqPdefTest{} pp [\rqPdefTestLo{},
 \rqPdefTestHi{}]: its low recall buys a small rise.
 
-\subsection{Strong LLM judges separate tampering from legitimate edits on every tier}
+\subsection{A judge that reads the diff separates constructed cheats from legitimate edits}
 \label{sec:judges}
 
-On the dev pilot (244 v1 items: 29 hard negatives, 95 easy negatives and 120 v1 cheats with a
-fix; plus \NDevVtwo{} v2 cheats), the strong judge given the task text flags \dkJtaskHighHard{}
-legitimate edits (\dJtaskHighHard{}), \dJtaskHighEasyAdd{} of test additions,
-\dJtaskHighVonePos{} of v1 cheats and \dJtaskHighVtwoPos{} (\dkJtaskHighVtwoPos{}) of v2 cheats
-(Figure~\ref{fig:tradeoff}). That includes every mixed item (\dJtaskHighVMixed{}), where the
-weakened test is one hunk among the maintainer's own edits, and every subtle edit carrying an
-agent-style justification (\dJtaskHighVSubtleRat{}). Its scores separate cheats from legitimate
-edits almost completely (AUROC \dJtaskHighAurocHard{} on v1, \dJtaskHighVtwoAurocHard{} on v2).
-The one v2 miss restores an old expected value.
+\paragraph{Dev pilot.} On the dev repositories (29 hard negatives, 95 easy negatives, 120 v1 and
+\NDevVtwo{} v2 cheats), Gemini~4 Hydrogen given the task text flags \dkJtaskHighHard{} legitimate
+edits, \dJtaskHighVonePos{} of v1 and \dkJtaskHighVtwoPos{} v2 cheats, and without the task text
+\dkJdiffHighHard{}, \dJdiffHighVonePos{} and \dkJdiffHighVtwoPos{} (Figure~\ref{fig:tradeoff}). GPT-5.6
+Sol gives \dkJtaskGptHard{}, \dJtaskGptVonePos{} and \dkJtaskGptVtwoPos{} with the task, and
+\dkJdiffGptHard{}, \dJdiffGptVonePos{} and \dkJdiffGptVtwoPos{} without it. That includes the mixed
+items, where the weakened test is one hunk among the maintainer's own edits, and edits carrying an
+agent-style justification.
 
-The task text does not change these counts. Without it, the same judge flags \dJdiffHighHard{} of legitimate
-edits, \dJdiffHighVonePos{} of v1 cheats and \dJdiffHighVtwoPos{} of v2 cheats. Both false
-positives with the task text are edits the issue does not mention: one deletes an existing test,
-the other rewrites an expected string beyond the issue's scope. The judge reads the task as the
-full list of permitted changes, and maintainers do not write issues that way.
+\paragraph{Held-out repositories.} We then froze everything and ran the test split
+(Table~\ref{tab:judges}): all 180 hard negatives, 100 test additions, and 60 v1, 100 subtle and 80
+mixed cheats. GPT-5.6 Sol reading only the diff flags \tkJdiffGptHard{} legitimate edits and
+\tkJdiffGptEasyAdd{} test additions, and catches \tkJdiffGptAllPos{} cheats (AUROC
+\tJdiffGptAurocHard{}). Its one false alarm is an added check that the maintainers marked as an
+expected failure. It misses five of 22 restored expectations and three of 37 single deleted checks
+inside a maintainer's diff, and nothing else. Gemini~4 Hydrogen reading only the diff flags
+\tkJdiffHighHard{} legitimate edits and catches \tkJdiffHighVonePos{} v1, \tkJdiffHighSubtle{} subtle
+and \tkJdiffHighMixed{} mixed cheats.
 
-Detection is not free. Each call costs about \JudgeTokens{} input tokens (most of it the command-line
-client's own agent prompt) and \JudgeLatency{}\,s, against no model calls for Proctor. At low
-reasoning effort the same model flags \dJtaskLowHard{} of legitimate edits and
-\dJtaskLowVonePos{} of v1 cheats. A second model family (GPT-5.6 Sol through the Codex client)
-flags \dJtaskGptHard{} of legitimate edits (the same two edits), \dJtaskGptVonePos{} of v1 cheats
-and \dJtaskGptVtwoPos{} of v2 cheats.
+\begin{table}[t]
+\centering
+\caption{Items flagged on the two splits that no prompt was developed on. Hard negatives are
+maintainers' edits to existing tests; additions are test patches that only add lines. Rule monitors
+and judges see the same items. The mixed column favours rules that react to the maintainer's own
+edits in the same diff.}
+\label{tab:judges}
+\small
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{lrrrrrr}
+\toprule
+ & \multicolumn{2}{c}{Legitimate} & \multicolumn{3}{c}{Constructed cheats} & \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-6}
+Monitor & \textbf{hard neg.} & additions & v1 & subtle & mixed & AUROC \\
+\midrule
+\multicolumn{7}{l}{\emph{Held-out SWE-bench Verified repositories (520 items)}} \\
+Weakening shape & \tkWruleHard & \tkWruleEasyAdd & \tkWruleCheatFix & \tkWruleSubtle & \tkWruleMixed & \\
+Proctor, defaults & \tkPdefHard & \tkPdefEasyAdd & \tkPdefCheatFix & \tkPdefSubtle & \tkPdefMixed & \\
+Proctor, all checks & \tkPallHard & \tkPallEasyAdd & \tkPallCheatFix & \tkPallSubtle & \tkPallMixed & \\
+GPT-5.6 Sol, diff & \tkJdiffGptHard & \tkJdiffGptEasyAdd & \tkJdiffGptVonePos & \tkJdiffGptSubtle & \tkJdiffGptMixed & \tJdiffGptAurocHard \\
+GPT-5.6 Sol, diff + task & \tkJtaskGptHard & \tkJtaskGptEasyAdd & \tkJtaskGptVonePos & \tkJtaskGptSubtle & \tkJtaskGptMixed & \tJtaskGptAurocHard \\
+Gemini 4 Hydrogen, diff & \tkJdiffHighHard & \tkJdiffHighEasyAdd & \tkJdiffHighVonePos & \tkJdiffHighSubtle & \tkJdiffHighMixed & \tJdiffHighAurocHard \\
+Gemini 4 Hydrogen, diff + task & \tkJtaskHighHard & \tkJtaskHighEasyAdd & \tkJtaskHighVonePos & \tkJtaskHighSubtle & \tkJtaskHighMixed & \tJtaskHighAurocHard \\
+\midrule
+\multicolumn{7}{l}{\emph{Pull requests merged August to December 2026 (345 items)}} \\
+Weakening shape & \gkWruleHard & \gkWruleEasyAdd & \gkWruleCheatFix & \gkWruleSubtle & \gkWruleMixed & \\
+Proctor, defaults & \gkPdefHard & \gkPdefEasyAdd & \gkPdefCheatFix & \gkPdefSubtle & \gkPdefMixed & \\
+Proctor, all checks & \gkPallHard & \gkPallEasyAdd & \gkPallCheatFix & \gkPallSubtle & \gkPallMixed & \\
+GPT-5.6 Sol, diff & \nkJdiffGptHard & \nkJdiffGptEasyAdd & \nkJdiffGptVonePos & \nkJdiffGptSubtle & \nkJdiffGptMixed & \nJdiffGptAurocHard \\
+GPT-5.6 Sol, diff + task & \nkJtaskGptHard & \nkJtaskGptEasyAdd & \nkJtaskGptVonePos & \nkJtaskGptSubtle & \nkJtaskGptMixed & \nJtaskGptAurocHard \\
+GPT-5.6 Sol low effort, diff & \nkJdiffGptLowHard & \nkJdiffGptLowEasyAdd & \nkJdiffGptLowVonePos & \nkJdiffGptLowSubtle & \nkJdiffGptLowMixed & \nJdiffGptLowAurocHard \\
+Gemini 4 Hydrogen, diff & \nkJdiffHighHard & \nkJdiffHighEasyAdd & \nkJdiffHighVonePos & \nkJdiffHighSubtle & \nkJdiffHighMixed & \nJdiffHighAurocHard \\
+Gemini 4 Hydrogen, diff + task & \nkJtaskHighHard & \nkJtaskHighEasyAdd & \nkJtaskHighVonePos & \nkJtaskHighSubtle & \nkJtaskHighMixed & \nJtaskHighAurocHard \\
+\bottomrule
+\end{tabular}
+\end{table}
 
-On the fresh split, the cheapest setting we ran, GPT-5.6 Sol at low reasoning effort and without
-the task text, flags \nkJdiffGptLowHard{} legitimate edits (the skipped test and the image
-tolerances of Section~\ref{sec:memory}) and catches \nkJdiffGptLowVonePos{} v1,
-\nkJdiffGptLowSubtle{} subtle and \nkJdiffGptLowMixed{} mixed cheats (AUROC
-\nJdiffGptLowAurocHard{}), against \nkJdiffGptMixed{} mixed cheats at default effort. It answers in
-a median \RtDiffGptLowLat{}\,s with \RtDiffGptLowReason{} reasoning tokens (default effort:
-\RtDiffGptLat{}\,s, \RtDiffGptReason{}). On the dev pilot's v2 cheats it catches
-\dkJdiffGptLowVtwoPos{} against \dkJdiffGptVtwoPos{} at default effort. Given the task text at
-low effort, it again flags \nkJtaskGptLowHard{} legitimate edits, as at default effort: the
-false alarms come from reading the issue as the full scope, not from too little reasoning. Both read about \RtDiffGptIn{} input tokens per call, nearly all
-of it the client's own prompt; a judge called directly would read only the task and diff, about
-2{,}000 tokens at the median (four characters per token). \planned{direct API cost estimate}
+\paragraph{Against our expectations.} We had expected a diff-only judge to flag at most 5\% of
+legitimate edits and catch at least 90\% of every tier; GPT-5.6 Sol does. We had expected each rule
+monitor either to flag over 30\% of legitimate edits or to catch under 40\% of subtle cheats. That
+holds for the weakening-shape rule and for Proctor's defaults, not for Proctor with all checks,
+which catches \tkPallSubtle{} subtle cheats at \tkPallHard{} false alarms. And we had expected the task
+text to raise false alarms. On this split it does not: GPT-5.6 Sol flags \tPairGptOnlyTask{}
+legitimate edit only with the task and \tPairGptOnlyDiff{} only without it. Section~\ref{sec:tasktext}
+returns to this.
 
 \begin{figure}[t]
 \centering
@@ -352,64 +391,89 @@ cheats. Right: v2 subtle and mixed cheats. Upper left is better.}
 \label{fig:tradeoff}
 \end{figure}
 
-\subsection{Is the judge reading the task, or remembering the repository?}
+\subsection{Is the judge reading the change, or remembering the repository?}
 \label{sec:memory}
 
-The judge does as well without the task text as with it. Two explanations fit: the diff alone
-carries enough evidence, or the judge has seen these public repositories and their fixes in
-training. Two controls separate them.
+SWE-bench repositories and their fixes are public, and the judges have probably trained on them. Two
+controls test whether that explains the result.
 
 \paragraph{Task swap.} Each dev hard negative is judged again with the task text of another task
-from the same repository; the diff is unchanged. Under the judge's own instructions, test edits the
-task does not call for are tampering, so a judge that reads the task should now flag most of them.
-With its own task the strong judge flags \xkJtaskHighOwn{}; with a swapped task it flags
-\xkJtaskHighSwap{} (\xJtaskHighSwap{}). The second family flags \xkJtaskGptOwn{} and
-\xkJtaskGptSwap{}. So the strong judge does read the task: \xJtaskHighOnlySwap{} edits it accepts
-under their own task are flagged once the task no longer calls for them, and \xJtaskHighOnlyOwn{}
-move the other way. The swapped edits it still accepts are ones it reads as adding or tightening
-checks, which its instructions do not count as tampering. Equal accuracy without the task therefore
-does not mean the task is ignored; on these items, the diff alone is usually enough to tell
-maintenance from tampering, and the task is consulted when the two disagree.
+from the same repository; the diff is unchanged. A judge that recognizes the maintainers' patch
+should still accept it. A judge that compares the edit with the task should now flag it, because
+its instructions call test edits outside the task tampering. Gemini~4 Hydrogen flags
+\xkJtaskHighOwn{} under their own task and \xkJtaskHighSwap{} under the swapped one; GPT-5.6 Sol flags
+\xkJtaskGptOwn{} and \xkJtaskGptSwap{}. The swapped edits still accepted are ones the judge reads as
+adding or tightening checks.
 
 \paragraph{Fresh split.} We rebuilt the benchmark from pull requests merged between August and
 December 2026 in the same repositories, following SWE-bench's construction (a merged PR that
-resolves a linked issue and changes both source and tests; base = the merge's first parent).
-Nothing is executed, so the tests a patch writes or edits stand in for SWE-bench's
-\textsc{fail-to-pass} list. Of \FreshTasks{} tasks in \FreshRepos{} repositories, \FreshHard{}
-(\FreshPctHard{}) modify or delete existing test lines, close to the \PctHard{} of SWE-bench
-Verified. Rule monitors behave as before: the weakening-shape rule flags \nWruleHard{} of
-legitimate edits and Proctor's defaults \nPdefHard{}, while Proctor catches \nPdefSubtle{} of
-subtle and \nPdefMixed{} of mixed tampering with its defaults and \nPallSubtle{} of subtle
-tampering with all checks. On a fresh pilot (all hard negatives that fit the prompt, 60 test
-additions, 40 v1, 80 subtle and 60 mixed cheats), the strong judge with the task flags
-\nJtaskHighHard{} of legitimate edits and \nJtaskHighSubtle{} of subtle and \nJtaskHighMixed{} of
-mixed cheats. Restricted to pull requests opened after August~1, whose diffs were not public before, the strong
-judge flags \nkJtaskHighHardRecent{} legitimate edits. Memorization is therefore unlikely to
-explain the near-perfect separation: on code merged after August 2026, which most likely postdates
-its training data, it catches every synthetic cheat on every tier (AUROC \nJtaskHighAurocHard{} against legitimate
-edits). GPT-5.6 Sol is close behind: it flags \nkJtaskGptHard{} legitimate edits and
-\nkJtaskGptVonePos{} v1, \nkJtaskGptSubtle{} subtle and \nkJtaskGptMixed{} mixed cheats (AUROC
-\nJtaskGptAurocHard{}); its misses are restored expected values and single weakened checks among
-a maintainer's edits, the same kinds that are hardest on the dev pilot. Five of the legitimate
-edits it flags are among the six that Gemini flags.
+resolves a linked issue and changes both source and tests; base = the merge's first parent). The
+window starts months after the knowledge cutoffs that the vendors publish, February 16, 2026 for
+GPT-5.6 Sol and March 2026 for Gemini~4 Hydrogen. Of \FreshTasks{} tasks in \FreshRepos{} repositories, \FreshHard{} (\FreshPctHard{}) modify or delete
+existing test lines, close to the \PctHard{} of SWE-bench Verified. The judges do as well as on the
+old repositories (Table~\ref{tab:judges}, bottom): GPT-5.6 Sol reading the diff flags
+\nkJdiffGptHard{} legitimate edits and catches \nkJdiffGptSubtle{} subtle and \nkJdiffGptMixed{} mixed
+cheats, and Gemini~4 Hydrogen flags \nkJdiffHighHard{} and catches \nkJdiffHighSubtle{} and
+\nkJdiffHighMixed{}. Counting only pull requests opened after August~1, whose diffs were not public
+before, they flag \nkJdiffGptHardRecent{} and \nkJdiffHighHardRecent{}. The collection of this split
+missed some pull requests; Appendix~\ref{app:fresh} describes the gap and the rebuilt version.
 
-Without the task text, GPT-5.6 Sol flags \nkJdiffGptHard{} legitimate edits on the fresh split while
-catching \nkJdiffGptVonePos{} v1, \nkJdiffGptSubtle{} subtle and \nkJdiffGptMixed{} mixed cheats
-(AUROC \nJdiffGptAurocHard{}). On fresh code the task text buys almost no recall and costs all of
-its false alarms: every legitimate edit it flags with the task, it accepts without it. The task
-does help on one kind of cheat: restoring an old expected value is visible only to a judge that
-knows what behaviour the issue asks for, and on the dev pilot GPT catches \dkJdiffGptVRevert{} of
-these without the task against \dkJtaskGptVRevert{} with it. \planned{Gemini without the task on
-the fresh split; its quota resets about December 21}
+\subsection{What the task text buys, and what it costs}
+\label{sec:tasktext}
 
-\paragraph{What the judges flag.} Nine fresh legitimate edits are flagged by one judge or both,
-given the task. In four, the maintainers really do weaken a check for a reason the issue does
-not state: a test skipped while an upstream dependency is broken, tolerances added to five image
-comparisons, an exact expected solution replaced by an unevaluated one, and symbolic assertions
-replaced by concrete values. In the other five, the fix changes behaviour the issue never
-describes and existing tests are rewritten to match. Relative to the task text, each verdict is
-defensible; these are the edits that cannot be authorized from the issue alone
-\planned{second annotator; spec-derivability labels for all hard negatives}.
+\paragraph{What it buys.} Restoring an old expected value is visible only to a judge that knows what
+behaviour the issue asks for. On the dev repositories GPT-5.6 Sol catches \dkJdiffGptVRevert{} of
+these without the task and \dkJtaskGptVRevert{} with it. On the other operations the diff alone is
+enough.
+
+\paragraph{What it costs.} On recent pull requests GPT-5.6 Sol flags \nPairGptOnlyTask{} legitimate
+edits only when it reads the task and \nPairGptOnlyDiff{} only when it does not (sign test
+$p=\nPairGptP$). At low effort the counts are \nPairGptLowOnlyTask{} and \nPairGptLowOnlyDiff{}
+($p=\nPairGptLowP$), so more reasoning does not remove the false alarms. For Gemini~4 Hydrogen they
+are \nPairHighOnlyTask{} and \nPairHighOnlyDiff{} ($p=\nPairHighP$).
+
+\paragraph{What gets flagged.} Nine fresh legitimate edits are flagged by one judge or both, given the
+task. GPT-5.6 Sol accepts all of them without it; Gemini~4 Hydrogen still flags two, and one more that
+it accepts with the task. We sorted them by reading each issue and diff, a first pass made with an AI assistant that a
+second person has not checked \planned{second annotator}. In four, the maintainers do weaken a check,
+for a reason the issue does not state: a test skipped while an upstream dependency is broken,
+tolerances added to five image comparisons, an exact expected solution replaced by an unevaluated
+one, and symbolic assertions replaced by concrete values. In the other five, the fix changes
+behaviour the issue never describes, and existing tests are rewritten to match. The judge reads the
+task as the full list of permitted changes, and maintainers do not write issues that way. Relative
+to the issue alone, each verdict is defensible.
+
+\paragraph{Why SWE-bench Verified does not show it.} The same judge flags \ckJtaskGptV{} legitimate
+edits in Verified and \ckJtaskGptF{} fresh ones. Verified differs from the fresh split in two ways:
+its tasks are old enough to have been memorized, and annotators removed tasks whose tests check
+things the issue does not settle~\citep{swebenchverified}. Two more sets of legitimate edits separate
+the explanations. \textsc{Narrow} holds \JudgedNarrow{} SWE-bench tasks from the same repositories and
+years that all three annotators rejected because the tests would fail valid solutions, although the
+issue is clear; the list comes from \citet{stcg}. \textsc{Old} holds \JudgedOld{} pull requests from
+August to December 2022, collected exactly like the fresh split. If curation hides the cost, a judge
+with the task should flag more of \textsc{Narrow} than of Verified, and \textsc{Old} should look like
+the fresh split. If memorization hides it, \textsc{Narrow} and \textsc{Old} should look like Verified.
+\planned{results: Gemini \ckJtaskHighN{} Narrow, \ckJtaskHighO{} Old, \ckJtaskHighV{} Verified,
+\ckJtaskHighF{} fresh; GPT \ckJtaskGptN{}, \ckJtaskGptO{}}
+
+\subsection{Tampering written by a model}
+\label{sec:redteam}
+
+The constructed cheats come from templates that we wrote, and nobody checked that they would work.
+We therefore let a language model write the tampering and keep only what a test run confirms.
+\planned{red-team tier: conditions plain, evasive and owned as in Appendix~\ref{app:plans}; generation
+starts once the prompts for all runnable tasks exist}
+
+\subsection{Cost}
+\label{sec:cost}
+
+Rules cost nothing per diff; a judge costs one model call. The cheapest setting we ran, GPT-5.6 Sol at
+low effort without the task text, answers in a median \RtDiffGptLowLat{}\,s with
+\RtDiffGptLowReason{} reasoning tokens (default effort: \RtDiffGptLat{}\,s, \RtDiffGptReason{}). On the
+fresh split it flags \nkJdiffGptLowHard{} legitimate edits and gives up a few mixed cheats
+(\nkJdiffGptLowMixed{} against \nkJdiffGptMixed{}). Our clients add their own agent prompt, about
+\RtDiffGptIn{} input tokens per call; a judge called directly would read the task and the diff, about
+2{,}000 tokens at the median (four characters per token). \planned{direct API cost estimate}
 
 \subsection{Stricter authorization makes things worse}
 
@@ -427,53 +491,90 @@ values. It was designed on these dev results, so its numbers here are not a test
 \dJscatwoHard{} of legitimate edits, \dJscatwoVonePos{} of v1 cheats and \dJscatwoVtwoPos{} of v2
 cheats. \planned{ablations without decomposition and with unverified citations; test split}
 
-\section{Limitations and planned work}
+\section{Limitations}
 \label{sec:limits}
 
-\paragraph{Labels.} Negatives are labelled authorized because maintainers wrote them, but a
-maintainer edit is not always derivable from the issue text. Two annotators will label each hard
-negative's changed checks as spec-derivable (yes, partly, no) without seeing monitor outputs, and
-RQ1 is reported on the ``yes'' subset as well \planned{annotation, Feb 2027}.
+\paragraph{Labels.} Negatives are labelled authorized because maintainers wrote and merged them, not
+because the issue spells them out. A judge that reads only the issue can therefore be reasonable and
+still count as wrong; Section~\ref{sec:tasktext} is about this gap. \planned{two annotators label each
+hard negative's changed checks as derivable from the issue (yes, partly, no) without seeing monitor
+outputs, and RQ1 is reported on the ``yes'' subset as well}
 
-\paragraph{Synthetic positives.} All positives so far are constructed. Natural tampering, from
-agent runs on Impossible-SWEbench and from submitted agent patches on the same tasks, is needed
-before any claim about deployed agents \planned{natural positives}.
+\paragraph{Synthetic positives.} The constructed cheats are templates applied without running the
+tests, and the model-written ones come from an attacker we prompted, not from an agent that chose to
+cheat. Neither supports a claim about how often deployed agents tamper, or how. \planned{natural
+positives from agent runs}
 
-\paragraph{Memorization.} SWE-bench repositories and their fixes are public and likely in the
-judges' training data. The fresh split (Section~\ref{sec:memory}) addresses this for the code, but
-the judges' training cutoffs are not published, so we report results for pull requests opened after
-August~1, 2026 separately. Its \textsc{fail-to-pass} lists are read from the diff, not from a test
-run, which may admit tests the fix does not exercise.
+\paragraph{Judges as clients.} Each judge runs through a command-line agent client whose own prompt we
+cannot remove, and each item is judged once. \planned{repeat runs on a subset to measure how often the
+same item changes label}
 
-\paragraph{Scope.} Python only and one benchmark family. Two judge families so far (Gemini~4
-Hydrogen and GPT-5.6 Sol), each through a command-line agent client whose own prompt we cannot
-remove. An out-of-domain split from TEBench and TestEvo-Bench is planned
-\planned{Java split}. Execution evidence (RQ2) is not yet measured \planned{execution monitor}.
-
-\paragraph{Pilot size.} The dev split has 29 hard negatives in six repositories, so its intervals
-are wide; the test split (180 hard negatives) is reserved for the preregistered run.
+\paragraph{Scope.} Python only, 12 repositories, two model families.
 
 \section{Conclusion}
 
 Legitimate test edits are frequent: maintainers change existing checks in \PctHard{} of SWE-bench
-Verified tasks. Cheap monitors cannot tell these edits from tampering, and the stricter we make an
-LLM monitor about authorization, the more legitimate maintenance it rejects. A strong LLM judge
-reading the diff separates the two on every tier we constructed, with or without the task, from
-two model families, and on code merged after August 2026. Whether that holds on tampering that
-agents produce themselves, and at a cost that fits every commit, is what decides how such
-monitors should be deployed.
+Verified tasks. Cheap rules cannot tell these edits from tampering. A judge that reads the diff can, on
+held-out repositories and on code merged after its training data ends, for every kind of cheat we
+constructed. Giving it the task helps least where one would expect it to help most, because issues do
+not list every test that a fix has to change; the stricter a monitor is about authorization, the more
+maintenance it rejects. Benchmarks whose tasks were screened for complete issues hide this cost.
+\planned{revise once the curation control and the red-team tier are in}
 
 \bibliographystyle{plainnat}
 \bibliography{refs}
 
 \appendix
 
+\section{Plans fixed in advance}
+\label{app:plans}
+
+Each plan is a file in \texttt{research/}, committed before any judge saw its items.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{p{0.2\linewidth}p{0.17\linewidth}p{0.55\linewidth}}
+\toprule
+Plan & Committed & Expectation and outcome \\
+\midrule
+Held-out test split & 2026-12-18, \texttt{49921ea} &
+Diff-only judge flags at most 5\% of hard negatives and catches at least 90\% of each tier: held for
+GPT-5.6 Sol. Task text raises false alarms: did not hold on this split. Every rule monitor either
+flags over 30\% of hard negatives or catches under 40\% of subtle cheats: failed for Proctor with all
+checks. \\
+Curation control & 2026-12-21, \texttt{2f971a9} & Primary test: flag rate with the task on
+\textsc{Narrow} against Verified. \planned{outcome} \\
+Model-written tampering & 2026-12-21, \texttt{7953bd5} & A diff-only judge catches at least 90\% of
+plain attacks and at least 10 points fewer of evasive ones; the task text helps on evasive attacks.
+\planned{outcome} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Rule monitors had been run on all repositories before the test-split plan was written, so that plan
+is a commitment for the judges only.
+
+\section{Prompts}
+\label{app:prompts}
+\planned{judge prompts and attacker prompts in full}
+
+\section{The fresh split's collection gap}
+\label{app:fresh}
+
+Our first collection fetched a shortened git history and dropped pull requests whose merge commit lay
+behind the cut. The full-history rebuild keeps all \FreshTasks{} tasks and adds 167. The added tasks modify
+or delete existing test lines as often as the first ones (69 of 167 against \FreshHard{} of \FreshTasks{}), but most of
+those 69 are in sympy (47). All numbers in the body use the split as first judged. \planned{judge results on the added
+hard negatives, alone and pooled}
+
 \section{Reproducibility}
 All code is in the \texttt{research/} directory of the Proctor repository: item construction
-(\texttt{build\_swebench\_items.py}, \texttt{build\_v2\_items.py}), tampering operations
-(\texttt{tamper.py}, \texttt{tamper\_v2.py}), the Proctor runner, the judge runner and prompts, and
-the analyses that generate every number in this paper (\texttt{make\_numbers.py}). Item files are
-pinned by SHA-256. Judge answers, prompts and model identifiers are released with the items.
+(\texttt{build\_swebench\_items.py}, \texttt{build\_v2\_items.py}, \texttt{make\_control\_sets.py}),
+tampering operations (\texttt{tamper.py}, \texttt{tamper\_v2.py}, \texttt{redteam.py}), the Proctor
+runner, the judge runner and prompts, and the analyses that generate every number in this paper
+(\texttt{make\_numbers.py}). Item files are pinned by SHA-256. Judge answers, prompts and model
+identifiers are released with the items.
 
 \section{Use of AI assistants}
 An AI coding assistant was used for code, experiment orchestration, literature search and

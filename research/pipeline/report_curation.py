@@ -96,7 +96,7 @@ def main() -> None:
     for family, with_task, diff_only in JUDGES:
         S = {n: load_set(bundle, results, n, with_task) for n in SETS}
         D = {n: load_set(bundle, results, n, diff_only) for n in SETS}
-        if not any(sc for n, (_, sc) in S.items() if n in ("N", "O")):
+        if not any(sc for _, sc in S.values()):
             continue
         L += [f"## {family}", "", "| Set | n | M4: diff + task | M3: diff only |", "|---|---|---|---|"]
         res: dict = {"rates": {}, "contrasts": {}}

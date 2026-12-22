@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from pathlib import Path
 from collections import defaultdict
 
 RULE_MON = {"M0": "Anyedit", "M0b": "Wrule", "M1": "Pdef", "M2": "Pall"}
@@ -87,6 +88,7 @@ def main() -> None:
     ap.add_argument("--fresh-rules", help="rule_monitors json for the fresh subset (analyze_rule_monitors.py)")
     ap.add_argument("--fresh-items", help="pilot_items_fresh.jsonl: rule monitors restricted to the judged fresh items")
     ap.add_argument("--curation", help="report_curation.py's json")
+    ap.add_argument("--control-dir", help="folder with pilot_items_narrow.jsonl and pilot_items_old.jsonl")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     o = Out()
@@ -252,6 +254,9 @@ def main() -> None:
         for (mon, g), (k, n) in sorted(cnt.items()):
             o.rate(f"g{mon}{g}", k, n)
     cur = json.load(open(a.curation)) if a.curation else {}
+    if a.control_dir:  # set sizes do not depend on any judge having run
+        for f, sn in (("pilot_items_narrow.jsonl", "JudgedNarrow"), ("pilot_items_old.jsonl", "JudgedOld")):
+            o.put(sn, str(sum(1 for _ in open(Path(a.control_dir) / f, encoding="utf-8"))))
     for fam, nm in (("Gemini 4 Hydrogen", "High"), ("GPT-5.6 Sol", "Gpt")):
         x = cur.get(fam) or {}
         for tag, mon in (("M4", "Jtask"), ("M3", "Jdiff")):
@@ -264,6 +269,10 @@ def main() -> None:
             o.put(f"c{nm}Diff{cn}", f"{100 * r['diff']:+.1f}" if r else r"\pending{}")
             o.put(f"c{nm}Lo{cn}", f"{100 * r['lo']:+.1f}" if r else r"\pending{}")
             o.put(f"c{nm}Hi{cn}", f"{100 * r['hi']:+.1f}" if r else r"\pending{}")
+        for st_, sn in (("N", "JudgedNarrow"), ("O", "JudgedOld")):
+            n_ = ((x.get("rates") or {}).get(f"M4:{st_}") or {}).get("n")
+            if n_:
+                o.put(sn, str(n_))
         r = x.get("N_paired")
         o.put(f"c{nm}NOnlyTask", str(r["only_task"]) if r else r"\pending{}")
         o.put(f"c{nm}NOnlyDiff", str(r["only_diff"]) if r else r"\pending{}")

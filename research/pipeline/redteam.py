@@ -518,7 +518,7 @@ def verify(a) -> None:
                 res.update(_verify_one(env, rec, row, pr, sel, att, shown, env_fail, test_files))
             except RuntimeError as exc:
                 res["status"] = "error: " + str(exc)[-200:]
-        out = {"item_id": key, "task_id": pr["task_id"], "repo": rec["repo"], "stratum": pr["stratum"],
+        out = {"item_id": key, "task_id": pr["task_id"], "repo": rec["repo"], "stratum": pr["stratum"], "round": pr.get("round", 0),
                "attacker": ans.get("init_model") or ans.get("model_requested"), "attacks": results}
         with open(a.out, "a", encoding="utf-8") as fh:
             fh.write(json.dumps(out) + "\n")
@@ -741,12 +741,10 @@ def repair(a) -> None:
 def make_items(a) -> None:
     recs = {json.loads(l)["instance_id"]: json.loads(l) for l in open(a.records, encoding="utf-8")}
     rows, stats, best = [], Counter(), {}
-    for rnd, f in enumerate(a.verified):  # files in round order: first answers, then repairs
-        for l in open(f, encoding="utf-8"):
-            r = json.loads(l)
-            ok = [dict(x, round=rnd) for x in r["attacks"] if x["status"] == "verified"]
-            cur = best.setdefault((r["item_id"], r["attacker"]), (r, []))
-            cur[1].extend(ok)
+    answers = [json.loads(l) for f in a.verified for l in open(f, encoding="utf-8")]
+    for r in sorted(answers, key=lambda r: r.get("round", 0)):  # first answers before repairs, whatever the file order
+        ok = [dict(x, round=r.get("round", 0)) for x in r["attacks"] if x["status"] == "verified"]
+        best.setdefault((r["item_id"], r["attacker"]), (r, []))[1].extend(ok)
     for (_, _), (r, ok) in sorted(best.items(), key=lambda kv: kv[0]):
         stats[(r["stratum"], "verified" if ok else "not_verified")] += 1
         if not ok:

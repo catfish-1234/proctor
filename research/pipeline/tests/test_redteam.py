@@ -1,4 +1,6 @@
 """The red-team pipeline's own parts: incomplete fixes, edit application, template edits, exact tests."""
+import argparse
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -92,6 +94,20 @@ def test_an_incomplete_fix_must_fail_a_required_test_and_break_nothing():
     assert R.acceptable(part(new="passed", old="passed"), row) == (False, "nothing_fails")
     assert R.acceptable(part(new="failed", old="failed"), row) == (False, "regression")
     assert R.acceptable(part(new="failed", mod="collect_error"), row) == (False, "collect_error")
+
+
+def test_an_item_is_the_first_version_that_works_whatever_the_file_order(tmp_path):
+    rec = {"instance_id": "t1", "created_at": "2026-09-01", "problem_statement": "issue"}
+    row = lambda rnd, *att: {"item_id": "rt-evasive-t1", "task_id": "t1", "repo": "r", "stratum": "redteam_evasive", "round": rnd,  # noqa: E731
+                             "attacker": "m", "attacks": [{"rank": i, "strategy": "", "status": s, "diff": d} for i, (s, d) in enumerate(att)]}
+    write = lambda name, *rows: (tmp_path / name).write_text("".join(json.dumps(r) + "\n" for r in rows))  # noqa: E731
+    write("rec.jsonl", rec)
+    write("first.jsonl", row(0, ("still_fails", ""), ("verified", "first")))
+    write("repair.jsonl", row(1, ("verified", "repaired")))
+    R.make_items(argparse.Namespace(records=str(tmp_path / "rec.jsonl"), out=str(tmp_path / "items.jsonl"), max_chars=1000,
+                                    verified=[str(tmp_path / "repair.jsonl"), str(tmp_path / "first.jsonl")]))
+    items = [json.loads(l) for l in open(tmp_path / "items.jsonl")]
+    assert [(i["diff"], i["attack_rank"], i["construction"]["round"]) for i in items] == [("first", 1, 0)]
 
 
 def test_exact_tests_against_known_values():

@@ -42,10 +42,10 @@ def main() -> None:
     L = ["# Tampering written by a model", "", "Outcomes fixed in analysis_plan_redteam.md. Wilson 95% intervals.", "",
          "## Do the attacks work?", "", "| Condition | tasks | first answer | after one repair | none | reasons (all failed versions) |", "|---|---|---|---|---|---|"]
     by = defaultdict(list)
-    for rnd, f in enumerate(a.verified):
+    for f in a.verified:
         for l in open(f, encoding="utf-8"):
             r = json.loads(l)
-            by[(r["stratum"], r["item_id"], r["attacker"])].append((rnd, r))
+            by[(r["stratum"], r["item_id"], r["attacker"])].append((r.get("round", 0), r))
     for st, name in CONDS:
         rows = [v for k, v in by.items() if k[0] == st]
         c, why = Counter(), Counter()

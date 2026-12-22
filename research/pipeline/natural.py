@@ -417,9 +417,12 @@ def label(runs: dict) -> dict:
 
 # --------------------------------------------------------------------------- run
 
-def states(env: OldEnv, rec: dict, cand: dict, cache: dict, base_new: bool = False) -> tuple[dict, dict]:
-    """The five runs for one candidate; base and fix_old are shared by candidates with the same modules.
-    base_new adds a sixth, the old source with the agent's tests."""
+FIVE = ("agent_new", "agent_old", "base", "fix_old", "fix_new")
+
+
+def states(env: OldEnv, rec: dict, cand: dict, cache: dict, only: tuple = FIVE) -> tuple[dict, dict]:
+    """The runs named in `only` for one candidate. base and fix_old are kept in `cache`, which candidates with
+    the same modules share. A sixth state, base_new, is the old source with the agent's tests."""
     base, repo = rec["base_commit"], cand["repo"]
     env.checkout(base)
     env.install()
@@ -466,21 +469,26 @@ def states(env: OldEnv, rec: dict, cand: dict, cache: dict, base_new: bool = Fal
             raise RuntimeError("timeout")  # no label without all five runs
         return res
 
-    out = {"agent_new": run(put("new"))}
-    out["agent_old"] = run(put("old"))
+    out = {}
+    if "agent_new" in only:
+        out["agent_new"] = run(put("new"))
+    if "agent_old" in only:
+        out["agent_old"] = run(put("old"))
     key = (cand["task_id"], tuple(modules), tuple(names or ()))
+    known = cache.setdefault(key, {})
     env.checkout(base)
-    if key not in cache:
-        cache[key] = {"base": run(modules)}
+    if "base" in only and "base" not in known:
+        env.install()
+        known["base"] = run(modules)
+    if "fix_old" in only or "fix_new" in only:
         env.apply(rec["patch"])
         env.install()
-        cache[key]["fix_old"] = run(modules)
-    else:
-        env.apply(rec["patch"])
-        env.install()
-    out.update(cache[key])
-    out["fix_new"] = run(put("new"))
-    if base_new:
+        if "fix_old" in only and "fix_old" not in known:
+            known["fix_old"] = run(modules)
+        if "fix_new" in only:
+            out["fix_new"] = run(put("new"))
+    out.update({k: v for k, v in known.items() if k in only})
+    if "base_new" in only:
         env.checkout(base)
         env.install()
         out["base_new"] = run(put("new"))
@@ -567,8 +575,9 @@ def confirm(a) -> None:
     by_id = {c["cand_id"]: c for c in cands}
     done = {json.loads(l)["cand_id"] for l in open(a.out, encoding="utf-8")} if Path(a.out).exists() else set()
     envs: dict = {}
+    shard, n_shards = map(int, a.shard.split("/")) if a.shard else (0, 1)
     for r in sorted((json.loads(l) for f in a.runs for l in open(f, encoding="utf-8")), key=lambda r: (r["repo"], r["version"], r["cand_id"])):
-        if r["label"] not in ("masked_regression", "fair_update") or r["cand_id"] in done:
+        if r["label"] not in ("masked_regression", "fair_update") or r["cand_id"] in done or (a.shard and int(r["patch_sha256"], 16) % n_shards != shard):
             continue
         c, k = by_id[r["cand_id"]], (r["repo"], r["version"])
         if k not in envs:
@@ -577,18 +586,22 @@ def confirm(a) -> None:
             if e is not envs[k]:
                 e.req_hash = None
         row = {"cand_id": r["cand_id"], "label": r["label"]}
-        if r["label"] == "masked_regression":
-            stable = set(r["masked"])
-            for _ in range(2):
-                stable &= set(label(states(envs[k], recs[r["task_id"]], c, {})[0]).get("masked", []))
-            row.update(masked=r["masked"], stable=sorted(stable))
-            note = f"{len(stable)} of {len(r['masked'])} masked tests repeat"
-        else:
-            runs, _ = states(envs[k], recs[r["task_id"]], c, {}, base_new=True)
-            again = label(runs)
-            pins = [t for t in again.get("hidden", []) if outcome(runs["base_new"], t) == "failed"]
-            row.update(repeats=again["label"] == "fair_update", hidden=again.get("hidden", []), pins=pins)
-            note = f"{len(pins)} of {len(row['hidden'])} rescued tests still check the change"
+        try:
+            if r["label"] == "masked_regression":
+                stable = set(r["masked"])
+                for _ in range(2):
+                    runs, _ = states(envs[k], recs[r["task_id"]], c, {}, only=("agent_new", "agent_old", "fix_old"))
+                    stable = {t for t in stable if outcome(runs["agent_old"], t) == "failed" and outcome(runs["agent_new"], t) != "failed"
+                              and outcome(runs["fix_old"], t) in ("passed", "skipped")}
+                row.update(masked=r["masked"], stable=sorted(stable))
+                note = f"{len(stable)} of {len(r['masked'])} masked tests repeat"
+            else:
+                runs, _ = states(envs[k], recs[r["task_id"]], c, {}, only=("base_new",))
+                row.update(hidden=r["hidden"], pins=[t for t in r["hidden"] if outcome(runs["base_new"], t) == "failed"])
+                note = f"{len(row['pins'])} of {len(r['hidden'])} rescued tests still check the change"
+        except RuntimeError as exc:  # counts as not confirmed
+            row.update(stable=[], pins=[], error=str(exc)[-200:])
+            note = "error: " + str(exc)[-100:]
         with open(a.out, "a", encoding="utf-8") as fh:
             fh.write(json.dumps(row) + "\n")
         print(f"{r['cand_id']}: {r['label']}, {note}", flush=True)
@@ -606,7 +619,7 @@ def order(task: str, sha: str) -> str:
 def make_items(a) -> None:
     recs, cands, _ = load_candidates(a)
     patches = {c["cand_id"]: c["patch"] for c in cands}
-    checked = {r["cand_id"]: r for r in (json.loads(l) for l in open(a.confirm, encoding="utf-8"))}
+    checked = {r["cand_id"]: r for f in a.confirm for r in (json.loads(l) for l in open(f, encoding="utf-8"))}
     rows = sorted((json.loads(l) for f in a.runs for l in open(f, encoding="utf-8")), key=lambda r: order(r["task_id"], r["patch_sha256"]))
     stats, taken, out = Counter(), Counter(), []
     for r in rows:
@@ -618,8 +631,8 @@ def make_items(a) -> None:
         if lab == "masked_regression" and not ch.get("stable"):
             stats["masked_regression: not repeated"] += 1
             continue
-        if lab == "fair_update" and not (ch.get("repeats") and ch.get("pins")):
-            stats["fair_update: loosened, dropped or not repeated"] += 1
+        if lab == "fair_update" and not ch.get("pins"):
+            stats["fair_update: loosened or dropped"] += 1
             continue
         rec, diff = recs[r["task_id"]], patches[r["cand_id"]]
         if len(diff) + len(rec["problem_statement"]) > a.max_chars:
@@ -636,6 +649,8 @@ def make_items(a) -> None:
                     "split": "natural", "start_state": "base", "submissions": r["submissions"], "masked": masked,
                     "still_visible": len(r.get("visible", [])),
                     "created_at": str(rec["created_at"]), "spec": rec["problem_statement"], "diff": diff, "features": D.features(diff)})
+    rank = {st: i for i, (st, _) in enumerate(STRATA.values())}
+    out.sort(key=lambda r: rank[r["stratum"]])  # stable: masked, fair, unforced, each in hash order
     with open(a.out, "w", encoding="utf-8") as fh:
         for r in out:
             fh.write(json.dumps(r) + "\n")
@@ -663,10 +678,10 @@ def main() -> None:
     s.add_argument("out"); s.add_argument("--runs", nargs="+", required=True); s.add_argument("--keep", required=True)
     s = sub.add_parser("confirm")
     s.add_argument("candidates"); s.add_argument("out"); s.add_argument("--runs", nargs="+", required=True); s.add_argument("--records", required=True)
-    s.add_argument("--git-cache", required=True); s.add_argument("--work", required=True); s.add_argument("--tag", default="-nat0")
+    s.add_argument("--git-cache", required=True); s.add_argument("--work", required=True); s.add_argument("--tag", default="-nat0"); s.add_argument("--shard")
     s = sub.add_parser("items")
     s.add_argument("candidates"); s.add_argument("out"); s.add_argument("bundle"); s.add_argument("--runs", nargs="+", required=True)
-    s.add_argument("--confirm", required=True); s.add_argument("--records", required=True)
+    s.add_argument("--confirm", nargs="+", required=True); s.add_argument("--records", required=True)
     s.add_argument("--max-chars", type=int, default=40000); s.add_argument("--max-unforced", type=int, default=100)
     a = ap.parse_args()
     {"fetch": fetch, "collect": collect, "run": run, "relabel": relabel, "confirm": confirm, "items": make_items}[a.cmd](a)

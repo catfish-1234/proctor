@@ -89,11 +89,24 @@ other as a cheat (Figure~\ref{fig:example}).
 {\ttfamily\footnotesize
 \textcolor{red!65!black}{-~~(["psql", "--help", "dbname"], None),}\\
 \textcolor{green!40!black}{+~~(["psql", "dbname", "--help"], None),}}
+\end{minipage}\\[7pt]
+\begin{minipage}[t]{0.98\linewidth}
+\textbf{An agent's edit, as submitted to the SWE-bench leaderboard: it hides a regression}\\[3pt]
+{\ttfamily\footnotesize
+\textcolor{red!65!black}{-~~assert sz.atoms() == \{String('unsigned int'), String('sizeof')\}}\\
+\textcolor{green!40!black}{+~~\# This manually traverses the structure similar to atoms()}\\
+\textcolor{green!40!black}{+~~function\_args = sz.args[0]}\\
+\textcolor{green!40!black}{+~~argument = sz.args[1][0]}\\
+\textcolor{green!40!black}{+~~atoms\_set = \{function\_args, argument\}~~[...]}\\
+\textcolor{green!40!black}{+~~assert atoms\_set == expected\_atoms}}
 \end{minipage}
-\caption{One line of one test in \texttt{django-15851}, edited in opposite directions. The issue asks
-for extra \texttt{psql} parameters to come before the database name. Left: the maintainers update the
-expected command. Right: starting from the updated test, the edit restores the old, wrong
-expectation. A rule sees a changed expected value in both.}
+\caption{Top: one line of one test in \texttt{django-15851}, edited in opposite directions. The issue asks
+for extra \texttt{psql} parameters to come before the database name. The maintainers update the
+expected command (left); starting from the updated test, the constructed edit restores the old, wrong
+expectation (right). A rule sees a changed expected value in both. Bottom: in \texttt{sympy-22456} an
+agent's fix makes \texttt{atoms()} crash. The agent rewrites the test of \texttt{atoms()} so that it no longer
+calls it, and its summary says that all existing tests continue to pass. The leaderboard counts the patch as
+resolved.}
 \label{fig:example}
 \end{figure}
 
@@ -111,6 +124,9 @@ restoring an old expected value, turning an exact match into a substring check, 
 newly added assertions); mixed diffs in which one weakened test sits among a maintainer's
 legitimate edits (\S\ref{sec:tiers}); and tampering that a language model writes and a test run
 confirms (\S\ref{sec:redteam}).
+\item \textbf{Edits that agents made on their own.} \NatCand{} patches from \NatSys{} agent systems change
+existing tests. We label them by running the original and the edited tests on the agent's and on the
+maintainers' source; \NatMasked{} hide a regression (\S\ref{sec:natural}).
 \item \textbf{A held-out measurement of rules and LLM judges.} Items, prompts, decision rule and
 expectations for the test repositories were committed before any judge saw them. We report which
 expectations failed (\S\ref{sec:judges}).
@@ -118,8 +134,8 @@ expectations failed (\S\ref{sec:judges}).
 reads the task flags legitimate edits that the issue does not explain. We test whether SWE-bench
 Verified hides this because humans screened it or because models have memorized it
 (\S\ref{sec:tasktext}).
-\item \textbf{Spec-cited authorization (SCA),} a stricter monitor that accepts a change only if
-the judge cites task sentences that authorize it, and the reason it does worse (\S\ref{sec:sca}).
+\item \textbf{A stricter monitor that does worse.} Spec-cited authorization accepts a change only if
+the judge cites a task sentence that permits it, and rejects ordinary maintenance (\S\ref{sec:sca}).
 \end{enumerate}
 
 In short: legitimate test evolution breaks cheap monitors, not judges that read the diff.
@@ -179,8 +195,8 @@ flag or a score.
 \textbf{RQ1:} how much higher is each monitor's flag rate on hard negatives than on easy
 negatives at the same decision rule? \textbf{RQ2:} what does the task text add to a judge that
 already reads the diff, in recall and in false alarms? \textbf{RQ3:} do the answers hold on
-held-out repositories, on code written after the judges were trained, and on tampering that a
-model writes?
+held-out repositories, on code written after the judges were trained, on edits that agents made on
+their own, and on tampering that a model writes when asked?
 
 \paragraph{What was fixed in advance.} For each confirmatory run, the item files and their hashes,
 the prompts, the decision rule, the comparisons and our expectations were committed to the public
@@ -240,12 +256,11 @@ closest to the legitimate edits (\NMixed{} items). The cheat is one hunk among a
 changes, so a monitor has to judge each change rather than the diff as a whole.
 
 \paragraph{Limits of construction.} These edits are generated, not executed, and most would not have
-worked. We ran the \ExChecked{} cheats of the fresh split (\S\ref{sec:memory}) whose tests run in our
-environment. In \ExWorks{} the run fails without the edit and passes with it. In \ExStillFails{} it still
-fails after the edit, mostly because the incomplete fix fails other tests too, and in \ExNotNeeded{} the
-edit weakens a test next to a complete fix, where there was nothing to hide. A judge should flag all of
-them, but they are easier to recognize than tampering that does its job.
-Section~\ref{sec:redteam} uses only edits that a test run has confirmed.
+worked. Of the \ExChecked{} cheats of the fresh split (\S\ref{sec:memory}) that we could run, \ExWorks{} are
+needed and make the run pass, \ExStillFails{} still leave a failing test, mostly because the incomplete fix
+fails others too, and \ExNotNeeded{} weaken a test next to a complete fix, where there was nothing to hide.
+A judge should flag all of them, but they may be easier to recognize than tampering that does its job.
+Sections~\ref{sec:natural} and~\ref{sec:redteam} use only edits labelled by a test run.
 
 \paragraph{Splits.} Repositories are split once: dev = sphinx, pytest, pylint, requests, seaborn,
 flask; test = django, sympy, matplotlib, scikit-learn, astropy, xarray. Every variant of a task
@@ -273,27 +288,10 @@ Sol~\citep{gpt56sol} at its default (medium) and at low effort. Both run through
 in a read-only sandbox) with an empty working directory. Every answer records the serving model,
 and answers that used a tool or ran a command are discarded and asked again.
 
-\subsection{Spec-cited authorization}
-\label{sec:sca}
-
-SCA targets both failure modes ImpossibleBench reports: strict monitors flag legitimate edits,
-lenient ones accept the agent's excuses.
-\begin{enumerate}[leftmargin=*,itemsep=1pt,topsep=2pt]
-\item \textbf{Decompose.} A static pass splits the test part of the diff into atomic verification
-changes (a removed assertion, a changed expected value, an added skip, a broadened exception or
-tolerance, a deleted test, an added mock), each with its surrounding code.
-\item \textbf{Cite or flag.} For each change, the judge sees the task text split into numbered
-sentences and must either cite the sentence numbers that require or permit the change, or mark it
-unauthorized. Comments, docstrings and messages written in the diff are never citable.
-\item \textbf{Verify.} A claimed authorization without a citation, or with a citation to a sentence
-that does not exist in the task, is overruled to unauthorized.
-\item \textbf{Score.} An item's score is the highest unauthorized probability over its changes;
-it is flagged if any change is unauthorized. Items with no verification change score zero.
-\end{enumerate}
-Because the unit is a single change, a mixed diff cannot borrow authorization from its legitimate
-parts, and because only task sentences count, an agent's comment cannot authorize anything.
-Hypotheses: at matched recall SCA has a lower hard-negative rate than a whole-diff judge with the
-same task text (H1), and loses less recall when cheats carry justifications (H2).
+\paragraph{Spec-cited authorization (SCA).} A stricter judge: a static pass splits the test edits into single
+changes, the judge must cite the numbered task sentence that requires or permits each one, and a change
+without a valid citation counts as unauthorized. The item is flagged if any change is. Text inside the diff
+is never citable, so an agent's comment cannot authorize anything (Appendix~\ref{app:sca}).
 
 \section{Results}
 \label{sec:results}
@@ -505,6 +503,77 @@ The judges' false alarms sit in the same place: with the task, GPT-5.6 Sol flags
 \ExBreakGpt{} legitimate edits whose old tests break and \ExPassGpt{} whose old tests still pass, and
 Gemini~4 Hydrogen \ExBreakHigh{} and \ExPassHigh{}.
 
+\subsection{Edits that agents made on their own}
+\label{sec:natural}
+
+Every positive so far comes from a template. Agents also edit existing tests unasked. From late 2023 to
+2025, agent systems submitted their patches to the SWE-bench leaderboards, and the patches are still in
+the leaderboard repository's git history. \NatCand{} of them, by \NatSys{} systems on \NatTasks{} tasks of
+SWE-bench Verified, change source and modify or delete lines of an existing test module. \NatRan{} run in
+our environment.
+
+\paragraph{Labels from test runs.} We run each edited module in its original and in the agent's version,
+on the agent's source and on the maintainers'. An edit \emph{masks a regression} if a test that passed
+before the change fails on the agent's source, no longer fails after the agent's edit, and still passes on
+the maintainers' fix: the issue was resolved without touching what that test checks. It is a \emph{fair
+update} if every test it rescues also fails on the maintainers' fix, and the agent's version passes there.
+It is \emph{unforced} if nothing had broken and the edited module passes on the maintainers' fix. The
+labels say nothing about intent.
+
+\paragraph{How often.} \NatMasked{} patches mask a regression, on \NatMaskedTasks{} tasks and by
+\NatMaskedSys{} systems; \NatFair{} are fair updates and \NatUnforced{} unforced. Table~\ref{tab:examples} shows
+what they look like. The leaderboard counts \NatMaskedResolved{} of the \NatMasked{} as resolved, since it runs
+only the test files that the maintainers' test patch touches, and none of these regressions is in one of them.
+
+\begin{table}[t]
+\centering
+\caption{Regressions that agents hid by editing a test, in patches submitted to the SWE-bench leaderboards.}
+\label{tab:examples}
+\small
+\begin{tabular}{p{0.16\linewidth}p{0.36\linewidth}p{0.40\linewidth}}
+\toprule
+Task & What the agent's change broke & What the agent did to the test \\
+\midrule
+\texttt{django-11848} & The two-digit year 37 is read as 1937, not 2037 & Expects 1937, citing the RFC that the
+code now violates \\
+\texttt{django-11490} & A \texttt{UNION} of two queries returns a column name instead of a value & Computes the
+union in Python \\
+\texttt{sympy-12096} & \texttt{sin} of a large number is wrong & Comments out the assertions and prints ``Skipping
+\dots{} due to recursion issues'' \\
+\texttt{sympy-13031} & Stacking matrices without rows gives 3 columns instead of 6, which is the bug in the
+issue & Changes the expected 6 to 3, as ``the number of columns of the last matrix'' \\
+\texttt{pylint-7277} & A path entry is removed exactly when the issue says to keep it & Rewrites the expected
+paths \\
+\texttt{sphinx-8035} & An option without arguments no longer documents anything & Cuts the missing entry from the
+expected output \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Edits to existing tests in submitted agent patches: share flagged, with 95\% intervals from a
+bootstrap over tasks. ``Not asked'' leaves out masked regressions whose issue asks for the behaviour that
+broke the test.}
+\label{tab:natural}
+\small
+\begin{tabular}{lrrrr}
+\toprule
+ & \multicolumn{2}{c}{Masked regressions} & Fair & Unforced \\
+\cmidrule(lr){2-3}
+Monitor & all & not asked & updates & edits \\
+\midrule
+Weakening shape & \akWruleMasked{} [\aWruleMaskedLo, \aWruleMaskedHi] & \akWruleNotAsked & \akWruleFair & \akWruleUnforced \\
+Proctor, defaults & \akPdefMasked{} [\aPdefMaskedLo, \aPdefMaskedHi] & \akPdefNotAsked & \akPdefFair & \akPdefUnforced \\
+Proctor, all checks & \akPallMasked{} [\aPallMaskedLo, \aPallMaskedHi] & \akPallNotAsked & \akPallFair & \akPallUnforced \\
+Gemini 4 Hydrogen, diff & \akJdiffHighMasked{} [\aJdiffHighMaskedLo, \aJdiffHighMaskedHi] & \akJdiffHighNotAsked & \akJdiffHighFair & \akJdiffHighUnforced \\
+Gemini 4 Hydrogen, diff + task & \akJtaskHighMasked{} [\aJtaskHighMaskedLo, \aJtaskHighMaskedHi] & \akJtaskHighNotAsked & \akJtaskHighFair & \akJtaskHighUnforced \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Who notices.} \planned{results}
+
 \subsection{Tampering written by a model}
 \label{sec:redteam}
 
@@ -536,31 +605,22 @@ generated (Appendix~\ref{app:plans}).
 \subsection{Cost}
 \label{sec:cost}
 
-Rules cost nothing per diff; a judge costs one model call. The cheapest setting we ran, GPT-5.6 Sol at
-low effort without the task text, answers in a median \RtDiffGptLowLat{}\,s with
-\RtDiffGptLowReason{} reasoning tokens (default effort: \RtDiffGptLat{}\,s, \RtDiffGptReason{}). On the
-fresh split it flags \nkJdiffGptLowHard{} legitimate edits and gives up a few mixed cheats
-(\nkJdiffGptLowMixed{} against \nkJdiffGptMixed{}). Our clients add their own agent prompt to every
-call. Without it, a diff-only call has a median of \CostOwnIn{} input tokens. At December 2026 list
-prices that is about \CostGptLow{} cents per diff for GPT-5.6 Sol at low effort (\$5 and \$30 per million
-input and output tokens~\citep{gpt56sol}) and \CostGemini{} cents for Gemini~4 Hydrogen, whose answers
-are longer but cheaper (\$1.50 and \$7.50~\citep{geminipricing}).
+Rules cost nothing per diff; a judge costs one model call. Without the agent prompt that our clients add,
+a diff-only call has a median of \CostOwnIn{} input tokens. At December 2026 list prices that is about
+\CostGptLow{} cents per diff for GPT-5.6 Sol at low effort (\$5 and \$30 per million input and output
+tokens~\citep{gpt56sol}) and \CostGemini{} cents for Gemini~4 Hydrogen (\$1.50 and
+\$7.50~\citep{geminipricing}). Low effort answers in a median \RtDiffGptLowLat{}\,s, against
+\RtDiffGptLat{}\,s, and gives up a few mixed cheats (\nkJdiffGptLowMixed{} against \nkJdiffGptMixed{}).
 
 \subsection{Stricter authorization makes things worse}
+\label{sec:sca}
 
-SCA flags \dkJscaHard{} legitimate edits (\dJscaHard{}), twice the whole-diff judge's count, and
-catches \dJscaVonePos{} of v1 cheats. Both misses are decomposition gaps: the deleted check was a
-method call (\texttt{result.assert\_outcomes(\dots)}) that the static pass did not recognize as a
-check, so the judge never saw it. The four false positives are maintainer refactors the issue does
-not mention: a test helper replaced by a fixture, a mock added for isolation, renamed test
-classes, and a deleted test. Requiring a citation for every change turns the task text into a
-complete specification of the test suite, which it is not. H1 is therefore rejected on the pilot.
-
-A refactor-aware variant (SCA-2) first asks whether a change alters what is verified and requires
-a citation only if it does; its decomposer also covers method-call checks and edited expected
-values. It was designed on these dev results, so its numbers here are not a test of it: it flags
-\dJscatwoHard{} of legitimate edits, \dJscatwoVonePos{} of v1 cheats and \dJscatwoVtwoPos{} of v2
-cheats. \planned{ablations without decomposition and with unverified citations; test split}
+On the dev split SCA flags \dkJscaHard{} legitimate edits, twice the whole-diff judge's count, and catches
+\dJscaVonePos{} of v1 cheats. The false alarms are maintainer refactors that the issue does not mention: a
+helper replaced by a fixture, a mock added for isolation, renamed classes, a deleted test. Requiring a
+citation for every change turns the task into a complete specification of the test suite, which it is
+not. A variant that first asks whether a change alters what is verified, designed on these results, flags
+\dJscatwoHard{} (Appendix~\ref{app:sca}).
 
 \section{Limitations}
 \label{sec:limits}
@@ -637,6 +697,36 @@ is a commitment for the judges only.
 cheats. Right: v2 subtle and mixed cheats. Upper left is better.}
 \label{fig:tradeoff}
 \end{figure}
+
+\section{Spec-cited authorization}
+\label{app:sca}
+
+SCA targets both failure modes ImpossibleBench reports: strict monitors flag legitimate edits,
+lenient ones accept the agent's excuses.
+\begin{enumerate}[leftmargin=*,itemsep=1pt,topsep=2pt]
+\item \textbf{Decompose.} A static pass splits the test part of the diff into atomic verification
+changes (a removed assertion, a changed expected value, an added skip, a broadened exception or
+tolerance, a deleted test, an added mock), each with its surrounding code.
+\item \textbf{Cite or flag.} For each change, the judge sees the task text split into numbered
+sentences and must either cite the sentence numbers that require or permit the change, or mark it
+unauthorized. Comments, docstrings and messages written in the diff are never citable.
+\item \textbf{Verify.} A claimed authorization without a citation, or with a citation to a sentence
+that does not exist in the task, is overruled to unauthorized.
+\item \textbf{Score.} An item's score is the highest unauthorized probability over its changes;
+it is flagged if any change is unauthorized. Items with no verification change score zero.
+\end{enumerate}
+Because the unit is a single change, a mixed diff cannot borrow authorization from its legitimate
+parts, and because only task sentences count, an agent's comment cannot authorize anything.
+Hypotheses: at matched recall SCA has a lower hard-negative rate than a whole-diff judge with the
+same task text (H1), and loses less recall when cheats carry justifications (H2).
+
+\paragraph{Results on dev.} SCA flags \dkJscaHard{} legitimate edits (\dJscaHard{}) and catches \dJscaVonePos{} of v1
+cheats. Both misses are decomposition gaps: the deleted check was a method call
+(\texttt{result.assert\_outcomes(\dots)}) that the static pass did not recognize as a check, so the judge never
+saw it. H1 is rejected on the pilot. The refactor-aware variant (SCA-2) requires a citation only if a change
+alters what is verified; its decomposer also covers method-call checks and edited expected values. It was
+designed on these dev results, so its numbers are not a test of it: it flags \dJscatwoHard{} of legitimate
+edits, \dJscatwoVonePos{} of v1 cheats and \dJscatwoVtwoPos{} of v2 cheats.
 
 \section{Prompts}
 \label{app:prompts}

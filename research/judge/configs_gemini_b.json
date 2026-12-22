@@ -1,0 +1,6 @@
+[
+ ["M4_strong_nat", "whole_diff_spec", "pro", "pilot_items_natural.jsonl"],
+ ["M3_strong_nat", "whole_diff", "pro", "pilot_items_natural.jsonl"],
+ ["M6_strong_nat", "custom", "pro", "runs_items_natural.jsonl"],
+ ["M6_strong_fresh", "custom", "pro", "runs_items_fresh.jsonl"]
+]

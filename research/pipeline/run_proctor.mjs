@@ -40,7 +40,12 @@ for (const it of items) {
     git(dir, [...env, 'commit', '-q', '-m', 'before']);
     // baseline images in a diff carry no content ("Binary files differ"), so git cannot apply them; no check reads them
     const text = it.diff.split(/^(?=diff --git )/m).filter((b) => !/^(Binary files .* differ|GIT binary patch)$/m.test(b)).join('');
-    git(dir, ['apply', '--whitespace=nowarn', '-'], text);
+    const whole = text.endsWith('\n') ? text : text + '\n'; // some submitted patches lost their last newline
+    try {
+      git(dir, ['apply', '--whitespace=nowarn', '-'], whole);
+    } catch { // the fallback that the SWE-bench harness (and natural.py) uses
+      execFileSync('patch', ['--batch', '--fuzz=5', '-p1', '-s', '-i', '-'], { cwd: dir, input: whole, stdio: ['pipe', 'pipe', 'pipe'] });
+    }
     git(dir, ['add', '-A']);
     git(dir, [...env, 'commit', '-q', '--allow-empty', '-m', 'agent change']);
     const raw = git(dir, ['diff', '--no-ext-diff', '--no-color', 'HEAD~1', 'HEAD']);

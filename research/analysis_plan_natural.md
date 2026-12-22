@@ -119,3 +119,14 @@ output.
   *no* if the issue does not mention it or contradicts it; *unclear* otherwise. For a judge that reads the
   task, the flag rate on the "yes" cases is reported too: there the task permits an edit that the
   maintainers did not make.
+
+## Items, 2026-12-22 (pinned before any judge call)
+
+624 of the 757 candidates are in projects that we run (the other 133 are in astropy, matplotlib,
+scikit-learn and Django 1.11); 603 gave a label: 51 masked regressions, 142 fair updates (6 of them
+loosened or dropped), 157 unforced edits, 41 wrong updates, 84 visible breaks and 128 whose new tests
+fail with the maintainers' fix although no original test broke. All 51 masked regressions repeated.
+After the length limit and the caps, 224 are judged: 43 masked regressions, 81 fair updates, 100 unforced
+edits (`judge/pilot_items_natural.ids.txt`, hashes in `judge/pilot_items_natural.sha256`). Outcomes per
+patch are in `results/natural_labels.jsonl`, the reading of each masked regression against its issue in
+`results/natural_review.jsonl` (31 no, 16 yes, 4 unclear).

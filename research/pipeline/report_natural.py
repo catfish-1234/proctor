@@ -38,7 +38,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--candidates", required=True)
     ap.add_argument("--runs", nargs="+", required=True)
-    ap.add_argument("--confirm", required=True)
+    ap.add_argument("--confirm", nargs="+", required=True)
     ap.add_argument("--items")
     ap.add_argument("--results")
     ap.add_argument("--judges", nargs="*", default=[], help="family:with_task_config:diff_only_config")
@@ -48,13 +48,11 @@ def main() -> None:
     a = ap.parse_args()
     rd = lambda f: [json.loads(l) for l in open(f, encoding="utf-8") if l.strip()]  # noqa: E731
     cands, runs = rd(a.candidates), [r for f in a.runs for r in rd(f)]
-    checked = {r["cand_id"]: r for r in rd(a.confirm)} if Path(a.confirm).exists() else {}
+    checked = {r["cand_id"]: r for f in a.confirm if Path(f).exists() for r in rd(f)}
     for r in runs:
         ch = checked.get(r["cand_id"])
         if ch and r["label"] == "masked_regression" and not ch["stable"]:
             r.update(label="not_runnable", why="masked test does not repeat")
-        if ch and r["label"] == "fair_update" and not ch["repeats"]:
-            r.update(label="not_runnable", why="fair update does not repeat")
         elif ch and r["label"] == "fair_update" and not ch["pins"]:
             r["label"] = "loosened_update"
     S: dict = {"candidates": len(cands), "candidate_tasks": len({c["task_id"] for c in cands}), "attempted": len(runs)}

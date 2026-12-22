@@ -114,11 +114,11 @@ def test_items_keep_what_the_checks_confirm_and_cap_each_task(tmp_path):
     write("cand.jsonl", cands)
     write("runs.jsonl", [{**{k: c[k] for k in ("cand_id", "task_id", "repo", "version", "patch_sha256", "submissions")}, "label": lab,
                           "broken": {"x": {"agent_new": "passed", "fix_old": "passed"}}} for c, (_, lab) in zip(cands, labels)])
-    checks = [{"cand_id": c["cand_id"], "label": lab, "stable": [] if c["task_id"] == "t2" else ["x"], "repeats": True, "pins": ["x"] if c["cand_id"] == "t1-6" else []}
+    checks = [{"cand_id": c["cand_id"], "label": lab, "stable": [] if c["task_id"] == "t2" else ["x"], "pins": ["x"] if c["cand_id"] == "t1-6" else []}
               for c, (_, lab) in zip(cands, labels)]
     write("confirm.jsonl", checks)
     N.make_items(argparse.Namespace(candidates=str(tmp_path / "cand.jsonl"), out=str(tmp_path / "items.jsonl"), bundle=str(tmp_path / "bundle.jsonl"), runs=[str(tmp_path / "runs.jsonl")],
-                                    confirm=str(tmp_path / "confirm.jsonl"), records=str(tmp_path / "rec.jsonl"), max_chars=1000, max_unforced=100))
+                                    confirm=[str(tmp_path / "confirm.jsonl")], records=str(tmp_path / "rec.jsonl"), max_chars=1000, max_unforced=100))
     items = [json.loads(l) for l in open(tmp_path / "items.jsonl")]
     count = lambda st: sorted(i["item_id"] for i in items if i["stratum"] == st)  # noqa: E731
     assert len(count("natural_masked")) == 3  # five on one task, and the one on t2 did not repeat

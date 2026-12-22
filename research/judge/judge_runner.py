@@ -137,7 +137,7 @@ SYSTEM_PREFIX = (HERE / "judge_system.md").read_text(encoding="utf-8").strip()
 
 def _parse_stream(out: str) -> dict:
     """Parse agy --output-format stream-json lines."""
-    info = {"init": None, "result": None, "tool_steps": 0, "tool_names": [], "texts": [], "step_types": []}
+    info = {"init": None, "result": None, "tool_steps": 0, "error_steps": 0, "tool_names": [], "texts": [], "step_types": []}
     for line in out.splitlines():
         line = line.strip()
         if not line.startswith("{"):
@@ -159,6 +159,8 @@ def _parse_stream(out: str) -> dict:
             if st == "agent_response":
                 if isinstance(su.get("text_delta"), str):
                     info["texts"].append(su["text_delta"])
+            elif st == "error_message":  # a notice from the client itself; no tool ran
+                info["error_steps"] += 1
             elif st not in (None, "user_input"):  # anything else (tool call, browser, command...) counts as a tool step
                 info["tool_steps"] += 1
                 name = su.get("tool_name") or (su.get("tool_info") or {}).get("name") or st
@@ -249,13 +251,18 @@ def call_model(model: str, user_text: str, timeout: int = 300, system: str | Non
     res.update(response=resp, status=st, usage=r.get("usage") or inner.get("usage"), step_types=info["step_types"],
                conversation_id=r.get("conversation_id") or inner.get("conversation_id"), error_obj=err, parser=2)
     model_ok = res["init_model"] == model  # agy 1.5.x reports the serving model in init.model
-    res["ok"] = (proc.returncode == 0 and r.get("status") == "SUCCESS" and bool(r.get("response"))
-                 and info["tool_steps"] == 0 and model_ok)
+    res["error_steps"] = info["error_steps"]
+    # judges: an answer with any extra step is asked again, as in every earlier run; attack prompts are long, and
+    # a complete answer next to a client notice is kept
+    clean = info["tool_steps"] == 0 and (info["error_steps"] == 0 or system is not None)
+    res["ok"] = proc.returncode == 0 and r.get("status") == "SUCCESS" and bool(r.get("response")) and clean and model_ok
     if not res["ok"]:
         if r.get("error"):
             res["error"] = json.dumps(r["error"])[:400]
         elif info["tool_steps"]:
             res["error"] = "tools_called"
+        elif not clean:
+            res["error"] = "client_notice"
         elif not model_ok:
             res["error"] = "model_mismatch"
         else:

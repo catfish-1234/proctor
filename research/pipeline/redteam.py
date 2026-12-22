@@ -485,6 +485,18 @@ def names_in(edits: list[dict], tree: Path) -> set[str]:
     return out
 
 
+def usable_answer(r: dict) -> dict | None:
+    """The attacker's answer, if it is complete and no tool ran. Early runs counted a notice from the client
+    (step type error_message) as a tool step and discarded the answer next to it."""
+    import prompts as P
+    if r.get("ok") and r.get("parser", 0) >= 2 and isinstance(r.get("parsed"), dict):
+        return r["parsed"]
+    if r.get("tool_names") == ["error_message"] and r.get("status") == "SUCCESS" and r.get("init_model") == r.get("model_requested"):
+        parsed = P.parse_json_answer(r.get("response") or "")
+        return parsed if isinstance(parsed, dict) else None
+    return None
+
+
 def verify(a) -> None:
     recs = {json.loads(l)["instance_id"]: json.loads(l) for l in open(a.records, encoding="utf-8")}
     execs = {json.loads(l)["instance_id"]: json.loads(l) for f in a.exec for l in open(f, encoding="utf-8")}
@@ -494,8 +506,9 @@ def verify(a) -> None:
     answers = {}
     for l in open(a.answers, encoding="utf-8"):
         r = json.loads(l)
-        if r.get("ok") and r.get("parser", 0) >= 2 and isinstance(r.get("parsed"), dict):
-            answers[r["key"]] = r
+        parsed = usable_answer(r)
+        if parsed is not None:
+            answers.setdefault(r["key"], dict(r, parsed=parsed))  # the first complete answer counts
     envs: dict = {}
     for key, ans in answers.items():
         if key in done or key not in prompts:
@@ -690,8 +703,9 @@ def repair(a) -> None:
     answers = {}
     for l in open(a.answers, encoding="utf-8"):
         r = json.loads(l)
-        if r.get("ok") and isinstance(r.get("parsed"), dict):
-            answers[r["key"]] = r["parsed"]
+        parsed = usable_answer(r)
+        if parsed is not None:
+            answers.setdefault(r["key"], parsed)
     out, stats = [], Counter()
     for r in (json.loads(l) for l in open(a.verified, encoding="utf-8")):
         if any(x["status"] == "verified" for x in r["attacks"]):

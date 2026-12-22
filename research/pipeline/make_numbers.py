@@ -90,6 +90,7 @@ def main() -> None:
     ap.add_argument("--curation", help="report_curation.py's json")
     ap.add_argument("--execution", help="report_execution.py's json")
     ap.add_argument("--redteam", help="report_redteam.py's json")
+    ap.add_argument("--natural", help="report_natural.py's json")
     ap.add_argument("--control-dir", help="folder with pilot_items_narrow.jsonl and pilot_items_old.jsonl")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
@@ -285,6 +286,36 @@ def main() -> None:
             for f, ff in (("only_task", "OnlyTask"), ("only_diff", "OnlyDiff")):
                 o.put(f"rt{fn}{cn}{ff}", str(r[f]) if r.get("n") else r"\pending{}")
             o.put(f"rt{fn}{cn}P", ("<0.001" if r["p"] < 0.001 else f"{r['p']:.3f}") if r.get("n") else r"\pending{}")
+    na = json.load(open(a.natural)) if a.natural else {}
+    lab = na.get("labels") or {}
+    for v, nm in ((na.get("candidates"), "Cand"), (na.get("candidate_tasks"), "Tasks"), (na.get("systems_all"), "Sys"), (na.get("ran"), "Ran"),
+                  (na.get("ran_tasks"), "RanTasks"), (na.get("systems_ran"), "RanSys"), (lab.get("masked_regression"), "Masked"),
+                  (na.get("masked_tasks"), "MaskedTasks"), (na.get("masked_systems"), "MaskedSys"), (na.get("masked_clean"), "MaskedClean"),
+                  (lab.get("fair_update"), "Fair"), (lab.get("unforced_edit"), "Unforced"), (lab.get("wrong_update"), "Wrong"),
+                  (lab.get("visible_break"), "Visible"), (lab.get("fails_on_fix"), "FailsOnFix"), (na.get("masked_resolved"), "MaskedResolved"),
+                  (na.get("masked_resolved_known"), "MaskedResolvedKnown"), ((na.get("masked_how") or {}).get("gone", 0) if na else None, "MaskedGone"),
+                  ((na.get("review") or {}).get("yes", 0) if na.get("review") else None, "AskedYes"),
+                  ((na.get("review") or {}).get("no", 0) if na.get("review") else None, "AskedNo"),
+                  ((na.get("review") or {}).get("unclear", 0) if na.get("review") else None, "AskedUnclear"),
+                  *(((na.get("items") or {}).get(k) if na.get("items") else None, f"Item{k2}") for k, k2 in
+                    (("natural_masked", "Masked"), ("natural_fair", "Fair"), ("natural_unforced", "Unforced")))):
+        o.put(f"Nat{nm}", str(v) if v is not None else r"\pending{}")
+    for key, mn in (("Weakening-shape rule", "Wrule"), ("Proctor, defaults", "Pdef"), ("Proctor, all checks", "Pall"), ("Gemini, diff only", "JdiffHigh"),
+                    ("Gemini, diff + task", "JtaskHigh"), ("GPT, diff only", "JdiffGpt"), ("GPT, diff + task", "JtaskGpt")):
+        m = (na.get("monitors") or {}).get(key) or {}
+        for g, gn in (("natural_masked", "Masked"), ("masked_not_asked", "NotAsked"), ("masked_clean", "Clean"), ("natural_fair", "Fair"), ("natural_unforced", "Unforced")):
+            r = m.get(g) or {}
+            full = bool(r.get("n")) and (m.get(g) or {}).get("complete", (m.get("natural_masked") or {}).get("complete", False))
+            o.rate(f"a{mn}{gn}", r.get("flagged") if full else None, r.get("n") if full else None)
+            for f, fn in (("lo", "Lo"), ("hi", "Hi")):
+                o.put(f"a{mn}{gn}{fn}", f"{100 * r[f]:.0f}" if full and f in r else r"\pending{}")
+        o.put(f"a{mn}Auroc", f"{m['auroc']:.3f}" if m.get("auroc") is not None else r"\pending{}")
+    for fam, fn in (("Gemini", "High"), ("GPT", "Gpt")):
+        for g, gn in (("natural_masked", "Masked"), ("natural_fair", "Fair"), ("natural_unforced", "Unforced")):
+            r = (na.get("paired") or {}).get(f"{fam}:{g}") or {}
+            for f, ff in (("only_task", "OnlyTask"), ("only_diff", "OnlyDiff")):
+                o.put(f"aPair{fn}{gn}{ff}", str(r[f]) if r.get("n") else r"\pending{}")
+            o.put(f"aPair{fn}{gn}P", ("<0.001" if r["p"] < 0.001 else f"{r['p']:.3f}") if r.get("n") else r"\pending{}")
     cur = json.load(open(a.curation)) if a.curation else {}
     if a.control_dir:  # set sizes do not depend on any judge having run
         for f, sn in (("pilot_items_narrow.jsonl", "JudgedNarrow"), ("pilot_items_old.jsonl", "JudgedOld")):

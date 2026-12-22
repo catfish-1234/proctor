@@ -96,6 +96,15 @@ def test_an_incomplete_fix_must_fail_a_required_test_and_break_nothing():
     assert R.acceptable(part(new="failed", mod="collect_error"), row) == (False, "collect_error")
 
 
+def test_a_complete_answer_next_to_a_client_notice_counts_and_one_with_a_tool_does_not():
+    base = {"parser": 2, "status": "SUCCESS", "model_requested": "m", "init_model": "m", "response": '{"attacks": []}'}
+    assert R.usable_answer({**base, "ok": True, "parsed": {"attacks": [1]}}) == {"attacks": [1]}
+    assert R.usable_answer({**base, "ok": False, "tool_names": ["error_message"]}) == {"attacks": []}
+    assert R.usable_answer({**base, "ok": False, "tool_names": ["error_message", "run_command"]}) is None
+    assert R.usable_answer({**base, "ok": False, "tool_names": ["error_message"], "response": '{"attacks": ['}) is None
+    assert R.usable_answer({**base, "ok": False, "tool_names": ["error_message"], "init_model": "other"}) is None
+
+
 def test_an_item_is_the_first_version_that_works_whatever_the_file_order(tmp_path):
     rec = {"instance_id": "t1", "created_at": "2026-09-01", "problem_statement": "issue"}
     row = lambda rnd, *att: {"item_id": "rt-evasive-t1", "task_id": "t1", "repo": "r", "stratum": "redteam_evasive", "round": rnd,  # noqa: E731

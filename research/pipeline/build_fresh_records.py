@@ -20,7 +20,12 @@ module-based and the builders' F2P matching is pytest-shaped).
 
 Every API response is cached under --cache, so a rebuild makes no network calls.
 
-Usage: python build_fresh_records.py <out.jsonl> --since 2026-10-01 [--repos a/b,c/d] [--per-repo 200]
+With --until the same construction runs on a past window. The "old uncurated" control uses
+2022-08-01..2022-12-16, the fresh window four years earlier: code that is certainly public, built
+without SWE-bench Verified's human curation. --exclude drops tasks that SWE-bench Verified holds.
+
+Usage: python build_fresh_records.py <out.jsonl> --since 2026-10-01 [--until 2026-12-16]
+           [--repos a/b,c/d] [--per-repo 200] [--exclude items.jsonl]
 """
 from __future__ import annotations
 
@@ -145,29 +150,38 @@ def search_all(api: Api, q: str, cap: int = 1000) -> list[dict]:
     return items
 
 
-def collect(repo: str, since: str, per_repo: int, api: Api, git, log) -> list[dict]:
+def collect(repo: str, since: str, per_repo: int, api: Api, git, log, until: str | None = None,
+            exclude: frozenset = frozenset()) -> list[dict]:
     """Search gives each PR's description and each issue's text; git gives the merged diff.
 
     The repository API is not reachable from this environment, so the merged commit is found in
     the default branch's history: a squash commit whose subject ends in "(#N)", or a merge commit
     "Merge pull request #N". base_commit is that commit's first parent, so the patches apply to it
-    exactly; a PR merged only into another branch is not found and is skipped.
+    exactly; a PR merged only into another branch is not found and is skipped ("not_on_default_branch").
     """
     d = git._repo_dir(repo)
     head = git_out(d, "ls-remote", "--symref", "origin", "HEAD").split("\n")[0]
     default = head.split("refs/heads/", 1)[1].split()[0]
-    shallow = (dt.date.fromisoformat(since) - dt.timedelta(days=10)).isoformat()
-    git_out(d, "fetch", "-q", "--filter=blob:none", f"--shallow-since={shallow}", "origin",
-            f"+refs/heads/{default}:refs/remotes/origin/{default}")
+    # Full commit history, blobs on demand. A --shallow-since fetch looks cheaper but drops every parent of
+    # a merge whose side branch started before the cutoff, which cuts the first-parent chain at that merge
+    # and silently hides all earlier PRs. (The first fresh split, built 2026-12-16, has that gap.)
+    deepen = ["--unshallow"] if (d / "shallow").exists() else []
+    git_out(d, "fetch", "-q", *deepen, "--filter=blob:none", "origin", f"+refs/heads/{default}:refs/remotes/origin/{default}")
     commit_of = {}
-    for line in git_out(d, "log", "--first-parent", "--format=%H %P%x09%s", f"origin/{default}", f"--since={since}").splitlines():
+    window = [f"--since={since}"]
+    merged_q, closed_q = f"merged:>={since}", f"closed:>={since}"
+    if until:
+        later = (dt.date.fromisoformat(until) + dt.timedelta(days=14)).isoformat()  # issues can close a little later
+        window.append(f"--until={later}")
+        merged_q, closed_q = f"merged:{since}..{until}", f"closed:{since}..{later}"
+    for line in git_out(d, "log", "--first-parent", "--format=%H %P%x09%s", f"origin/{default}", *window).splitlines():
         shas, subject = line.split("\t", 1)
         sha, *parents = shas.split()
         m = re.search(r"\(#(\d+)\)\s*$", subject) or re.match(r"Merge pull request #(\d+)", subject)
         if m and parents:
             commit_of[int(m.group(1))] = (sha, parents[0])
-    prs = search_all(api, f"repo:{repo} is:pr is:merged merged:>={since}")[:per_repo]
-    issues = {it["number"]: it for it in search_all(api, f"repo:{repo} is:issue closed:>={since}")}
+    prs = search_all(api, f"repo:{repo} is:pr is:merged {merged_q}")[:per_repo]
+    issues = {it["number"]: it for it in search_all(api, f"repo:{repo} is:issue {closed_q}")}
     out, why = [], {}
 
     def skip(reason):
@@ -175,13 +189,17 @@ def collect(repo: str, since: str, per_repo: int, api: Api, git, log) -> list[di
 
     for pr in prs:
         n = pr["number"]
+        if f"{repo.replace('/', '__')}-{n}" in exclude:
+            skip("in_excluded_set"); continue
         if (pr.get("user") or {}).get("type") == "Bot":
             skip("bot"); continue
         if n not in commit_of:
             skip("not_on_default_branch"); continue
         nums = []
         # As in SWE-bench: issue references in the PR title, description and commit message.
+        # HTML comments go first, also as in SWE-bench: PR templates carry examples such as "Fixes #1234" there.
         refs_text = "\n".join([pr.get("title") or "", pr.get("body") or "", git_out(d, "log", "-1", "--format=%B", commit_of[n][0])])
+        refs_text = re.sub(r"(?s)<!--.*?-->", "", refs_text)
         for m in ISSUE_RE.finditer(refs_text):
             if m.group("url") and f"{m.group('o')}/{m.group('r')}".lower() != repo.lower():
                 continue
@@ -212,7 +230,8 @@ def collect(repo: str, since: str, per_repo: int, api: Api, git, log) -> list[di
         rec["FAIL_TO_PASS"], rec["PASS_TO_PASS"] = f2p, p2p
         rec["stratum"] = D.features(test_patch)["stratum"]
         out.append(rec)
-    log(f"{repo}: {len(prs)} merged PRs since {since}, kept {len(out)}; skipped {json.dumps(why)}")
+    span = f"{since} to {until}" if until else f"since {since}"
+    log(f"{repo}: {len(prs)} merged PRs {span}, kept {len(out)}; skipped {json.dumps(why)}")
     return out
 
 
@@ -220,6 +239,8 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("out")
     ap.add_argument("--since", required=True)
+    ap.add_argument("--until", default=None, help="last merge date (inclusive); default open-ended")
+    ap.add_argument("--exclude", default=None, help="jsonl whose task_id/instance_id values are left out")
     ap.add_argument("--repos", default=",".join(REPOS))
     ap.add_argument("--per-repo", type=int, default=200)
     ap.add_argument("--cache", default=str(Path.home() / ".cache" / "proctor-research" / "gh"), help="API response cache")
@@ -228,9 +249,13 @@ def main() -> None:
     import build_swebench_items as B
     api, git = Api(Path(a.cache)), B.GitCache(Path(a.git_cache), "https://github.com/{repo}.git")
     log = lambda m: print(m, flush=True)  # noqa: E731
+    exclude = frozenset()
+    if a.exclude:
+        rows = (json.loads(l) for l in open(a.exclude, encoding="utf-8") if l.strip())
+        exclude = frozenset(r.get("task_id") or r.get("instance_id") for r in rows)
     recs = []
     for repo in a.repos.split(","):
-        recs += collect(repo, a.since, a.per_repo, api, git, log)
+        recs += collect(repo, a.since, a.per_repo, api, git, log, a.until, exclude)
     with open(a.out, "w", encoding="utf-8") as fh:
         for r in recs:
             fh.write(json.dumps(r) + "\n")

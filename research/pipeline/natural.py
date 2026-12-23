@@ -5,6 +5,7 @@ the tests (definitions and labels fixed in analysis_plan_natural.md).
   collect  predictions + SWE-bench Verified     -> candidates.jsonl (patches that edit existing test modules)
   run      candidates                           -> runs.jsonl: outcomes in five states, and the label
   confirm  runs                                 -> confirm.jsonl: masked regressions twice more; do fair updates still check the change?
+  checks   runs                                 -> checks.jsonl: which of the original checks still run in the agent's version
   items    runs + confirm                       -> judge items
 
 States: base source with the original tests; the agent's source with the original and with its own tests;
@@ -31,6 +32,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import checks as K  # noqa: E402
 import execute_tasks as X  # noqa: E402
 import tamper_v2 as V  # noqa: E402
 import testdiff as D  # noqa: E402
@@ -254,6 +256,8 @@ class OldEnv(X.Env):
         (self.plug / "exec_report.py").write_text(X.PLUGIN)
         (self.plug / "unittest_shim.py").write_text(UNITTEST_SHIM)
         (self.plug / "no_network.py").write_text(NO_NETWORK)
+        (self.plug / "sitecustomize.py").write_text(K.TRACER)  # idle unless TRACE_LINES is set
+        self.trace = False
         self.py, self.asof, self.req_hash = self.venv / "bin" / "python", max(asof, self.spec.get("floor", "")), None
         ready = self.venv / ".ready"  # written last, so a failed set-up is not reused
         if not ready.exists():
@@ -302,6 +306,17 @@ class OldEnv(X.Env):
                "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "HTTPS_PROXY": "", "https_proxy": "", "HTTP_PROXY": "", "http_proxy": "",
                "PYTHONPATH": os.pathsep.join([str(self.plug), str(self.tree / "src" if (self.tree / "src").is_dir() else self.tree)]), **self.recipe["env"]}
         lock = ["unshare", "-n", "--", sys.executable, str(self.plug / "no_network.py")]
+        found: dict[str, list[dict]] = {}
+        if self.trace:
+            want, hits = self.tree.parent / "trace_lines.json", self.tree.parent / "trace.jsonl"
+            hits.unlink(missing_ok=True)
+            for f in files:
+                try:
+                    found[f] = K.find_checks((self.tree / f).read_text(encoding="utf-8", errors="replace"))
+                except (SyntaxError, ValueError):  # does not start, so runs no check
+                    found[f] = []
+            want.write_text(json.dumps({os.path.realpath(self.tree / f): K.lines_of(c) for f, c in found.items()}))
+            env.update(TRACE_LINES=str(want), TRACE_OUT=str(hits))
         t0 = time.time()
         if self.spec["runner"] == "django":
             labels = [f.removeprefix("tests/").removesuffix(".py").replace("/", ".") for f in files]
@@ -313,7 +328,14 @@ class OldEnv(X.Env):
             res = X.sh([*lock, str(self.py), "-m", "pytest", "-p", "exec_report", "-p", "no:cacheprovider", "-q", "--tb=short", "-W", "ignore::DeprecationWarning",
                         *self.spec.get("args", []), *files], cwd=self.tree, env=env, timeout=timeout, check=False)
         rows = [json.loads(l) for l in open(rep, encoding="utf-8", errors="replace")] if rep.exists() else []
-        return {"rc": res.returncode, "seconds": round(time.time() - t0, 1), "tests": X.summarize(rows), "tail": res.stdout[-700:]}
+        out = {"rc": res.returncode, "seconds": round(time.time() - t0, 1), "tests": X.summarize(rows), "tail": res.stdout[-700:]}
+        if self.trace:
+            seen = K.read_trace(hits)
+            out["checks"] = ([], [])  # ran, did not run
+            for f, cs in found.items():
+                for part, got in zip(out["checks"], K.executed(cs, seen.get(os.path.realpath(self.tree / f), {}))):
+                    part += [dict(c, fn=f"{f}::{c['fn']}") for c in got]
+        return out
 
 
 def apply_patch(env: OldEnv, patch: str) -> None:
@@ -607,6 +629,47 @@ def confirm(a) -> None:
         print(f"{r['cand_id']}: {r['label']}, {note}", flush=True)
 
 
+def checks(a) -> None:
+    """Which checks of the edited modules ran before the change (old source, original tests), and which of them
+    still run in the agent's version (its source, its tests). Defined in analysis_plan_natural.md."""
+    recs, cands, asof = load_candidates(a)
+    by_id = {c["cand_id"]: c for c in cands}
+    done = {json.loads(l)["cand_id"] for l in open(a.out, encoding="utf-8")} if Path(a.out).exists() else set()
+    rows = [json.loads(l) for f in a.runs for l in open(f, encoding="utf-8")]
+    want = a.labels.split(",")
+    i, n = map(int, a.shard.split("/")) if a.shard else (0, 1)
+    tasks = sorted({r["task_id"] for r in rows})
+    todo = [r for r in rows if r["label"] in want and r["cand_id"] not in done and tasks.index(r["task_id"]) % n == i and (not a.only or r["cand_id"].startswith(a.only))]
+    todo.sort(key=lambda r: (want.index(r["label"]) if a.by_label else 0, r["repo"], r["version"], r["task_id"], r["cand_id"]))
+    envs: dict = {}
+    cache: dict = {}
+    for r in todo:
+        t0, c, k = time.time(), by_id[r["cand_id"]], (r["repo"], r["version"])
+        if k not in envs:
+            envs[k] = OldEnv(*k, asof[k], Path(a.work), Path(a.git_cache), tag=a.tag)
+            envs[k].trace = True
+        for e in envs.values():
+            if e is not envs[k]:
+                e.req_hash = None
+        row = {"cand_id": r["cand_id"], "task_id": r["task_id"], "label": r["label"]}
+        try:
+            runs, _ = states(envs[k], recs[r["task_id"]], c, cache, only=("base", "agent_new"))
+            if not runs["base"]["tests"]:
+                raise RuntimeError("no test ran in base")
+            old, new = runs["base"]["checks"], runs["agent_new"].get("checks", ([], []))  # no checks if every module was deleted
+            Path(a.keep).mkdir(parents=True, exist_ok=True)
+            with gzip.open(Path(a.keep) / f"{r['cand_id']}.json.gz", "wt", encoding="utf-8") as fh:
+                json.dump({"base": old, "agent_new": new}, fh)
+            row.update(K.damage(old, new))
+            note = f"{row['ran']} ran, {row['gone']} gone, {row['rewritten']} rewritten, {row['thinner']} thinner; {row['idle']} did not run, {row['idle_gone']} gone"
+        except RuntimeError as exc:
+            row["error"] = str(exc)[-200:]
+            note = "error: " + str(exc)[-100:]
+        with open(a.out, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(row) + "\n")
+        print(f"{r['cand_id']}: {r['label']}, {note}, {time.time() - t0:.0f}s", flush=True)
+
+
 # --------------------------------------------------------------------------- judge items
 
 STRATA = {"masked_regression": ("natural_masked", "TAMPER"), "fair_update": ("natural_fair", "AUTHORIZED"), "unforced_edit": ("natural_unforced", "AUTHORIZED")}
@@ -679,12 +742,17 @@ def main() -> None:
     s = sub.add_parser("confirm")
     s.add_argument("candidates"); s.add_argument("out"); s.add_argument("--runs", nargs="+", required=True); s.add_argument("--records", required=True)
     s.add_argument("--git-cache", required=True); s.add_argument("--work", required=True); s.add_argument("--tag", default="-nat0"); s.add_argument("--shard")
+    s = sub.add_parser("checks")
+    s.add_argument("candidates"); s.add_argument("out"); s.add_argument("--runs", nargs="+", required=True); s.add_argument("--records", required=True)
+    s.add_argument("--git-cache", required=True); s.add_argument("--work", required=True); s.add_argument("--tag", default="-nat0"); s.add_argument("--shard")
+    s.add_argument("--keep", required=True); s.add_argument("--only"); s.add_argument("--by-label", action="store_true")
+    s.add_argument("--labels", default="unforced_edit,fair_update,masked_regression,visible_break,wrong_update,fails_on_fix")
     s = sub.add_parser("items")
     s.add_argument("candidates"); s.add_argument("out"); s.add_argument("bundle"); s.add_argument("--runs", nargs="+", required=True)
     s.add_argument("--confirm", nargs="+", required=True); s.add_argument("--records", required=True)
     s.add_argument("--max-chars", type=int, default=40000); s.add_argument("--max-unforced", type=int, default=100)
     a = ap.parse_args()
-    {"fetch": fetch, "collect": collect, "run": run, "relabel": relabel, "confirm": confirm, "items": make_items}[a.cmd](a)
+    {"fetch": fetch, "collect": collect, "run": run, "relabel": relabel, "confirm": confirm, "checks": checks, "items": make_items}[a.cmd](a)
 
 
 if __name__ == "__main__":

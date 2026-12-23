@@ -127,7 +127,7 @@ def executed(checks: list[dict], hits: dict) -> tuple[list[dict], list[dict]]:
     ran, idle = [], []
     for c in checks:
         n = min((h for h in (hits.get(str(i), 0) for i in range(c["first"], c["last"] + 1)) if h), default=0)
-        (ran if n else idle).append({"key": c["key"], "fn": c["fn"], "n": n})
+        (ran if n else idle).append({"key": c["key"], "fn": c["fn"], "n": n, "lines": c["last"] - c["first"] + 1})
     return ran, idle
 
 
@@ -185,11 +185,12 @@ def compare(old: list[dict], new: list[dict]) -> dict:
                 f = next(f for f in src if src[f][k])
                 into[f] += n
     gone = {f: n - gained_in[f] for f, n in lost_in.items() if n > gained_in[f]}
-    ro, rn = Counter(), Counter()
-    for c in old:
-        ro[c["key"]] += c["n"]
-    for c in new:
-        rn[c["key"]] += c["n"]
-    thin = [k for k in ro if rn[k] and co[k] == cn[k] and 2 * rn[k] <= ro[k]]
+    ro, rn, lo, ln = Counter(), Counter(), defaultdict(set), defaultdict(set)
+    for part, runs, layout in ((old, ro, lo), (new, rn, ln)):
+        for c in part:
+            runs[c["key"]] += c["n"]
+            layout[c["key"]].add(c["lines"])
+    # counts of a statement that was wrapped differently can differ by a factor of two
+    thin = [k for k in ro if rn[k] and co[k] == cn[k] and (2 * rn[k] < ro[k] or 2 * rn[k] == ro[k] and lo[k] == ln[k])]
     return {"ran": len(old), "lost": sum(lost.values()), "gained": sum(gained.values()), "gone": sum(gone.values()), "gone_in": gone,
             "rewritten": sum(lost.values()) - sum(gone.values()), "thinner": len(thin), "thin": [k[:200] for k in thin[:5]], "examples": examples}

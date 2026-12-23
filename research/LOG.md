@@ -3,6 +3,37 @@
 Dated record of what was done, what was found, and what changed. Newest first. Claims are
 tagged as in audit.md.
 
+## 2026-12-23
+
+**Agents' own test edits, judged** [verified, all 224 items by three monitors, `report_natural.py`,
+`report_runs.py`]. 603 of 757 patches ran: 51 hide a regression, 136 edit a test that had to change, 157 are
+unforced. Gemini reading the diff catches 25/31 of the hidden regressions that the issue does not ask for
+(27/31 with the task) and 3/12 (1/12) of those that it seems to ask for. It flags 13/80 (12/80) edits to
+tests that had to change, against 1/209 (7/209) maintainers' edits in the same benchmark. Expectations of the
+plan: 20 points fewer than constructed cheats held; more with the task and at most 10% false alarms did not.
+
+**Telling the judge which tests broke does not help** [verified]: 28/31 against 27/31 hidden regressions
+nobody asked for, false alarms 15/103 against 15/103 where old tests break. We had expected 20 points more.
+
+**Agents drop checks for nothing** [verified, `checks.py`]. M4 flagged 45 of 100 unforced edits, which the
+plan had labelled legitimate. A tracer now counts which old checks still run. 36 of 145 unforced edits whose
+own tests pass drop at least one check, 11 drop ten or more. The judge flags 22 of 23 such edits among the
+judged ones. Defined after M4 had answered and before M3 and M6 had.
+
+**Reading what is flagged** [first pass by an AI assistant, not blind]: with the task, 7 of 12 flags on
+tests that had to change and 34 of 45 on unforced edits fall on an edit that takes verification away. Counted
+like this Gemini catches 41/43 lossy edits and flags 16/137 clean ones.
+
+**One item left out**: a submitted patch written in reverse (sphinx-9698). Only one among the 603.
+
+**First red-team batch** [verified by running]: 25 of 28 plain, 25 of 28 evasive and 7 of 13 owned tasks have
+an attack that works; 105 of 107 template edits. Judging started 12:09 PT. Of the 100 constructed fresh cheats
+that run here, 10 are needed and work, 56 still leave a failure, 34 had nothing to hide.
+
+**The paper is restructured** around this: constructed cheats and maintainers' edits make the judge look
+solved, agents' own edits do not. The rules table, the curation control, costs and the dev pilot moved to
+appendices.
+
 ## 2026-12-22
 
 **Curation control, primary test done** [verified, M4_strong_narrow 67/67, M4_strong_test all hard

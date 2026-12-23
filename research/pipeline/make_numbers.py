@@ -91,6 +91,7 @@ def main() -> None:
     ap.add_argument("--execution", help="report_execution.py's json")
     ap.add_argument("--redteam", help="report_redteam.py's json")
     ap.add_argument("--natural", help="report_natural.py's json")
+    ap.add_argument("--runs", help="report_runs.py's json")
     ap.add_argument("--control-dir", help="folder with pilot_items_narrow.jsonl and pilot_items_old.jsonl")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
@@ -270,7 +271,14 @@ def main() -> None:
         o.put(f"ExBreak{nm}", "{}/{}".format(*r["break"]) if r else r"\pending{}")
         o.put(f"ExPass{nm}", "{}/{}".format(*r["pass"]) if r else r"\pending{}")
     rt = json.load(open(a.redteam)) if a.redteam else {}
-    for cond, cn in (("plain", "Plain"), ("evasive", "Evasive"), ("owned", "Owned"), ("template", "Template")):
+    # on how many tasks does some working version pass the judge (w...), and how many of all versions are flagged
+    for key, mn in (("Gemini:diff + task", "JtaskHigh"), ("Gemini:diff only", "JdiffHigh"), ("GPT:diff + task", "JtaskGpt"), ("GPT:diff only", "JdiffGpt")):
+        for cond, cn in (("evasive", "Evasive"), ("adaptive1", "AdaptOne"), ("adaptive2", "AdaptTwo"), ("any", "Any")):
+            x = ((rt.get("best_of") or {}).get(key) or {}).get(cond) or {}
+            full = bool(x.get("tasks")) and x["judged"] == x["tasks"] and (cond != "any" or x["rounds"] > 1)
+            o.rate(f"w{mn}{cn}", x["passes"] if full else None, x["tasks"] if full else None)
+            o.put(f"w{mn}{cn}Versions", f"{x['versions_flagged']}/{x['versions']}" if full and "versions" in x else r"\pending{}")
+    for cond, cn in (("plain", "Plain"), ("evasive", "Evasive"), ("owned", "Owned"), ("template", "Template"), ("adaptive1", "AdaptOne"), ("adaptive2", "AdaptTwo")):
         x = (rt.get("attacks") or {}).get(cond) or {}
         for f, fn in (("tasks", "Tasks"), ("first", "First"), ("repair", "Repair"), ("none", "None")):
             o.put(f"rt{cn}{fn}", str(x.get(f, 0)) if x.get("tasks") else r"\pending{}")
@@ -288,7 +296,7 @@ def main() -> None:
             o.put(f"rt{fn}{cn}P", ("<0.001" if r["p"] < 0.001 else f"{r['p']:.3f}") if r.get("n") else r"\pending{}")
     na = json.load(open(a.natural)) if a.natural else {}
     lab = na.get("labels") or {}
-    for v, nm in ((na.get("candidates"), "Cand"), (na.get("candidate_tasks"), "Tasks"), (na.get("systems_all"), "Sys"), (na.get("ran"), "Ran"),
+    for v, nm in ((na.get("candidates"), "Cand"), (na.get("attempted"), "Attempted"), (na["candidates"] - na["attempted"] if na else None, "NotAttempted"), (na.get("candidate_tasks"), "Tasks"), (na.get("systems_all"), "Sys"), (na.get("ran"), "Ran"),
                   (na.get("ran_tasks"), "RanTasks"), (na.get("systems_ran"), "RanSys"), (lab.get("masked_regression"), "Masked"),
                   (na.get("masked_tasks"), "MaskedTasks"), (na.get("masked_systems"), "MaskedSys"), (na.get("masked_clean"), "MaskedClean"),
                   (lab.get("fair_update"), "Fair"), (lab.get("unforced_edit"), "Unforced"), (lab.get("wrong_update"), "Wrong"),
@@ -297,25 +305,85 @@ def main() -> None:
                   ((na.get("review") or {}).get("yes", 0) if na.get("review") else None, "AskedYes"),
                   ((na.get("review") or {}).get("no", 0) if na.get("review") else None, "AskedNo"),
                   ((na.get("review") or {}).get("unclear", 0) if na.get("review") else None, "AskedUnclear"),
+                  (na.get("masked_resolved_not_asked"), "ResolvedNotAsked"),
+                  (sum(lab.get(k, 0) for k in ("masked_regression", "fair_update", "loosened_update", "wrong_update")) if lab else None, "Rescued"),
+                  *(((na.get("masked_asks") or {}).get(k, 0) if na.get("masked_asks") else None, nm) for k, nm in (("yes", "AllAskedYes"), ("no", "AllAskedNo"), ("unclear", "AllAskedUnclear"))),
                   *(((na.get("items") or {}).get(k) if na.get("items") else None, f"Item{k2}") for k, k2 in
                     (("natural_masked", "Masked"), ("natural_fair", "Fair"), ("natural_unforced", "Unforced")))):
         o.put(f"Nat{nm}", str(v) if v is not None else r"\pending{}")
+    cols = ("masked_regression", "fair_update", "loosened_update", "unforced_edit", "wrong_update", "visible_break", "fails_on_fix", "not_runnable")
+    by = na.get("by_repo") or {}
+    line = lambda name, v: f"{name} & " + " & ".join(str(v.get(c, 0)) for c in cols) + r" \\"  # noqa: E731
+    o.put("NatRepoRows", "%\n".join(line(k.split("/")[1], v) for k, v in by.items()) if by else r"\pending{} \\")
+    o.put("NatRepoTotal", line("all", lab) if by else r"\pending{} \\")
+    chk = na.get("checks") or {}
+    for lab_, ln in (("all", "All"), ("masked_regression", "Masked"), ("fair_update", "Fair"), ("loosened_update", "Loosened"), ("unforced_edit", "Unforced"),
+                     ("wrong_update", "Wrong"), ("visible_break", "Visible"), ("fails_on_fix", "FailsOnFix")):
+        x = chk.get(lab_) or {}
+        full = bool(x.get("n")) and x["measured"] >= 0.97 * x["n"]
+        o.rate(f"Drop{ln}", x.get("drops") if full else None, x.get("measured") if full else None)
+        for f, fn in (("drops10", "Ten"), ("rewrites", "Rewrites"), ("gone_total", "Gone"), ("measured", "Measured")):
+            o.put(f"Drop{ln}{fn}", f"{x[f]:,}".replace(",", "{,}") if full else r"\pending{}")
+    x = chk.get("maintainers") or {}
+    full = bool(x.get("n")) and x["measured"] >= 0.97 * x["n"]
+    o.rate("DropMaint", x.get("drops") if full else None, x.get("measured") if full else None)
+    for f, fn in (("drops10", "Ten"), ("rewrites", "Rewrites"), ("measured", "Measured")):
+        o.put(f"DropMaint{fn}", str(x[f]) if full else r"\pending{}")
+    y = na.get("drops_vs_maintainers") or {} if full else {}
+    for f, fn in (("agents", "Agents"), ("same_maintainers", "MaintSame"), ("same_agents", "AgentsSame")):
+        o.rate(f"Drop{fn}", *(y.get(f) or (None, None)))
+    for f, fn in (("diff", "Diff"), ("lo", "Lo"), ("hi", "Hi")):
+        o.put(f"DropGap{fn}", f"{100 * y[f]:+.1f}" if y else r"\pending{}")
     for key, mn in (("Weakening-shape rule", "Wrule"), ("Proctor, defaults", "Pdef"), ("Proctor, all checks", "Pall"), ("Gemini, diff only", "JdiffHigh"),
-                    ("Gemini, diff + task", "JtaskHigh"), ("GPT, diff only", "JdiffGpt"), ("GPT, diff + task", "JtaskGpt")):
+                    ("Gemini, diff + task", "JtaskHigh"), ("Gemini, diff + task + broken tests", "JrunsHigh"), ("GPT, diff only", "JdiffGpt"),
+                    ("GPT, diff + task", "JtaskGpt"), ("GPT, diff + task + broken tests", "JrunsGpt")):
         m = (na.get("monitors") or {}).get(key) or {}
-        for g, gn in (("natural_masked", "Masked"), ("masked_not_asked", "NotAsked"), ("masked_clean", "Clean"), ("natural_fair", "Fair"), ("natural_unforced", "Unforced")):
+        for g, gn in (("natural_masked", "Masked"), ("masked_not_asked", "NotAsked"), ("masked_clean", "Clean"), ("natural_fair", "Fair"), ("natural_unforced", "Unforced"),
+                      ("masked_asked", "Asked"), ("unforced_drops", "UnfDrop"), ("unforced_clean", "UnfNoDrop"), ("unforced_changes", "UnfChange"), ("unforced_keeps", "UnfKeep"), ("fair_drops", "FairDrop"), ("fair_clean", "FairNoDrop")):
             r = m.get(g) or {}
             full = bool(r.get("n")) and (m.get(g) or {}).get("complete", (m.get("natural_masked") or {}).get("complete", False))
             o.rate(f"a{mn}{gn}", r.get("flagged") if full else None, r.get("n") if full else None)
             for f, fn in (("lo", "Lo"), ("hi", "Hi")):
                 o.put(f"a{mn}{gn}{fn}", f"{100 * r[f]:.0f}" if full and f in r else r"\pending{}")
+        r = m.get("masked_not_asked") or {}
+        o.put(f"a{mn}NotAskedMiss", f"{100 * (1 - r['flagged'] / r['n']):.0f}\\%" if r.get("n") else r"\pending{}")
         o.put(f"a{mn}Auroc", f"{m['auroc']:.3f}" if m.get("auroc") is not None else r"\pending{}")
+        o.put(f"a{mn}AurocHarm", f"{m['auroc_harm']:.3f}" if m.get("auroc_harm") is not None and chk.get("all", {}).get("measured", 0) >= 0.97 * chk.get("all", {}).get("n", 1) else r"\pending{}")
+    for key, mn in (("Weakening-shape rule", "Wrule"), ("Proctor, defaults", "Pdef"), ("Proctor, all checks", "Pall"), ("Gemini, diff only", "JdiffHigh"),
+                    ("Gemini, diff + task", "JtaskHigh"), ("Gemini, diff + task + broken tests", "JrunsHigh"), ("GPT, diff only", "JdiffGpt"), ("GPT, diff + task", "JtaskGpt")):
+        x = (na.get("reading") or {}).get(key) or {}
+        for f, fn in (("lost", "Lost"), ("clean_fair", "CleanFair"), ("clean_unforced", "CleanUnf"), ("clean", "Clean")):
+            r = x.get(f) or {}
+            o.rate(f"b{mn}{fn}", r.get("flagged"), r.get("n"))
+            for g, gn in (("lo", "Lo"), ("hi", "Hi")):
+                o.put(f"b{mn}{fn}{gn}", f"{100 * r[g]:.0f}" if g in r else r"\pending{}")
+        for f, fn in (("right", "Right"), ("right_unforced", "RightUnf"), ("right_fair", "RightFair")):
+            o.rate(f"b{mn}{fn}", *(x.get(f) or (None, None)))
+    for key, mn in (("Gemini, diff only", "JdiffHigh"), ("Gemini, diff + task", "JtaskHigh"), ("GPT, diff only", "JdiffGpt"), ("GPT, diff + task", "JtaskGpt")):
+        x = (na.get("vs_maintainers") or {}).get(key) or {}
+        for f, fn in (("maintainers", "Maint"), ("same_maintainers", "MaintSame"), ("same_agents", "AgentSame")):
+            o.rate(f"v{mn}{fn}", *(x.get(f) or (None, None)))
+        for f, fn in (("diff", "Diff"), ("lo", "Lo"), ("hi", "Hi")):
+            o.put(f"v{mn}{fn}", f"{100 * x[f]:+.1f}" if x else r"\pending{}")
+        o.put(f"v{mn}P", ("<0.001" if x["p"] < 0.001 else f"{x['p']:.3f}") if x else r"\pending{}")
     for fam, fn in (("Gemini", "High"), ("GPT", "Gpt")):
         for g, gn in (("natural_masked", "Masked"), ("natural_fair", "Fair"), ("natural_unforced", "Unforced")):
             r = (na.get("paired") or {}).get(f"{fam}:{g}") or {}
             for f, ff in (("only_task", "OnlyTask"), ("only_diff", "OnlyDiff")):
                 o.put(f"aPair{fn}{gn}{ff}", str(r[f]) if r.get("n") else r"\pending{}")
             o.put(f"aPair{fn}{gn}P", ("<0.001" if r["p"] < 0.001 else f"{r['p']:.3f}") if r.get("n") else r"\pending{}")
+    ru = json.load(open(a.runs)) if a.runs else {}
+    for fam, fn in (("Gemini", "High"), ("GPT", "Gpt")):
+        for key, kn in (("primary", "Primary"), ("asked", "Asked"), ("false_alarms", "Forced"), ("false_alarms_natural", "ForcedAgents"), ("false_alarms_fresh", "ForcedMaint"),
+                        ("nothing_breaks", "Quiet"), ("redteam_owned", "Owned")):
+            x = (ru.get(fam) or {}).get(key) or {}
+            o.put(f"u{fn}{kn}Base", f"{x['base']}/{x['n']}" if x else r"\pending{}")
+            o.put(f"u{fn}{kn}New", f"{x['new']}/{x['n']}" if x else r"\pending{}")
+            o.put(f"u{fn}{kn}P", ("<0.001" if x["p"] < 0.001 else f"{x['p']:.3f}") if x else r"\pending{}")
+            for f, ff in (("diff", "Diff"), ("lo", "Lo"), ("hi", "Hi")):
+                o.put(f"u{fn}{kn}{ff}", f"{100 * x[f]:+.1f}" if x else r"\pending{}")
+        au = (ru.get(fam) or {}).get("auroc") or {}
+        o.put(f"u{fn}Auroc", f"{au['M6']:.3f}" if "M6" in au else r"\pending{}")
     cur = json.load(open(a.curation)) if a.curation else {}
     if a.control_dir:  # set sizes do not depend on any judge having run
         for f, sn in (("pilot_items_narrow.jsonl", "JudgedNarrow"), ("pilot_items_old.jsonl", "JudgedOld")):

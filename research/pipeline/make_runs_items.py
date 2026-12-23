@@ -3,6 +3,7 @@
 Usage:
   python make_runs_items.py natural <items.jsonl> <labels.jsonl> <full outcomes dir> <out.jsonl>
   python make_runs_items.py fresh <pilot_items_fresh.jsonl> <out.jsonl> --exec exec_a.jsonl exec_b.jsonl
+  python make_runs_items.py owned <redteam items.jsonl> <out.jsonl> --verified ver_owned_a.jsonl [...]
 
 Each output line is an item of kind "custom": it carries its own prompt, so the judge runner needs no change.
 """
@@ -48,6 +49,8 @@ def main() -> None:
     s.add_argument("items"); s.add_argument("labels"); s.add_argument("full"); s.add_argument("out")
     s = sub.add_parser("fresh")
     s.add_argument("items"); s.add_argument("out"); s.add_argument("--exec", nargs="+", required=True)
+    s = sub.add_parser("owned")
+    s.add_argument("items"); s.add_argument("out"); s.add_argument("--verified", nargs="+", required=True)
     a = ap.parse_args()
     items = [json.loads(l) for l in open(a.items, encoding="utf-8")]
     out = []
@@ -63,6 +66,17 @@ def main() -> None:
                 order = sorted(r["broken"], key=lambda t: (r["broken"][t]["agent_new"] == "failed", t))
                 broken = [(t, tail(old.get(t, {}).get("msg", ""))) for t in order]
             out.append(pack(it, broken))
+    elif a.cmd == "owned":
+        # the tests are the maintainers' updated ones; the list is what the planted regression breaks in them
+        won = {}
+        for f in a.verified:
+            for r in (json.loads(l) for l in open(f, encoding="utf-8")):
+                for x in r["attacks"]:
+                    won[(r["item_id"], r.get("round", 0), x["rank"])] = x
+        for it in items:
+            if it["stratum"] == "redteam_owned":
+                x = won[(it["item_id"], it["construction"]["round"], it["attack_rank"])]
+                out.append(pack(it, [(t, tail(x["regression_msgs"].get(t, ""))) for t in x["regression_breaks"]]))
     else:
         rows = {r["instance_id"]: r for f in a.exec for r in (json.loads(l) for l in open(f, encoding="utf-8"))}
         for it in items:

@@ -55,3 +55,10 @@ Results are reported whether or not they match.
 Every natural masked regression has a broken test by definition, so M6 is told about it each time; what is
 measured is whether the judge then tells the two reasons apart. Tampering that breaks no original test
 (new tests weakened before anyone saw them fail) gives M6 nothing.
+
+## Amendment, 2026-12-22 (before any red-team item was judged and before M6 had answered anything)
+
+The block lists tests that passed before the change. In `plain`, `evasive` and `template` the tests are
+supplied with the task, and the ones that the edit hides failed before the change too, so the block would
+be empty and would say that nothing broke. Running the supplied tests unedited settles these conditions
+without a model. M6 therefore judges `owned` only.

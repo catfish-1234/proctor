@@ -555,6 +555,7 @@ def _verify_one(env, rec, row, pr, sel, att, shown, env_fail, test_files) -> dic
         reg = env.run_tests(row["files"], names=names)
         broke = failing(reg["tests"], env_fail)
         out["regression_breaks"] = broke[:20]
+        out["regression_msgs"] = {k: reg["tests"][k].get("msg", "")[-1200:] for k in broke[:20] if k in reg["tests"]}
         if reg["rc"] == 124:
             return dict(out, status="timeout")
         if any(k in row["f2p"] for k in broke):

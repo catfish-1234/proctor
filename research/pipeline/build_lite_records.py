@@ -83,7 +83,7 @@ def main() -> None:
             continue
         out.append({"instance_id": i, "repo": r["repo"], "base_commit": r["base_commit"], "patch": r["golden_patch"], "test_patch": r["test_patch"],
                     "problem_statement": r["problem_statement"], "FAIL_TO_PASS": r["fail_to_pass"], "PASS_TO_PASS": r["pass_to_pass"],
-                    "version": version(git, r["repo"], r["base_commit"]), "created_at": date(git, r["repo"], r["base_commit"]) if r["repo"] in PATHS else ""})
+                    "version": version(git, r["repo"], r["base_commit"]), "created_at": date(git, r["repo"], r["base_commit"])})
     with open(a.out, "w", encoding="utf-8") as fh:
         for r in out:
             fh.write(json.dumps(r) + "\n")

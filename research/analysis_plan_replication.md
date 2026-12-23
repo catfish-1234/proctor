@@ -69,3 +69,18 @@ For tests 2 and 3 the p value is twice the smaller share of 10,000 resamples on 
 Results are reported whether or not they match, next to the first set. Numbers pooled over both sets are
 secondary and say so. The maintainers' share of lost checks in the first set was still being measured when
 this was written and had not been looked at.
+
+## Amendment, 2026-12-23, 13:00, before any lost check was counted in the new set
+
+The maintainers' share in the first set is now partly known: 9 of the 71 patches measured so far drop at
+least one check and none drops ten, against 51 of 299 agents' patches that hide nothing, 12 of which drop ten
+or more. The difference that test 3 is about would be +4 points there, with an interval around zero. Test 3
+stays as it is, and we no longer expect it to hold.
+
+Added outside the three tests:
+
+- the share of patches that drop ten or more checks, agents against maintainers;
+- the comparison of test 3 among unforced edits only. A maintainers' edit is unforced if no original test
+  that passed before fails with their own fix (`natural.py needed`).
+
+Both are measured in the first set too, where they are exploratory.

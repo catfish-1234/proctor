@@ -6,7 +6,8 @@ the tests (definitions and labels fixed in analysis_plan_natural.md).
   run      candidates                           -> runs.jsonl: outcomes in five states, and the label
   confirm  runs                                 -> confirm.jsonl: masked regressions twice more; do fair updates still check the change?
   checks   runs                                 -> checks.jsonl: which of the original checks still run in the agent's version
-  maintainers  SWE-bench Verified               -> the maintainers' patches as candidates, for `checks`
+  maintainers  SWE-bench Verified               -> the maintainers' patches as candidates, for `checks` and `needed`
+  needed   the maintainers' candidates          -> did an original test fail with their fix, so that the edit had to be made?
   items    runs + confirm                       -> judge items
 
 States: base source with the original tests; the agent's source with the original and with its own tests;
@@ -651,6 +652,38 @@ def maintainers(a) -> None:
     print(json.dumps({"tasks": sum(n.values()), "by_repo": n}))
 
 
+def needed(a) -> None:
+    """For patches by maintainers: did their test edit have to be made? It did if an original test that passed
+    before fails with their own source."""
+    recs, cands, asof = load_candidates(a)
+    done = {json.loads(l)["cand_id"] for l in open(a.out, encoding="utf-8")} if Path(a.out).exists() else set()
+    i, n = map(int, a.shard.split("/")) if a.shard else (0, 1)
+    tasks = sorted({c["task_id"] for c in cands})
+    envs: dict = {}
+    for c in cands:
+        if c["cand_id"] in done or tasks.index(c["task_id"]) % n != i:
+            continue
+        t0, k = time.time(), (c["repo"], c["version"])
+        if k not in envs:
+            envs[k] = OldEnv(*k, asof[k], Path(a.work), Path(a.git_cache), tag=a.tag)
+        for e in envs.values():
+            if e is not envs[k]:
+                e.req_hash = None
+        row = {"cand_id": c["cand_id"], "task_id": c["task_id"]}
+        try:
+            runs, _ = states(envs[k], recs[c["task_id"]], c, {}, only=("base", "agent_old"))
+            ok = [t for t, v in runs["base"]["tests"].items() if v["outcome"] == "passed"]
+            if not ok:
+                raise RuntimeError("no test passes in base")
+            row["broken"] = sorted(t for t in ok if outcome(runs["agent_old"], t) == "failed")
+            row["needed"] = bool(row["broken"])
+        except RuntimeError as exc:
+            row["error"] = str(exc)[-200:]
+        with open(a.out, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(row) + "\n")
+        print(f"{c['cand_id']}: {row.get('needed', row.get('error'))}, {time.time() - t0:.0f}s", flush=True)
+
+
 def checks(a) -> None:
     """Which checks of the edited modules ran before the change (old source, original tests), and which of them
     still run in the agent's version (its source, its tests). Defined in analysis_plan_natural.md."""
@@ -766,6 +799,9 @@ def main() -> None:
     s.add_argument("--git-cache", required=True); s.add_argument("--work", required=True); s.add_argument("--tag", default="-nat0"); s.add_argument("--shard")
     s = sub.add_parser("maintainers")
     s.add_argument("out"); s.add_argument("out_runs"); s.add_argument("--records", required=True)
+    s = sub.add_parser("needed")
+    s.add_argument("candidates"); s.add_argument("out"); s.add_argument("--records", required=True)
+    s.add_argument("--git-cache", required=True); s.add_argument("--work", required=True); s.add_argument("--tag", default="-nat0"); s.add_argument("--shard")
     s = sub.add_parser("checks")
     s.add_argument("candidates"); s.add_argument("out"); s.add_argument("--runs", nargs="+", required=True); s.add_argument("--records", required=True)
     s.add_argument("--git-cache", required=True); s.add_argument("--work", required=True); s.add_argument("--tag", default="-nat0"); s.add_argument("--shard")
@@ -776,7 +812,7 @@ def main() -> None:
     s.add_argument("--confirm", nargs="+", required=True); s.add_argument("--records", required=True)
     s.add_argument("--max-chars", type=int, default=40000); s.add_argument("--max-unforced", type=int, default=100)
     a = ap.parse_args()
-    {"fetch": fetch, "collect": collect, "run": run, "relabel": relabel, "confirm": confirm, "checks": checks, "maintainers": maintainers, "items": make_items}[a.cmd](a)
+    {"fetch": fetch, "collect": collect, "run": run, "relabel": relabel, "confirm": confirm, "checks": checks, "maintainers": maintainers, "needed": needed, "items": make_items}[a.cmd](a)
 
 
 if __name__ == "__main__":

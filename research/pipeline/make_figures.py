@@ -168,7 +168,7 @@ def fig_gap(rows: list[tuple], out: Path):
                          "ytick.color": TEXT, "font.family": "DejaVu Sans", "pdf.fonttype": 42})
     fig, ax = plt.subplots(figsize=(5.5, 3.9), layout="constrained")
     y, ticks, labels = 0.0, [], []
-    for x, t in ((110, "diff"), (125, "+ task")):
+    for x, t in ((111, "diff"), (127, "+ task")):
         ax.text(x, 0.0, t, fontsize=7, color=TEXT2, va="center", ha="center", clip_on=False)
     for head, label, vals in rows:
         if head:
@@ -177,7 +177,7 @@ def fig_gap(rows: list[tuple], out: Path):
             y -= 0.95
         for name, m, face, dy in JUDGE_STYLES:
             v = vals.get(m)
-            x = 110 if m == "M3" else 125
+            x = 111 if m == "M3" else 127
             if v is None:
                 ax.text(x, y, "not run", fontsize=7, color=TEXT2, va="center", ha="center", clip_on=False)
                 continue
@@ -190,11 +190,13 @@ def fig_gap(rows: list[tuple], out: Path):
         y -= 1.0
     ax.set_yticks(ticks, labels)
     ax.set_ylim(y + 0.4, 0.6)
-    ax.set_xlim(-2, 102)
+    ax.set_xlim(-2, 134)  # the counts stand inside the axes, right of the scale, so that no layout can cut them off
     ax.set_xticks([0, 20, 40, 60, 80, 100])
     ax.set_xlabel("Edits flagged (%), 95% interval", fontsize=8)
+    ax.xaxis.set_label_coords((50 + 2) / 136, -0.085)
     ax.grid(axis="x", color=GRID, linewidth=0.6)
     ax.set_axisbelow(True)
+    ax.spines["bottom"].set_bounds(-2, 102)
     for sp in ("top", "right", "left"):
         ax.spines[sp].set_visible(False)
     ax.tick_params(axis="y", length=0)

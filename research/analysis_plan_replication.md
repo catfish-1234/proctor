@@ -84,3 +84,7 @@ Added outside the three tests:
   that passed before fails with their own fix (`natural.py needed`).
 
 Both are measured in the first set too, where they are exploratory.
+
+Correction, 13:10 the same day, still before any count in the new set: the agents' figure above included
+patches whose edited tests fail, which test 3 leaves out. Without them it is 44 of 287, 12 of which drop ten or
+more.

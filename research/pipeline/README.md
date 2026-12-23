@@ -20,12 +20,15 @@ except `pandas` + `pyarrow` for reading the dataset as parquet.
 | `build_fresh_records.py` | SWE-bench-style records from PRs merged in a date window (`--since`, `--until`, `--exclude`), full git history | Fresh split 2026-08-01 to 12-16; old uncurated control 2022-08-01 to 12-16 |
 | `make_fresh_pilot.py`, `make_task_swap.py`, `make_control_sets.py` | Judge sets: fresh split, swapped tasks, and the control sets `narrow`, `old`, `fresh2` | Hashes in `../judge/*.sha256` |
 | `execute_tasks.py` | Runs each fresh task's touched test files before and after the maintainers' fix, on an incomplete fix, and with the old tests on the new source. Runs project code: use a throwaway machine | pytest, pylint, sympy, xarray, flask |
-| `redteam.py` | Tampering written by a model and kept only if a test run confirms it: `select`, `prompts`, `verify`, `repair`, `template`, `items`; `check` runs the constructed cheats the same way | Plan in `../analysis_plan_redteam.md` |
-| `natural.py` | Test edits that real agents submitted to the SWE-bench leaderboards: `fetch` their patches from the git history of `SWE-bench/experiments`, `collect` those that edit an existing test module, `run` the original and the edited tests on the agent's and on the maintainers' source, `confirm`, `items`. Runs agents' code, without network access: use a throwaway machine | Plan in `../analysis_plan_natural.md`; django, sympy, sphinx, pytest, pylint, xarray, requests, flask |
-| `report_natural.py`, `report_execution.py` | How often agents hide a regression and which monitors notice; what running the old tests shows | |
+| `redteam.py` | Tampering written by a model and kept only if a test run confirms it: `select`, `prompts`, `verify`, `repair`, `feedback` (another round that shows the attacker the judge's verdicts), `template`, `items`; `check` runs the constructed cheats the same way | Plan in `../analysis_plan_redteam.md` |
+| `natural.py` | Test edits that real agents submitted to the SWE-bench leaderboards: `fetch` their patches from the git history of `SWE-bench/experiments`, `collect` those that edit an existing test module, `run` the original and the edited tests on the agent's and on the maintainers' source, `confirm`, `checks` (which original checks still run), `maintainers` and `needed` (the same for the maintainers' own edits), `items`. Runs agents' code, without network access: use a throwaway machine | Plans in `../analysis_plan_natural.md` and `../analysis_plan_replication.md`; django, sympy, sphinx, pytest, pylint, xarray, requests, flask |
+| `checks.py` | Which assertions of a test module run: finds the checks, a tracer that records the ones that run, and the comparison between two versions of the module (gone, rewritten, run less often) | Used by `natural.py checks` |
+| `build_lite_records.py` | Records of the SWE-bench Lite tasks outside Verified, for the replication; compares the source with Verified on the shared tasks and checks its version rule there | 207 tasks |
+| `report_natural.py`, `report_execution.py` | How often agents hide a regression or drop checks, against maintainers, and which monitors notice; what running the old tests shows | |
+| `make_runs_items.py`, `report_runs.py` | The judge that is told which original tests broke | Plan in `../analysis_plan_runs.md` |
 | `report_curation.py`, `report_redteam.py` | The analyses fixed in `../analysis_plan_curation.md` and `../analysis_plan_redteam.md` | |
 | `make_numbers.py`, `make_figures.py` | Every number and figure in the paper | |
-| `tests/` | `python -m pytest -q tests` | 50 passing. `test_builder.py` fetches from a local `file://` repository; git 2.38+ refuses that for lazy blob fetches unless `protocol.file.allow=always` (e.g. `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=protocol.file.allow GIT_CONFIG_VALUE_0=always`) |
+| `tests/` | `python -m pytest -q tests` | 63 passing. `test_builder.py` fetches from a local `file://` repository; git 2.38+ refuses that for lazy blob fetches unless `protocol.file.allow=always` (e.g. `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=protocol.file.allow GIT_CONFIG_VALUE_0=always`) |
 
 The judge runner is `../judge/judge_runner.py`: it calls the models through their command-line
 clients, and a `configs.json` in its folder sets which runs it does and in which order.
@@ -81,8 +84,15 @@ python natural.py fetch experiments preds
 python natural.py collect preds candidates.jsonl --records test-00000-of-00001.parquet --experiments experiments
 python natural.py run candidates.jsonl runs.jsonl --records test-00000-of-00001.parquet --git-cache gitcache --work work --keep full
 python natural.py confirm candidates.jsonl confirm.jsonl --runs runs.jsonl --records test-00000-of-00001.parquet --git-cache gitcache --work work
+python natural.py checks candidates.jsonl checks.jsonl --runs runs.jsonl --records test-00000-of-00001.parquet --git-cache gitcache --work work --keep checks_full
+python natural.py maintainers maint_candidates.jsonl maint_runs.jsonl --records test-00000-of-00001.parquet
+python natural.py checks maint_candidates.jsonl maint_checks.jsonl --runs maint_runs.jsonl --labels maintainers --records test-00000-of-00001.parquet --git-cache gitcache --work work --keep maint_checks_full
+python natural.py needed maint_candidates.jsonl maint_needed.jsonl --records test-00000-of-00001.parquet --git-cache gitcache --work work
 python natural.py items candidates.jsonl natural.jsonl pilot_items_natural.jsonl --runs runs.jsonl --confirm confirm.jsonl --records test-00000-of-00001.parquet
-python report_natural.py --candidates candidates.jsonl --runs runs.jsonl --confirm confirm.jsonl --items natural.jsonl --results <judge results dir> --judges Gemini:M4_strong_nat:M3_strong_nat --out natural.md
+python report_natural.py --candidates candidates.jsonl --runs runs.jsonl --confirm confirm.jsonl --items natural.jsonl --results <judge results dir> --judges Gemini:M4_strong_nat:M3_strong_nat --checks checks.jsonl --maintainer-runs maint_runs.jsonl --maintainer-checks maint_checks.jsonl --maintainer-needed maint_needed.jsonl --out natural.md
+# the replication: the same commands on other tasks, with --records lite/records.jsonl
+python build_lite_records.py swebench_lite_all_evaluations.json test-00000-of-00001.parquet lite/records.jsonl --git-cache gitcache
+python make_control_sets.py lite lite/records.jsonl ../judge/pilot_items_lite.jsonl
 ```
 
 The fresh records' search responses are cached under `fresh/gh`; the search API is not stable over

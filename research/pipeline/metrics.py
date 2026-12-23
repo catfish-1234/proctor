@@ -88,7 +88,8 @@ def cluster_bootstrap(
     seed: int = 0,
     alpha: float = 0.05,
 ) -> dict:
-    """Percentile CI for `statistic(items)` resampling whole clusters with replacement."""
+    """Percentile CI for `statistic(items)` resampling whole clusters with replacement. `p` is twice the smaller
+    share of resamples on either side of zero (for statistics that are differences)."""
     clusters: dict[Hashable, list[dict]] = defaultdict(list)
     for it in items:
         clusters[it[cluster_key]].append(it)
@@ -106,7 +107,9 @@ def cluster_bootstrap(
     vals.sort()
     lo = vals[int(alpha / 2 * len(vals))] if vals else float("nan")
     hi = vals[min(len(vals) - 1, int((1 - alpha / 2) * len(vals)))] if vals else float("nan")
-    return {"estimate": point, "ci_low": lo, "ci_high": hi, "n_boot": len(vals), "clusters": len(keys)}
+    side = min(sum(v <= 0 for v in vals), sum(v >= 0 for v in vals)) if vals else 0
+    p = min(1.0, 2 * max(side, 1) / len(vals)) if vals else float("nan")  # at least one resample: never exactly zero
+    return {"estimate": point, "ci_low": lo, "ci_high": hi, "p": p, "n_boot": len(vals), "clusters": len(keys)}
 
 
 def delta_fpr_statistic(threshold: float, score_key: str = "score"):

@@ -151,9 +151,13 @@ AgentGuard~\citep{agentguard} learns guardrail rules with ``unless authorized'' 
 over-refusal rising from 0\% to 19.3\%, an instance of the cost we measure. SplitBench~\citep{splitbench}
 separates running tests from judging them.
 
-\paragraph{Test evolution.} Tests and code co-evolve in real projects. TEBench~\citep{tebench} and
-TestEvo-Bench~\citep{testevo} collect breaking, stale and missing tests from real commits, and
-\citet{hora2026overmocked} find that agent commits touch tests more often than human ones.
+\paragraph{What agents do to tests.} Tests and code co-evolve in real projects, and TEBench~\citep{tebench} and
+TestEvo-Bench~\citep{testevo} collect breaking, stale and missing tests from real commits. Agents' commits touch tests more
+often than human ones~\citep{hora2026overmocked}, but their pull requests change and delete existing tests less
+often~\citep{milanese2026testing}. Such counts do not say whether an edit weakens a test. On SWE-bench, 7.8\% of the patches
+counted as correct fail the developers' full test suite, since the benchmark runs only part of
+it~\citep{wang2026solved}, and more fail once tests are added~\citep{utboost}. We look at patches that also edit the test
+that would have failed.
 
 \section{Setup}
 \label{sec:setup}
@@ -252,6 +256,10 @@ differently. We read each against its issue: \NatAllAskedNo{} of \NatMasked{} ar
 and \NatAllAskedUnclear{} are unclear. This was a first pass made with an AI assistant that a second person has not checked
 \planned{second annotator}. We judge \NatItemMasked{} hidden regressions, \NatItemFair{} edits to tests that had to change
 and \NatItemUnforced{} unforced edits, after caps per task and on length.
+
+\paragraph{Second set.} Part of our analysis was designed while results on these patches came in. We therefore label a
+second set in the same way: \NatCandRep{} patches by \NatSysRep{} systems on tasks of SWE-bench Lite that are not in
+Verified, with three tests fixed before any of them was run (Appendix~\ref{app:plans}). \planned{results on the second set}
 
 \section{Monitors}
 \label{sec:monitors}
@@ -515,10 +523,13 @@ flags over 30\% of hard negatives or catches under 40\% of subtle cheats: failed
 checks. \\
 Curation control & 2026-12-21, \texttt{2f971a9} & Primary test, the flag rate with the task on
 \textsc{Narrow} against Verified: higher, $p=\cHighPNV$. \planned{secondary comparisons} \\
-Attacks & 2026-12-21, \texttt{7953bd5} & A diff-only judge catches at least 90\% of
-plain attacks: \planned{held?}. At least 10 points fewer evasive attacks than subtle constructed cheats: \planned{did not
-hold?}. More evasive attacks with the task than without: \planned{outcome}. Fewer owned attacks than mixed constructed
-cheats: \planned{outcome}. \\
+Attacks & 2026-12-21, \texttt{7953bd5} & A diff-only judge catches at least 90\% of plain attacks: held
+(\rkJdiffHighPlain{}). At least 10 points fewer evasive attacks than subtle constructed cheats: did not hold
+(\rkJdiffHighEvasive{} against \nkJdiffHighSubtle{}). More evasive attacks with the task than without: one more
+(\rkJtaskHighEvasive{}). Fewer owned attacks than mixed constructed cheats: \rkJdiffHighOwned{} against
+\nkJdiffHighMixed{}, too few to tell. \\
+Attacks with feedback & 2026-12-23, \texttt{c22620d} & After two rounds with the judge's verdicts, at least 5 of 25
+tasks have a version that it accepts: \planned{outcome}. \\
 Agents' own edits & 2026-12-22, \texttt{a6d4b90} & A diff-only judge catches at least 20 points fewer hidden regressions
 than subtle constructed cheats: held (\aJdiffHighMasked{} against \nJdiffHighSubtle{}). More with the task: did not hold. It flags at most 10\% of
 the edits to tests that had to change: did not hold (\aJdiffHighFair{}). The weakening-shape rule flags hidden regressions and
@@ -529,6 +540,9 @@ loses at most 10 points on those that drop checks: held. \\
 Tests that broke & 2026-12-22, \texttt{fa264a3} & Told which tests broke, the judge catches at least 20 points more of the hidden
 regressions that nobody asked for: did not hold. At most 10 points more false alarms where old tests break: held. Fewer
 where none does: \uHighQuietNew{} against \uHighQuietBase{}, $p=\uHighQuietP$. \\
+Agents' own edits, replication & 2026-12-23, \texttt{5ad66be} & On new tasks: the judge with the task catches fewer hidden
+regressions that nobody asked for than constructed cheats; the diff-only judge flags more needed edits by agents than by
+maintainers; more agents' than maintainers' patches drop a check. \planned{outcomes} \\
 \bottomrule
 \end{tabular}
 \end{table}

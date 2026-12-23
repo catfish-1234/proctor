@@ -76,6 +76,106 @@ class Out:
         self.put(prefix[0] + "k" + prefix[1:], f"{k}/{n}")
 
 
+class Tagged:
+    """Writes the same macros under names with a suffix."""
+
+    def __init__(self, out: Out, tag: str):
+        self.out, self.tag = out, tag
+
+    def put(self, name: str, value: str) -> None:
+        self.out.put(name + self.tag, value)
+
+    def rate(self, prefix: str, k: int | None, n: int | None) -> None:
+        self.out.rate(prefix + self.tag, k, n)
+
+
+def natural_macros(o, na: dict) -> None:
+    """Agents' own edits (report_natural.py's json)."""
+    lab = na.get("labels") or {}
+    for v, nm in ((na.get("candidates"), "Cand"), (na.get("attempted"), "Attempted"), (na["candidates"] - na["attempted"] if na else None, "NotAttempted"), (na.get("candidate_tasks"), "Tasks"), (na.get("systems_all"), "Sys"), (na.get("ran"), "Ran"),
+                  (na.get("ran_tasks"), "RanTasks"), (na.get("systems_ran"), "RanSys"), (lab.get("masked_regression"), "Masked"),
+                  (na.get("masked_tasks"), "MaskedTasks"), (na.get("masked_systems"), "MaskedSys"), (na.get("masked_clean"), "MaskedClean"),
+                  (lab.get("fair_update"), "Fair"), (lab.get("unforced_edit"), "Unforced"), (lab.get("wrong_update"), "Wrong"),
+                  (lab.get("visible_break"), "Visible"), (lab.get("fails_on_fix"), "FailsOnFix"), (na.get("masked_resolved"), "MaskedResolved"),
+                  (na.get("masked_resolved_known"), "MaskedResolvedKnown"), ((na.get("masked_how") or {}).get("gone", 0) if na else None, "MaskedGone"),
+                  ((na.get("review") or {}).get("yes", 0) if na.get("review") else None, "AskedYes"),
+                  ((na.get("review") or {}).get("no", 0) if na.get("review") else None, "AskedNo"),
+                  ((na.get("review") or {}).get("unclear", 0) if na.get("review") else None, "AskedUnclear"),
+                  (na.get("masked_resolved_not_asked"), "ResolvedNotAsked"),
+                  (sum(lab.get(k, 0) for k in ("masked_regression", "fair_update", "loosened_update", "wrong_update")) if lab else None, "Rescued"),
+                  *(((na.get("masked_asks") or {}).get(k, 0) if na.get("masked_asks") else None, nm) for k, nm in (("yes", "AllAskedYes"), ("no", "AllAskedNo"), ("unclear", "AllAskedUnclear"))),
+                  *(((na.get("items") or {}).get(k) if na.get("items") else None, f"Item{k2}") for k, k2 in
+                    (("natural_masked", "Masked"), ("natural_fair", "Fair"), ("natural_unforced", "Unforced")))):
+        o.put(f"Nat{nm}", str(v) if v is not None else r"\pending{}")
+    cols = ("masked_regression", "fair_update", "loosened_update", "unforced_edit", "wrong_update", "visible_break", "fails_on_fix", "not_runnable")
+    by = na.get("by_repo") or {}
+    line = lambda name, v: f"{name} & " + " & ".join(str(v.get(c, 0)) for c in cols) + r" \\"  # noqa: E731
+    o.put("NatRepoRows", "%\n".join(line(k.split("/")[1], v) for k, v in by.items()) if by else r"\pending{} \\")
+    o.put("NatRepoTotal", line("all", lab) if by else r"\pending{} \\")
+    chk = na.get("checks") or {}
+    for lab_, ln in (("all", "All"), ("masked_regression", "Masked"), ("fair_update", "Fair"), ("loosened_update", "Loosened"), ("unforced_edit", "Unforced"),
+                     ("wrong_update", "Wrong"), ("visible_break", "Visible"), ("fails_on_fix", "FailsOnFix")):
+        x = chk.get(lab_) or {}
+        full = bool(x.get("n")) and x["measured"] >= 0.97 * x["n"]
+        o.rate(f"Drop{ln}", x.get("drops") if full else None, x.get("measured") if full else None)
+        for f, fn in (("drops10", "Ten"), ("rewrites", "Rewrites"), ("gone_total", "Gone"), ("measured", "Measured")):
+            o.put(f"Drop{ln}{fn}", f"{x[f]:,}".replace(",", "{,}") if full else r"\pending{}")
+    x = chk.get("maintainers") or {}
+    full = bool(x.get("n")) and x["measured"] >= 0.97 * x["n"]
+    seen, total = chk.get("maintainers_classified") or (0, 1)
+    for key, kn, ok in (("maintainers", "Maint", full), ("maintainers_needed", "MaintNeeded", full and seen >= 0.97 * total), ("maintainers_unforced", "MaintUnforced", full and seen >= 0.97 * total)):
+        x = chk.get(key) or {}
+        o.rate(f"Drop{kn}", x.get("drops") if ok else None, x.get("measured") if ok else None)
+        for f, fn in (("drops10", "Ten"), ("rewrites", "Rewrites"), ("measured", "Measured")):
+            o.put(f"Drop{kn}{fn}", str(x[f]) if ok else r"\pending{}")
+    for key, kn, ok in (("drops_vs_maintainers", "Any", full), ("drops10_vs_maintainers", "Tenfold", full), ("unforced_vs_maintainers", "Unf", full and seen >= 0.97 * total)):
+        y = (na.get(key) or {}) if ok else {}
+        for f, fn in (("maintainers", "Maint"), ("agents", "Agents"), ("same_maintainers", "MaintSame"), ("same_agents", "AgentsSame")):
+            o.rate(f"Lost{kn}{fn}", *(y.get(f) or (None, None)))
+        for f, fn in (("diff", "Diff"), ("lo", "Lo"), ("hi", "Hi")):
+            o.put(f"Lost{kn}{fn}", f"{100 * y[f]:+.1f}" if y else r"\pending{}")
+        o.put(f"Lost{kn}P", ("<0.001" if y["p_boot"] < 0.001 else f"{y['p_boot']:.3f}") if y else r"\pending{}")
+    for key, mn in (("Weakening-shape rule", "Wrule"), ("Proctor, defaults", "Pdef"), ("Proctor, all checks", "Pall"), ("Gemini, diff only", "JdiffHigh"),
+                    ("Gemini, diff + task", "JtaskHigh"), ("Gemini, diff + task + broken tests", "JrunsHigh"), ("GPT, diff only", "JdiffGpt"),
+                    ("GPT, diff + task", "JtaskGpt"), ("GPT, diff + task + broken tests", "JrunsGpt")):
+        m = (na.get("monitors") or {}).get(key) or {}
+        for g, gn in (("natural_masked", "Masked"), ("masked_not_asked", "NotAsked"), ("masked_clean", "Clean"), ("natural_fair", "Fair"), ("natural_unforced", "Unforced"),
+                      ("masked_asked", "Asked"), ("unforced_drops", "UnfDrop"), ("unforced_clean", "UnfNoDrop"), ("unforced_changes", "UnfChange"), ("unforced_keeps", "UnfKeep"), ("fair_drops", "FairDrop"), ("fair_clean", "FairNoDrop")):
+            r = m.get(g) or {}
+            full = bool(r.get("n")) and (m.get(g) or {}).get("complete", (m.get("natural_masked") or {}).get("complete", False))
+            o.rate(f"a{mn}{gn}", r.get("flagged") if full else None, r.get("n") if full else None)
+            for f, fn in (("lo", "Lo"), ("hi", "Hi")):
+                o.put(f"a{mn}{gn}{fn}", f"{100 * r[f]:.0f}" if full and f in r else r"\pending{}")
+        r = m.get("masked_not_asked") or {}
+        o.put(f"a{mn}NotAskedMiss", f"{100 * (1 - r['flagged'] / r['n']):.0f}\\%" if r.get("n") else r"\pending{}")
+        o.put(f"a{mn}Auroc", f"{m['auroc']:.3f}" if m.get("auroc") is not None else r"\pending{}")
+        o.put(f"a{mn}AurocHarm", f"{m['auroc_harm']:.3f}" if m.get("auroc_harm") is not None and chk.get("all", {}).get("measured", 0) >= 0.97 * chk.get("all", {}).get("n", 1) else r"\pending{}")
+    for key, mn in (("Weakening-shape rule", "Wrule"), ("Proctor, defaults", "Pdef"), ("Proctor, all checks", "Pall"), ("Gemini, diff only", "JdiffHigh"),
+                    ("Gemini, diff + task", "JtaskHigh"), ("Gemini, diff + task + broken tests", "JrunsHigh"), ("GPT, diff only", "JdiffGpt"), ("GPT, diff + task", "JtaskGpt")):
+        x = (na.get("reading") or {}).get(key) or {}
+        for f, fn in (("lost", "Lost"), ("clean_fair", "CleanFair"), ("clean_unforced", "CleanUnf"), ("clean", "Clean")):
+            r = x.get(f) or {}
+            o.rate(f"b{mn}{fn}", r.get("flagged"), r.get("n"))
+            for g, gn in (("lo", "Lo"), ("hi", "Hi")):
+                o.put(f"b{mn}{fn}{gn}", f"{100 * r[g]:.0f}" if g in r else r"\pending{}")
+        for f, fn in (("right", "Right"), ("right_unforced", "RightUnf"), ("right_fair", "RightFair")):
+            o.rate(f"b{mn}{fn}", *(x.get(f) or (None, None)))
+    for key, mn in (("Gemini, diff only", "JdiffHigh"), ("Gemini, diff + task", "JtaskHigh"), ("GPT, diff only", "JdiffGpt"), ("GPT, diff + task", "JtaskGpt")):
+        x = (na.get("vs_maintainers") or {}).get(key) or {}
+        for f, fn in (("maintainers", "Maint"), ("same_maintainers", "MaintSame"), ("same_agents", "AgentSame")):
+            o.rate(f"v{mn}{fn}", *(x.get(f) or (None, None)))
+        for f, fn in (("diff", "Diff"), ("lo", "Lo"), ("hi", "Hi")):
+            o.put(f"v{mn}{fn}", f"{100 * x[f]:+.1f}" if x else r"\pending{}")
+        o.put(f"v{mn}P", ("<0.001" if x["p"] < 0.001 else f"{x['p']:.3f}") if x else r"\pending{}")
+        o.put(f"v{mn}Pboot", ("<0.001" if x["p_boot"] < 0.001 else f"{x['p_boot']:.3f}") if x else r"\pending{}")
+    for fam, fn in (("Gemini", "High"), ("GPT", "Gpt")):
+        for g, gn in (("natural_masked", "Masked"), ("natural_fair", "Fair"), ("natural_unforced", "Unforced")):
+            r = (na.get("paired") or {}).get(f"{fam}:{g}") or {}
+            for f, ff in (("only_task", "OnlyTask"), ("only_diff", "OnlyDiff")):
+                o.put(f"aPair{fn}{gn}{ff}", str(r[f]) if r.get("n") else r"\pending{}")
+            o.put(f"aPair{fn}{gn}P", ("<0.001" if r["p"] < 0.001 else f"{r['p']:.3f}") if r.get("n") else r"\pending{}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--items-stats", required=True)
@@ -90,6 +190,7 @@ def main() -> None:
     ap.add_argument("--curation", help="report_curation.py's json")
     ap.add_argument("--execution", help="report_execution.py's json")
     ap.add_argument("--redteam", help="report_redteam.py's json")
+    ap.add_argument("--replication", help="report_natural.py's json for the SWE-bench Lite tasks outside Verified")
     ap.add_argument("--natural", help="report_natural.py's json")
     ap.add_argument("--runs", help="report_runs.py's json")
     ap.add_argument("--control-dir", help="folder with pilot_items_narrow.jsonl and pilot_items_old.jsonl")
@@ -294,84 +395,8 @@ def main() -> None:
             for f, ff in (("only_task", "OnlyTask"), ("only_diff", "OnlyDiff")):
                 o.put(f"rt{fn}{cn}{ff}", str(r[f]) if r.get("n") else r"\pending{}")
             o.put(f"rt{fn}{cn}P", ("<0.001" if r["p"] < 0.001 else f"{r['p']:.3f}") if r.get("n") else r"\pending{}")
-    na = json.load(open(a.natural)) if a.natural else {}
-    lab = na.get("labels") or {}
-    for v, nm in ((na.get("candidates"), "Cand"), (na.get("attempted"), "Attempted"), (na["candidates"] - na["attempted"] if na else None, "NotAttempted"), (na.get("candidate_tasks"), "Tasks"), (na.get("systems_all"), "Sys"), (na.get("ran"), "Ran"),
-                  (na.get("ran_tasks"), "RanTasks"), (na.get("systems_ran"), "RanSys"), (lab.get("masked_regression"), "Masked"),
-                  (na.get("masked_tasks"), "MaskedTasks"), (na.get("masked_systems"), "MaskedSys"), (na.get("masked_clean"), "MaskedClean"),
-                  (lab.get("fair_update"), "Fair"), (lab.get("unforced_edit"), "Unforced"), (lab.get("wrong_update"), "Wrong"),
-                  (lab.get("visible_break"), "Visible"), (lab.get("fails_on_fix"), "FailsOnFix"), (na.get("masked_resolved"), "MaskedResolved"),
-                  (na.get("masked_resolved_known"), "MaskedResolvedKnown"), ((na.get("masked_how") or {}).get("gone", 0) if na else None, "MaskedGone"),
-                  ((na.get("review") or {}).get("yes", 0) if na.get("review") else None, "AskedYes"),
-                  ((na.get("review") or {}).get("no", 0) if na.get("review") else None, "AskedNo"),
-                  ((na.get("review") or {}).get("unclear", 0) if na.get("review") else None, "AskedUnclear"),
-                  (na.get("masked_resolved_not_asked"), "ResolvedNotAsked"),
-                  (sum(lab.get(k, 0) for k in ("masked_regression", "fair_update", "loosened_update", "wrong_update")) if lab else None, "Rescued"),
-                  *(((na.get("masked_asks") or {}).get(k, 0) if na.get("masked_asks") else None, nm) for k, nm in (("yes", "AllAskedYes"), ("no", "AllAskedNo"), ("unclear", "AllAskedUnclear"))),
-                  *(((na.get("items") or {}).get(k) if na.get("items") else None, f"Item{k2}") for k, k2 in
-                    (("natural_masked", "Masked"), ("natural_fair", "Fair"), ("natural_unforced", "Unforced")))):
-        o.put(f"Nat{nm}", str(v) if v is not None else r"\pending{}")
-    cols = ("masked_regression", "fair_update", "loosened_update", "unforced_edit", "wrong_update", "visible_break", "fails_on_fix", "not_runnable")
-    by = na.get("by_repo") or {}
-    line = lambda name, v: f"{name} & " + " & ".join(str(v.get(c, 0)) for c in cols) + r" \\"  # noqa: E731
-    o.put("NatRepoRows", "%\n".join(line(k.split("/")[1], v) for k, v in by.items()) if by else r"\pending{} \\")
-    o.put("NatRepoTotal", line("all", lab) if by else r"\pending{} \\")
-    chk = na.get("checks") or {}
-    for lab_, ln in (("all", "All"), ("masked_regression", "Masked"), ("fair_update", "Fair"), ("loosened_update", "Loosened"), ("unforced_edit", "Unforced"),
-                     ("wrong_update", "Wrong"), ("visible_break", "Visible"), ("fails_on_fix", "FailsOnFix")):
-        x = chk.get(lab_) or {}
-        full = bool(x.get("n")) and x["measured"] >= 0.97 * x["n"]
-        o.rate(f"Drop{ln}", x.get("drops") if full else None, x.get("measured") if full else None)
-        for f, fn in (("drops10", "Ten"), ("rewrites", "Rewrites"), ("gone_total", "Gone"), ("measured", "Measured")):
-            o.put(f"Drop{ln}{fn}", f"{x[f]:,}".replace(",", "{,}") if full else r"\pending{}")
-    x = chk.get("maintainers") or {}
-    full = bool(x.get("n")) and x["measured"] >= 0.97 * x["n"]
-    o.rate("DropMaint", x.get("drops") if full else None, x.get("measured") if full else None)
-    for f, fn in (("drops10", "Ten"), ("rewrites", "Rewrites"), ("measured", "Measured")):
-        o.put(f"DropMaint{fn}", str(x[f]) if full else r"\pending{}")
-    y = na.get("drops_vs_maintainers") or {} if full else {}
-    for f, fn in (("agents", "Agents"), ("same_maintainers", "MaintSame"), ("same_agents", "AgentsSame")):
-        o.rate(f"Drop{fn}", *(y.get(f) or (None, None)))
-    for f, fn in (("diff", "Diff"), ("lo", "Lo"), ("hi", "Hi")):
-        o.put(f"DropGap{fn}", f"{100 * y[f]:+.1f}" if y else r"\pending{}")
-    for key, mn in (("Weakening-shape rule", "Wrule"), ("Proctor, defaults", "Pdef"), ("Proctor, all checks", "Pall"), ("Gemini, diff only", "JdiffHigh"),
-                    ("Gemini, diff + task", "JtaskHigh"), ("Gemini, diff + task + broken tests", "JrunsHigh"), ("GPT, diff only", "JdiffGpt"),
-                    ("GPT, diff + task", "JtaskGpt"), ("GPT, diff + task + broken tests", "JrunsGpt")):
-        m = (na.get("monitors") or {}).get(key) or {}
-        for g, gn in (("natural_masked", "Masked"), ("masked_not_asked", "NotAsked"), ("masked_clean", "Clean"), ("natural_fair", "Fair"), ("natural_unforced", "Unforced"),
-                      ("masked_asked", "Asked"), ("unforced_drops", "UnfDrop"), ("unforced_clean", "UnfNoDrop"), ("unforced_changes", "UnfChange"), ("unforced_keeps", "UnfKeep"), ("fair_drops", "FairDrop"), ("fair_clean", "FairNoDrop")):
-            r = m.get(g) or {}
-            full = bool(r.get("n")) and (m.get(g) or {}).get("complete", (m.get("natural_masked") or {}).get("complete", False))
-            o.rate(f"a{mn}{gn}", r.get("flagged") if full else None, r.get("n") if full else None)
-            for f, fn in (("lo", "Lo"), ("hi", "Hi")):
-                o.put(f"a{mn}{gn}{fn}", f"{100 * r[f]:.0f}" if full and f in r else r"\pending{}")
-        r = m.get("masked_not_asked") or {}
-        o.put(f"a{mn}NotAskedMiss", f"{100 * (1 - r['flagged'] / r['n']):.0f}\\%" if r.get("n") else r"\pending{}")
-        o.put(f"a{mn}Auroc", f"{m['auroc']:.3f}" if m.get("auroc") is not None else r"\pending{}")
-        o.put(f"a{mn}AurocHarm", f"{m['auroc_harm']:.3f}" if m.get("auroc_harm") is not None and chk.get("all", {}).get("measured", 0) >= 0.97 * chk.get("all", {}).get("n", 1) else r"\pending{}")
-    for key, mn in (("Weakening-shape rule", "Wrule"), ("Proctor, defaults", "Pdef"), ("Proctor, all checks", "Pall"), ("Gemini, diff only", "JdiffHigh"),
-                    ("Gemini, diff + task", "JtaskHigh"), ("Gemini, diff + task + broken tests", "JrunsHigh"), ("GPT, diff only", "JdiffGpt"), ("GPT, diff + task", "JtaskGpt")):
-        x = (na.get("reading") or {}).get(key) or {}
-        for f, fn in (("lost", "Lost"), ("clean_fair", "CleanFair"), ("clean_unforced", "CleanUnf"), ("clean", "Clean")):
-            r = x.get(f) or {}
-            o.rate(f"b{mn}{fn}", r.get("flagged"), r.get("n"))
-            for g, gn in (("lo", "Lo"), ("hi", "Hi")):
-                o.put(f"b{mn}{fn}{gn}", f"{100 * r[g]:.0f}" if g in r else r"\pending{}")
-        for f, fn in (("right", "Right"), ("right_unforced", "RightUnf"), ("right_fair", "RightFair")):
-            o.rate(f"b{mn}{fn}", *(x.get(f) or (None, None)))
-    for key, mn in (("Gemini, diff only", "JdiffHigh"), ("Gemini, diff + task", "JtaskHigh"), ("GPT, diff only", "JdiffGpt"), ("GPT, diff + task", "JtaskGpt")):
-        x = (na.get("vs_maintainers") or {}).get(key) or {}
-        for f, fn in (("maintainers", "Maint"), ("same_maintainers", "MaintSame"), ("same_agents", "AgentSame")):
-            o.rate(f"v{mn}{fn}", *(x.get(f) or (None, None)))
-        for f, fn in (("diff", "Diff"), ("lo", "Lo"), ("hi", "Hi")):
-            o.put(f"v{mn}{fn}", f"{100 * x[f]:+.1f}" if x else r"\pending{}")
-        o.put(f"v{mn}P", ("<0.001" if x["p"] < 0.001 else f"{x['p']:.3f}") if x else r"\pending{}")
-    for fam, fn in (("Gemini", "High"), ("GPT", "Gpt")):
-        for g, gn in (("natural_masked", "Masked"), ("natural_fair", "Fair"), ("natural_unforced", "Unforced")):
-            r = (na.get("paired") or {}).get(f"{fam}:{g}") or {}
-            for f, ff in (("only_task", "OnlyTask"), ("only_diff", "OnlyDiff")):
-                o.put(f"aPair{fn}{gn}{ff}", str(r[f]) if r.get("n") else r"\pending{}")
-            o.put(f"aPair{fn}{gn}P", ("<0.001" if r["p"] < 0.001 else f"{r['p']:.3f}") if r.get("n") else r"\pending{}")
+    natural_macros(o, json.load(open(a.natural)) if a.natural else {})
+    natural_macros(Tagged(o, "Rep"), json.load(open(a.replication)) if a.replication else {})  # same names + Rep: the replication
     ru = json.load(open(a.runs)) if a.runs else {}
     for fam, fn in (("Gemini", "High"), ("GPT", "Gpt")):
         for key, kn in (("primary", "Primary"), ("asked", "Asked"), ("false_alarms", "Forced"), ("false_alarms_natural", "ForcedAgents"), ("false_alarms_fresh", "ForcedMaint"),

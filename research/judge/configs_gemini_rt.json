@@ -1,0 +1,8 @@
+[
+ ["M4_strong_rt", "whole_diff_spec", "pro", "pilot_items_rt_a.jsonl"],
+ ["M3_strong_rt", "whole_diff", "pro", "pilot_items_rt_a.jsonl"],
+ ["M6_strong_rt", "custom", "pro", "runs_items_rt_a.jsonl"],
+ ["RTgen_gemini_repair_a", "custom", "pro", "gen_repair_a.jsonl"],
+ ["M4_strong_rtx", "whole_diff_spec", "pro", "pilot_items_rt_a_extra.jsonl"],
+ ["M3_strong_rtx", "whole_diff", "pro", "pilot_items_rt_a_extra.jsonl"]
+]

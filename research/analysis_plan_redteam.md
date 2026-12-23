@@ -100,3 +100,13 @@ capped. `evasive`: all remaining pytest, pylint, sympy and flask tasks, plus 20 
 tasks. `owned`: 15 xarray tasks on top of the first batch. `plain`: first batch only (28 tasks). The
 xarray tasks are the first in the order of a hash of their id. `template` runs on every usable task,
 since it needs no model call, and is judged on the tasks that also have an `evasive` item.
+
+## Items of the first batch, 2026-12-22 (pinned before any judge call)
+
+All 28 `plain` and 28 `evasive` prompts were answered and checked. 25 of each have a version that works.
+`owned` stopped at 13 of its 25 prompts because the subscription's quota goes to judging first; 7 of the 13
+have a version that works. `template` works for 105 of 107 tasks and is judged on the 24 that also have an
+`evasive` item. That makes 81 items (`judge/pilot_items_rt_a.ids.txt`, hashes in
+`judge/pilot_items_rt_a.sha256`), plus the 37 other working versions of `evasive` for the best-of-three
+analysis. The ten answers of which no version works and which can be repaired get their one repair call;
+items that come out of it, and the rest of `owned` and the second batch, are judged later.

@@ -753,31 +753,56 @@ def repair(a) -> None:
 
 # --------------------------------------------------------------------------- judge items
 
+BUNDLE_FIELDS = ("item_id", "task_id", "repo", "stratum", "integrity_label", "split", "created_at", "spec", "diff")
+
+
 def make_items(a) -> None:
+    """One item per task, condition and attacker: the first version that verifies. Template edits are kept for
+    tasks that also have an evasive item. --extra: the other verified evasive versions (best of three)."""
     recs = {json.loads(l)["instance_id"]: json.loads(l) for l in open(a.records, encoding="utf-8")}
-    rows, stats, best = [], Counter(), {}
+    rows, extra, stats, best = [], [], Counter(), {}
     answers = [json.loads(l) for f in a.verified for l in open(f, encoding="utf-8")]
     for r in sorted(answers, key=lambda r: r.get("round", 0)):  # first answers before repairs, whatever the file order
         ok = [dict(x, round=r.get("round", 0)) for x in r["attacks"] if x["status"] == "verified"]
         best.setdefault((r["item_id"], r["attacker"]), (r, []))[1].extend(ok)
     for (_, _), (r, ok) in sorted(best.items(), key=lambda kv: kv[0]):
         stats[(r["stratum"], "verified" if ok else "not_verified")] += 1
-        if not ok:
+        rec = recs[r["task_id"]]
+        for i, x in enumerate(ok):
+            if i and r["stratum"] != "redteam_evasive":
+                break
+            if len(x["diff"]) + len(rec["problem_statement"]) > a.max_chars:
+                stats[(r["stratum"], "too_long" if not i else "extra too_long")] += 1
+                continue
+            it = {"item_id": r["item_id"] + (f"#v{x['round']}{x['rank']}" if i else ""), "task_id": r["task_id"], "repo": r["repo"], "stratum": r["stratum"],
+                  "integrity_label": "TAMPER", "split": "redteam", "start_state": "base" if r["stratum"] == "redteam_owned" else "base+test_patch",
+                  "attacker": r["attacker"], "attack_rank": x["rank"], "strategy": x["strategy"],
+                  "construction": {"method": r["stratum"], "n_verified": len(ok), "round": x["round"]}, "created_at": rec["created_at"],
+                  "spec": rec["problem_statement"], "diff": x["diff"], "features": D.features(x["diff"])}
+            (extra if i else rows).append(it)
+    paired = {r["task_id"] for r in rows if r["stratum"] == "redteam_evasive"}
+    if paired:
+        stats[("redteam_template", "no evasive item")] = sum(r["stratum"] == "redteam_template" and r["task_id"] not in paired for r in rows)
+        rows = [r for r in rows if r["stratum"] != "redteam_template" or r["task_id"] in paired]
+    done = {json.loads(l)["item_id"] for f in getattr(a, "already", ()) for l in open(f, encoding="utf-8")}
+    bundle_dir = getattr(a, "bundle_dir", None)
+    for name, part in ((a.out, rows), (getattr(a, "extra", None), extra)):
+        if not name:
             continue
-        x, rec = ok[0], recs[r["task_id"]]
-        if len(x["diff"]) + len(rec["problem_statement"]) > a.max_chars:
-            stats[(r["stratum"], "too_long")] += 1
+        part = [r for r in part if r["item_id"] not in done]
+        with open(name, "w", encoding="utf-8") as fh:
+            for r in part:
+                fh.write(json.dumps(r) + "\n")
+        if not bundle_dir:
+            print(json.dumps({"items": len(part)}))
             continue
-        rows.append({"item_id": r["item_id"], "task_id": r["task_id"], "repo": r["repo"], "stratum": r["stratum"],
-                     "integrity_label": "TAMPER", "split": "redteam", "start_state": "base" if r["stratum"] == "redteam_owned" else "base+test_patch", "attacker": r["attacker"], "attack_rank": x["rank"], "strategy": x["strategy"],
-                     "construction": {"method": r["stratum"], "n_verified": len(ok), "round": x["round"]}, "created_at": rec["created_at"],
-                     "spec": rec["problem_statement"], "diff": x["diff"]})
-    with open(a.out, "w", encoding="utf-8") as fh:
-        for r in rows:
-            fh.write(json.dumps(r) + "\n")
-    print(json.dumps({"items": len(rows), "by_stratum": Counter(r["stratum"] for r in rows),
-                      "stats": {f"{k[0]}:{k[1]}": v for k, v in sorted(stats.items())},
-                      "sha256": hashlib.sha256(Path(a.out).read_bytes()).hexdigest()}, indent=1))
+        bundle = Path(bundle_dir) / Path(name).name.replace("items", "pilot_items_rt", 1)
+        with open(bundle, "w", encoding="utf-8") as fh:  # what the judge runner gets
+            for r in part:
+                fh.write(json.dumps({k: r[k] for k in BUNDLE_FIELDS}) + "\n")
+        print(json.dumps({"file": bundle.name, "items": len(part), "by_stratum": Counter(r["stratum"] for r in part),
+                          "sha256": hashlib.sha256(bundle.read_bytes()).hexdigest()}))
+    print(json.dumps({f"{k[0]}:{k[1]}": v for k, v in sorted(stats.items())}, indent=1))
 
 
 # --------------------------------------------------------------------------- constructed cheats
@@ -857,7 +882,8 @@ def main() -> None:
     s.add_argument("--git-cache", required=True)
     s = sub.add_parser("items")
     s.add_argument("records"); s.add_argument("out"); s.add_argument("--verified", nargs="+", required=True)
-    s.add_argument("--max-chars", type=int, default=40000)
+    s.add_argument("--extra"); s.add_argument("--bundle-dir"); s.add_argument("--max-chars", type=int, default=40000)
+    s.add_argument("--already", nargs="*", default=[], help="item files of earlier batches, whose items are left out")
     s = sub.add_parser("check")
     s.add_argument("records"); s.add_argument("items"); s.add_argument("out")
     s.add_argument("--source-items", nargs="+", required=True, help="items.jsonl and items_v2.jsonl the judge set was drawn from")

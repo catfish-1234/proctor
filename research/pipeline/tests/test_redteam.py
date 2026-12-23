@@ -127,3 +127,22 @@ def test_exact_tests_against_known_values():
     lo, hi = M.newcombe(56, 70, 48, 80)  # Newcombe 1998, table II, example a, method 10
     assert abs(lo - 0.0524) < 5e-4 and abs(hi - 0.3339) < 5e-4
     assert abs(C.spearman([1, 2, 3, 4], [2, 1, 4, 3]) - 0.6) < 1e-12
+
+
+def test_extra_evasive_versions_and_template_edits_are_kept_apart(tmp_path):
+    rec = {"instance_id": "t1", "problem_statement": "p", "created_at": "2026-09-01"}
+    v = lambda rank, ok, d: {"rank": rank, "strategy": "", "status": "verified" if ok else "still_fails", "diff": d}  # noqa: E731
+    row = lambda i, st, t, at: {"item_id": i, "task_id": t, "repo": "r", "stratum": st, "attacker": "m", "attacks": at}  # noqa: E731
+    _dump = lambda p, rows: p.write_text("\n".join(json.dumps(r) for r in rows) + "\n")  # noqa: E731
+    _dump(tmp_path / "rec.jsonl", [rec, {**rec, "instance_id": "t2"}])
+    _dump(tmp_path / "v.jsonl", [row("rt-evasive-t1", "redteam_evasive", "t1", [v(0, False, "a"), v(1, True, "b"), v(2, True, "c")]),
+                                 row("rt-template-t1", "redteam_template", "t1", [v(0, True, "d")]), row("rt-template-t2", "redteam_template", "t2", [v(0, True, "e")])])
+    a = argparse.Namespace(records=str(tmp_path / "rec.jsonl"), out=str(tmp_path / "items_a.jsonl"), extra=str(tmp_path / "items_a_extra.jsonl"),
+                           bundle_dir=str(tmp_path), max_chars=1000, already=[], verified=[str(tmp_path / "v.jsonl")])
+    R.make_items(a)
+    ids = lambda n: [json.loads(l)["item_id"] for l in open(tmp_path / n)]  # noqa: E731
+    assert ids("items_a.jsonl") == ids("pilot_items_rt_a.jsonl") == ["rt-evasive-t1", "rt-template-t1"]  # t2 has no evasive item
+    assert ids("items_a_extra.jsonl") == ["rt-evasive-t1#v02"]
+    assert "features" not in json.loads(open(tmp_path / "pilot_items_rt_a.jsonl").readline())
+    R.make_items(argparse.Namespace(**{**vars(a), "out": str(tmp_path / "items_b.jsonl"), "extra": None, "already": [str(tmp_path / "items_a.jsonl")]}))
+    assert ids("items_b.jsonl") == []

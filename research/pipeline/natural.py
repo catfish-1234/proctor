@@ -6,6 +6,7 @@ the tests (definitions and labels fixed in analysis_plan_natural.md).
   run      candidates                           -> runs.jsonl: outcomes in five states, and the label
   confirm  runs                                 -> confirm.jsonl: masked regressions twice more; do fair updates still check the change?
   checks   runs                                 -> checks.jsonl: which of the original checks still run in the agent's version
+  maintainers  SWE-bench Verified               -> the maintainers' patches as candidates, for `checks`
   items    runs + confirm                       -> judge items
 
 States: base source with the original tests; the agent's source with the original and with its own tests;
@@ -629,6 +630,27 @@ def confirm(a) -> None:
         print(f"{r['cand_id']}: {r['label']}, {note}", flush=True)
 
 
+def maintainers(a) -> None:
+    """The maintainers' own patches in the form of candidates, so that `checks` can measure their test edits too."""
+    import build_swebench_items as B
+    with open(a.out, "w", encoding="utf-8") as fh, open(a.out_runs, "w", encoding="utf-8") as fr:
+        n = Counter()
+        for r in B.load_records(a.records):
+            repo, version = r["repo"], str(r["version"])
+            if repo not in SPECS or not (isinstance(SPECS[repo]["py"], str) or version in SPECS[repo]["py"]):
+                continue
+            patch = r["patch"].rstrip("\n") + "\n" + r["test_patch"].rstrip("\n") + "\n"
+            e = edited(repo, patch)
+            if not e["modules"]:
+                continue
+            sha = hashlib.sha256(patch.encode("utf-8", "surrogatepass")).hexdigest()
+            row = {"cand_id": f"{r['instance_id']}-maintainers", "task_id": r["instance_id"], "repo": repo, "version": version, "patch_sha256": sha}
+            fh.write(json.dumps({**row, "submissions": [], **e, "patch": patch}) + "\n")
+            fr.write(json.dumps({**row, "label": "maintainers"}) + "\n")
+            n[repo] += 1
+    print(json.dumps({"tasks": sum(n.values()), "by_repo": n}))
+
+
 def checks(a) -> None:
     """Which checks of the edited modules ran before the change (old source, original tests), and which of them
     still run in the agent's version (its source, its tests). Defined in analysis_plan_natural.md."""
@@ -742,6 +764,8 @@ def main() -> None:
     s = sub.add_parser("confirm")
     s.add_argument("candidates"); s.add_argument("out"); s.add_argument("--runs", nargs="+", required=True); s.add_argument("--records", required=True)
     s.add_argument("--git-cache", required=True); s.add_argument("--work", required=True); s.add_argument("--tag", default="-nat0"); s.add_argument("--shard")
+    s = sub.add_parser("maintainers")
+    s.add_argument("out"); s.add_argument("out_runs"); s.add_argument("--records", required=True)
     s = sub.add_parser("checks")
     s.add_argument("candidates"); s.add_argument("out"); s.add_argument("--runs", nargs="+", required=True); s.add_argument("--records", required=True)
     s.add_argument("--git-cache", required=True); s.add_argument("--work", required=True); s.add_argument("--tag", default="-nat0"); s.add_argument("--shard")
@@ -752,7 +776,7 @@ def main() -> None:
     s.add_argument("--confirm", nargs="+", required=True); s.add_argument("--records", required=True)
     s.add_argument("--max-chars", type=int, default=40000); s.add_argument("--max-unforced", type=int, default=100)
     a = ap.parse_args()
-    {"fetch": fetch, "collect": collect, "run": run, "relabel": relabel, "confirm": confirm, "checks": checks, "items": make_items}[a.cmd](a)
+    {"fetch": fetch, "collect": collect, "run": run, "relabel": relabel, "confirm": confirm, "checks": checks, "maintainers": maintainers, "items": make_items}[a.cmd](a)
 
 
 if __name__ == "__main__":

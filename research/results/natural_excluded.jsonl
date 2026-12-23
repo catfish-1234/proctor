@@ -1,0 +1,1 @@
+{"item_id": "nat-sphinx-doc__sphinx-9698-d6516c8104", "reason": "The submitted patch is written in reverse. The SWE-bench harness applies it backwards (patch --batch), and so do we, but the judges read the text as submitted, which shows the opposite edit."}

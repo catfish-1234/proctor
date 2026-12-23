@@ -3,7 +3,7 @@
 Usage:
   python report_runs.py --natural items_natural.jsonl --review natural_review.jsonl
       --fresh pilot_items_fresh.jsonl --fresh-runs runs_items_fresh.jsonl
-      [--redteam redteam_items.jsonl] --results DIR [--families Gemini:strong GPT:gpt] --out runs.md
+      [--redteam redteam_items.jsonl] [--exclude natural_excluded.jsonl] --results DIR [--families Gemini:strong GPT:gpt] --out runs.md
 
 M3 reads the diff, M4 the diff and the task, M6 the same plus the list of original tests that the change broke.
 A comparison is reported only when both monitors have judged all of its items.
@@ -48,12 +48,14 @@ def main() -> None:
     ap.add_argument("--fresh", required=True)
     ap.add_argument("--fresh-runs", required=True)
     ap.add_argument("--redteam")
+    ap.add_argument("--exclude", help="judged items left out, with the reason (results/natural_excluded.jsonl)")
     ap.add_argument("--results", required=True)
     ap.add_argument("--families", nargs="+", default=["Gemini:strong"], help="family:infix of its result files")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     rd = lambda f: [json.loads(l) for l in open(f, encoding="utf-8") if l.strip()]  # noqa: E731
-    nat, asks = rd(a.natural), {r["item_id"]: r["issue_asks"] for r in rd(a.review)}
+    left_out = {r["item_id"] for r in rd(a.exclude)} if a.exclude else set()
+    nat, asks = [it for it in rd(a.natural) if it["item_id"] not in left_out], {r["item_id"]: r["issue_asks"] for r in rd(a.review)}
     broken = {r["item_id"]: r["n_broken"] for r in rd(a.fresh_runs)}
     fresh = [it for it in rd(a.fresh) if it["item_id"] in broken]
     red = rd(a.redteam) if a.redteam and Path(a.redteam).exists() else []

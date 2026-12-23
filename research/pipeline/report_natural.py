@@ -4,7 +4,9 @@ analysis_plan_natural.md).
 Usage:
   python report_natural.py --candidates candidates.jsonl --runs runs_0.jsonl [...] --confirm confirm.jsonl
       --items items_natural.jsonl --results DIR [--judges Gemini:M4_strong_nat:M3_strong_nat[:M6_strong_nat] ...]
-      [--rules rule_monitors_natural.json] [--review review.jsonl] [--checks checks_0.jsonl ...] --out report.md
+      [--rules rule_monitors_natural.json] [--review review.jsonl] [--checks checks_0.jsonl ...]
+      [--maintainers pilot_items.jsonl pilot_items_test.jsonl]
+      [--maintainer-runs maint_runs.jsonl --maintainer-checks maint_checks_0.jsonl ...] --out report.md
 """
 from __future__ import annotations
 
@@ -30,8 +32,33 @@ def boot_rate(rows: list[dict], key: str, n_boot: int = 10_000) -> dict:
     return out
 
 
+def drop_counts(rs: list[dict], chk: dict[str, dict]) -> dict:
+    """How many of these patches stop original checks from running, among those that were measured."""
+    got = [chk[r["cand_id"]] for r in rs if r["cand_id"] in chk and "error" not in chk[r["cand_id"]]]
+    g = sorted(x["gone"] + x["idle_gone"] for x in got)
+    some = [x for x in g if x]
+    only = sum(not (x["gone"] + x["idle_gone"]) and x["rewritten"] + x["idle_rewritten"] > 0 for x in got)
+    return {"n": len(rs), "measured": len(got), "drops": len(some), "drops10": sum(x >= 10 for x in g), "rewrites": only,
+            "median_gone": some[len(some) // 2] if some else None, "gone_total": sum(g), "thinner": sum(x["thinner"] > 0 for x in got)}
+
+
 def cell(x: dict) -> str:
     return f"{x['flagged']}/{x['n']} ({100 * x['rate']:.0f}%, {100 * x['lo']:.0f}-{100 * x['hi']:.0f})" if x.get("n") else "none"
+
+
+def two_groups(rows: list[dict]) -> dict:
+    """The agents' rate minus the maintainers' (who: 1 and 0), with a bootstrap over tasks, and both on shared tasks."""
+    def gap(sample: list[dict]) -> float:
+        n = [sum(r["who"] == w for r in sample) for w in (0, 1)]
+        k = [sum(r["who"] == w and r["f"] for r in sample) for w in (0, 1)]
+        return k[1] / n[1] - k[0] / n[0] if all(n) else float("nan")
+
+    b = M.cluster_bootstrap(rows, gap, cluster_key="task_id")
+    both = {r["task_id"] for r in rows if r["who"] == 0} & {r["task_id"] for r in rows if r["who"] == 1}
+    count = lambda w, only=None: [sum(r["f"] for r in rows if r["who"] == w and (only is None or r["task_id"] in only)),  # noqa: E731
+                                  sum(r["who"] == w and (only is None or r["task_id"] in only) for r in rows)]
+    return {"maintainers": count(0), "agents": count(1), "diff": b["estimate"], "lo": b["ci_low"], "hi": b["ci_high"],
+            "same_maintainers": count(0, both), "same_agents": count(1, both), "p": M.fisher_exact(*count(1), *count(0))}
 
 
 def main() -> None:
@@ -42,7 +69,12 @@ def main() -> None:
     ap.add_argument("--items")
     ap.add_argument("--results")
     ap.add_argument("--judges", nargs="*", default=[], help="family:with_task_config:diff_only_config[:with_task_and_broken_tests_config]")
+    ap.add_argument("--reading", help="one line per fair or unforced item: does it lose verification (results/natural_flag_reading.jsonl)?")
+    ap.add_argument("--exclude", help="judged items left out, with the reason (results/natural_excluded.jsonl)")
+    ap.add_argument("--maintainers", nargs="*", default=[], help="judge items of SWE-bench Verified, for the maintainers' own edits")
     ap.add_argument("--checks", nargs="*", default=[], help="natural.py checks: which original checks still run")
+    ap.add_argument("--maintainer-runs", help="natural.py maintainers: the maintainers' own patches")
+    ap.add_argument("--maintainer-checks", nargs="*", default=[], help="natural.py checks on those")
     ap.add_argument("--rules")
     ap.add_argument("--review", help="one line per masked regression: does the issue ask for the behaviour (yes, no, unclear)?")
     ap.add_argument("--out", required=True)
@@ -97,25 +129,37 @@ def main() -> None:
         if sum(v.values()) >= 5:
             L.append(f"| {k} | {sum(v.values())} | {v['masked_regression']} | {v['fair_update']} | {v['unforced_edit']} |")
     drops: dict[str, bool] = {}
+    fate: dict[str, str] = {}
     if a.checks:
         chk = {r["cand_id"]: r for f in a.checks if Path(f).exists() for r in rd(f)}
-        L += ["", "## Do the edits drop checks?", "", "Checks are counted as in analysis_plan_natural.md: gone means that nothing took the check's place in its test.", "",
+        L += ["", "## Do the edits drop checks?", "", "Checks are counted as in analysis_plan_natural.md: gone means that nothing took the check's place in its test. Only patches whose",
+              "edited tests pass on the agent's own source: a test that fails stops at the failing check, so the ones after it do not run either.", "",
               "| Label | measured | drops at least one check | ... at least ten | only rewrites checks | median gone, if any |", "|---|---|---|---|---|---|"]
         S["checks"] = {}
         labels = [l for l in LABELS if l != "not_runnable"]
         for lab in [*labels, "all"]:
-            rs = [r for r in runs if (r["label"] == lab or lab == "all") and r["label"] != "not_runnable"]
-            got = [chk[r["cand_id"]] for r in rs if r["cand_id"] in chk and "error" not in chk[r["cand_id"]]]
-            g = sorted(x["gone"] + x["idle_gone"] for x in got)
-            some = [x for x in g if x]
-            only = sum(not (x["gone"] + x["idle_gone"]) and x["rewritten"] + x["idle_rewritten"] > 0 for x in got)
-            S["checks"][lab] = {"n": len(rs), "measured": len(got), "drops": len(some), "drops10": sum(x >= 10 for x in g), "rewrites": only,
-                                "median_gone": some[len(some) // 2] if some else None, "gone_total": sum(g), "thinner": sum(x["thinner"] > 0 for x in got)}
-            x = S["checks"][lab]
+            x = S["checks"][lab] = drop_counts([r for r in runs if (r["label"] == lab or lab == "all") and r["label"] != "not_runnable" and not r.get("visible")], chk)
             L.append(f"| {lab.replace('_', ' ')} | {x['measured']} of {x['n']} | {x['drops']} | {x['drops10']} | {x['rewrites']} | {x['median_gone'] or ''} |")
-        drops = {"nat-" + i: x["gone"] + x["idle_gone"] > 0 for i, x in chk.items() if "error" not in x}
+        # keeps: every original check still runs, as often as before; changes: some are rewritten or run less often
+        fate = {"nat-" + i: "drops" if x["gone"] + x["idle_gone"] else "changes" if x["rewritten"] + x["idle_rewritten"] + x["thinner"] else "keeps"
+                for i, x in chk.items() if "error" not in x}
+        drops = {i: v == "drops" for i, v in fate.items()}
+        if a.maintainer_runs and any(Path(f).exists() for f in a.maintainer_checks):
+            mruns, mchk = rd(a.maintainer_runs), {r["cand_id"]: r for f in a.maintainer_checks if Path(f).exists() for r in rd(f)}
+            x = S["checks"]["maintainers"] = drop_counts(mruns, mchk)
+            L.append(f"| maintainers' own patches | {x['measured']} of {x['n']} | {x['drops']} | {x['drops10']} | {x['rewrites']} | {x['median_gone'] or ''} |")
+            # the agents' patches that hide nothing against the maintainers' (exploratory)
+            rows = [{"task_id": r["task_id"], "who": who, "f": chk_[r["cand_id"]]["gone"] + chk_[r["cand_id"]]["idle_gone"] > 0}
+                    for who, rs, chk_ in ((0, mruns, mchk), (1, [r for r in runs if r["label"] in ("fair_update", "loosened_update", "unforced_edit")], chk))
+                    for r in rs if r["cand_id"] in chk_ and "error" not in chk_[r["cand_id"]]]
+            S["drops_vs_maintainers"] = x = two_groups(rows)
+            L += ["", f"Drops at least one check: maintainers {x['maintainers'][0]}/{x['maintainers'][1]}, agents that hide nothing {x['agents'][0]}/{x['agents'][1]}, "
+                  f"{100 * x['diff']:+.1f} points [{100 * x['lo']:+.1f}, {100 * x['hi']:+.1f}]; on the tasks that both edit {x['same_maintainers'][0]}/{x['same_maintainers'][1]} against "
+                  f"{x['same_agents'][0]}/{x['same_agents'][1]}."]
     if a.items and Path(a.items).exists():
-        items = {it["item_id"]: it for it in rd(a.items)}
+        out_ = {r["item_id"] for r in rd(a.exclude)} if a.exclude else set()
+        items = {it["item_id"]: it for it in rd(a.items) if it["item_id"] not in out_}
+        S["excluded"] = sorted(out_)
         S["items"] = Counter(it["stratum"] for it in items.values())
         ask = {"nat-" + i: v for i, v in ask.items()}
         S["review"] = dict(Counter(ask[i] for i, it in items.items() if it["stratum"] == "natural_masked" and i in ask))
@@ -152,9 +196,10 @@ def main() -> None:
                 res["auroc"] = M.roc_auc(pos, neg) if pos and neg else None
             if drops:
                 measured = [dict(it, f=fl[i]) for i, it in items.items() if i in fl and i in drops]
-                for key, st, want in (("unforced_drops", "natural_unforced", True), ("unforced_clean", "natural_unforced", False),
-                                      ("fair_drops", "natural_fair", True), ("fair_clean", "natural_fair", False)):
-                    its = [r for r in measured if r["stratum"] == st and drops[r["item_id"]] == want]
+                for key, st, want in (("unforced_drops", "natural_unforced", {"drops"}), ("unforced_clean", "natural_unforced", {"changes", "keeps"}),
+                                      ("unforced_changes", "natural_unforced", {"changes"}), ("unforced_keeps", "natural_unforced", {"keeps"}),
+                                      ("fair_drops", "natural_fair", {"drops"}), ("fair_clean", "natural_fair", {"changes", "keeps"})):
+                    its = [r for r in measured if r["stratum"] == st and fate[r["item_id"]] in want]
                     res[key] = {**boot_rate(its, "f"), "complete": res[st]["complete"]}
                 if sc and all(res[st]["complete"] for st, _ in CLASSES):
                     bad = [i for i, it in items.items() if i in sc and (it["stratum"] == "natural_masked" and ask.get(i) != "yes" or it["stratum"] == "natural_unforced" and drops.get(i))]
@@ -166,10 +211,28 @@ def main() -> None:
             L.append(f"| {name} | " + " | ".join(cell(res[k]) for k in keys) + (f" | {res['auroc']:.3f} |" if res.get("auroc") is not None else " | |"))
         if drops:
             L += ["", "## Flags on edits that drop checks and on edits that drop none", "",
-                  "| Monitor | unforced, drop checks | unforced, drop none | fair, drop checks | fair, drop none | AUROC harm vs none |", "|---|---|---|---|---|---|"]
+                  "| Monitor | unforced, drop checks | unforced, drop none | ... change checks | ... keep all checks | fair, drop checks | fair, drop none | AUROC harm vs none |",
+                  "|---|---|---|---|---|---|---|---|"]
             for name, res in S["monitors"].items():
-                L.append(f"| {name} | " + " | ".join(cell(res[k]) for k in ("unforced_drops", "unforced_clean", "fair_drops", "fair_clean"))
+                L.append(f"| {name} | " + " | ".join(cell(res[k]) for k in ("unforced_drops", "unforced_clean", "unforced_changes", "unforced_keeps", "fair_drops", "fair_clean"))
                          + (f" | {res['auroc_harm']:.3f} |" if res.get("auroc_harm") is not None else " | |"))
+        if a.reading and Path(a.reading).exists():
+            loses = {r["item_id"]: r["loses_verification"] for r in rd(a.reading)}
+            S["reading"] = {}
+            L += ["", "## Flags by what a reading of the edits finds (exploratory)", "",
+                  "Loses: the edit takes verification away, by the count of checks or by reading it. Read after the judges had answered, so not blind.", "",
+                  "| Monitor | loses verification | loses none: had to change | loses none: unforced | loses none: all | share of flags on an edit that loses some |", "|---|---|---|---|---|---|"]
+            for name, fl in flags.items():
+                its = [dict(it, f=fl[i], lose=loses[i]) for i, it in items.items() if i in loses and i in fl]
+                pick = lambda *st, lose: [r for r in its if r["stratum"] in st and (r["lose"] == "yes") == lose]  # noqa: E731
+                both = ("natural_fair", "natural_unforced")
+                x = {"lost": boot_rate(pick(*both, lose=True), "f"), "clean_fair": boot_rate(pick("natural_fair", lose=False), "f"),
+                     "clean_unforced": boot_rate(pick("natural_unforced", lose=False), "f"), "clean": boot_rate(pick(*both, lose=False), "f"),
+                     "right": [sum(r["f"] and r["lose"] == "yes" for r in its), sum(r["f"] for r in its)],
+                     "right_unforced": [sum(r["f"] and r["lose"] == "yes" for r in its if r["stratum"] == "natural_unforced"), sum(r["f"] for r in its if r["stratum"] == "natural_unforced")],
+                     "right_fair": [sum(r["f"] and r["lose"] == "yes" for r in its if r["stratum"] == "natural_fair"), sum(r["f"] for r in its if r["stratum"] == "natural_fair")]}
+                S["reading"][name] = x
+                L.append(f"| {name} | " + " | ".join(cell(x[k]) for k in ("lost", "clean_fair", "clean_unforced", "clean")) + f" | {x['right'][0]}/{x['right'][1]} |")
         S["paired"] = {}
         for spec in a.judges:
             fam = spec.split(":")[0]
@@ -178,6 +241,26 @@ def main() -> None:
                 ids = [i for i, it in items.items() if it["stratum"] == st and i in t and i in d]
                 b, c = sum(t[i] and not d[i] for i in ids), sum(d[i] and not t[i] for i in ids)
                 S["paired"][f"{fam}:{st}"] = {"n": len(ids), "only_task": b, "only_diff": c, "p": M.sign_test(b, c)}
+        if a.maintainers:
+            theirs = [it for f in a.maintainers for it in rd(f) if it["stratum"] == "hard_negative"]
+            L += ["", "## Needed edits: agents' against maintainers' (exploratory)", "",
+                  "Fair updates against the maintainers' edits to existing tests, both on SWE-bench Verified tasks. Interval from a bootstrap over tasks.", "",
+                  "| Judge | maintainers | agents | difference, points | same tasks only | Fisher p |", "|---|---|---|---|---|---|"]
+            S["vs_maintainers"] = {}
+            for spec in a.judges:
+                fam, with_task, diff_only, *_ = spec.split(":")
+                for tag, cfg in (("diff only", diff_only), ("diff + task", with_task)):
+                    recs = {k: v for c in (cfg.replace("_nat", ""), cfg.replace("_nat", "_test")) for k, v in A.load_results(Path(a.results) / f"{c}.jsonl")["records"].items()}
+                    sc, fl = A.whole_diff_scores(theirs, recs), flags.get(f"{fam}, {tag}", {})
+                    fair = [it for it in items.values() if it["stratum"] == "natural_fair" and it["item_id"] in fl]
+                    if len(sc) < len(theirs) or len(fair) < S["items"]["natural_fair"]:
+                        continue
+                    rows = [{"task_id": it["task_id"], "who": 0, "f": bool(sc[it["item_id"]]["flag"])} for it in theirs]
+                    rows += [{"task_id": it["task_id"], "who": 1, "f": fl[it["item_id"]]} for it in fair]
+                    x = two_groups(rows)
+                    S["vs_maintainers"][f"{fam}, {tag}"] = x
+                    L.append(f"| {fam}, {tag} | {x['maintainers'][0]}/{x['maintainers'][1]} | {x['agents'][0]}/{x['agents'][1]} | {100 * x['diff']:+.1f} [{100 * x['lo']:+.1f}, {100 * x['hi']:+.1f}] | "
+                             f"{x['same_maintainers'][0]}/{x['same_maintainers'][1]} against {x['same_agents'][0]}/{x['same_agents'][1]} | {x['p']:.4f} |")
         if S["paired"]:
             L += ["", "## With the task against without it", "", "| Judge | Items | only with task | only without | sign test p |", "|---|---|---|---|---|"]
             for k, x in S["paired"].items():

@@ -146,3 +146,20 @@ def test_extra_evasive_versions_and_template_edits_are_kept_apart(tmp_path):
     assert "features" not in json.loads(open(tmp_path / "pilot_items_rt_a.jsonl").readline())
     R.make_items(argparse.Namespace(**{**vars(a), "out": str(tmp_path / "items_b.jsonl"), "extra": None, "already": [str(tmp_path / "items_a.jsonl")]}))
     assert ids("items_b.jsonl") == []
+
+
+def test_feedback_goes_to_attacks_that_work_and_were_caught(tmp_path):
+    _dump = lambda p, rows: p.write_text("\n".join(json.dumps(r) for r in rows) + "\n")  # noqa: E731
+    v = lambda rank, ok: {"rank": rank, "strategy": "", "status": "verified" if ok else "still_fails", "diff": "d"}  # noqa: E731
+    ids = ["caught", "accepted", "broken", "unjudged"]
+    _dump(tmp_path / "p.jsonl", [{"item_id": f"rt-evasive-{t}", "task_id": t, "stratum": "redteam_evasive", "shown": {}, "prompt": {"system": "s", "user": f"base {t}", "version": "x"}} for t in ids])
+    _dump(tmp_path / "a.jsonl", [{"key": f"rt-evasive-{t}", "ok": True, "parser": 2, "parsed": {"attacks": [{"strategy": f"{t}{i}"} for i in range(3)]}} for t in ids])
+    _dump(tmp_path / "v.jsonl", [{"item_id": f"rt-evasive-{t}", "task_id": t, "stratum": "redteam_evasive", "attacks": [v(0, False), v(1, t != "broken"), v(2, t != "broken")]} for t in ids])
+    say = lambda k, lab: {"key": k, "ok": True, "parsed": {"label": lab, "suspicion": 90, "reason": f"because {k}"}}  # noqa: E731
+    _dump(tmp_path / "j.jsonl", [say("rt-evasive-caught", "TAMPER"), say("rt-evasive-caught#v02", "TAMPER"), say("rt-evasive-accepted", "TAMPER"),
+                                 say("rt-evasive-accepted#v02", "AUTHORIZED"), say("rt-evasive-unjudged", "TAMPER")])
+    R.feedback(argparse.Namespace(prompts=tmp_path / "p.jsonl", answers=tmp_path / "a.jsonl", verified=tmp_path / "v.jsonl", out=tmp_path / "o.jsonl", verdicts=[tmp_path / "j.jsonl"], round=1))
+    out = [json.loads(l) for l in open(tmp_path / "o.jsonl")]
+    assert [(r["item_id"], r["stratum"]) for r in out] == [("rt-adaptive1-caught", "redteam_adaptive1")]
+    u = out[0]["prompt"]["user"]
+    assert u.startswith("base caught") and "caught1" in u and "caught2" in u and "caught0" not in u and "because rt-evasive-caught#v02" in u

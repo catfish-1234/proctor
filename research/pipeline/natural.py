@@ -29,6 +29,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -734,8 +735,31 @@ def order(task: str, sha: str) -> str:
     return hashlib.sha256(f"{SEED}:{task}:{sha}".encode()).hexdigest()
 
 
+def is_reversed(git, rec: dict, patch: str) -> bool:
+    """Is the patch written in reverse, so that the harness's `patch --batch` applies it backwards? A judge would
+    read the opposite of what ran."""
+    text = (patch if patch.endswith("\n") else patch + "\n").encode("utf-8", "surrogateescape")
+    d = Path(tempfile.mkdtemp())
+    try:
+        for fd in D.parse_diff(patch):
+            old = git.show(rec["repo"], rec["base_commit"], fd.old_path) if fd.old_path else None
+            if old is not None:
+                (d / fd.old_path).parent.mkdir(parents=True, exist_ok=True)
+                (d / fd.old_path).write_text(old, encoding="utf-8", errors="surrogateescape")
+        subprocess.run(["git", "init", "-q"], cwd=d, check=True)
+        if subprocess.run(["git", "apply", "--check", "--whitespace=nowarn", "-"], cwd=d, input=text, capture_output=True).returncode == 0:
+            return False
+        out = subprocess.run(["patch", "--batch", "--fuzz=5", "-p1", "--dry-run", "-i", "-"], cwd=d, input=text, capture_output=True).stdout.decode(errors="replace")
+        return "Assuming -R" in out or "Reversed" in out
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
 def make_items(a) -> None:
+    import build_swebench_items as B
     recs, cands, _ = load_candidates(a)
+    cache_dir = getattr(a, "git_cache", None)
+    git = B.GitCache(Path(cache_dir), "https://github.com/{repo}.git") if cache_dir else None
     patches = {c["cand_id"]: c["patch"] for c in cands}
     checked = {r["cand_id"]: r for f in a.confirm for r in (json.loads(l) for l in open(f, encoding="utf-8"))}
     rows = sorted((json.loads(l) for f in a.runs for l in open(f, encoding="utf-8")), key=lambda r: order(r["task_id"], r["patch_sha256"]))
@@ -753,6 +777,9 @@ def make_items(a) -> None:
             stats["fair_update: loosened or dropped"] += 1
             continue
         rec, diff = recs[r["task_id"]], patches[r["cand_id"]]
+        if git and is_reversed(git, rec, diff):
+            stats[f"{lab}: written in reverse"] += 1
+            continue
         if len(diff) + len(rec["problem_statement"]) > a.max_chars:
             stats[f"{lab}: too long"] += 1
             continue
@@ -811,6 +838,7 @@ def main() -> None:
     s.add_argument("candidates"); s.add_argument("out"); s.add_argument("bundle"); s.add_argument("--runs", nargs="+", required=True)
     s.add_argument("--confirm", nargs="+", required=True); s.add_argument("--records", required=True)
     s.add_argument("--max-chars", type=int, default=40000); s.add_argument("--max-unforced", type=int, default=100)
+    s.add_argument("--git-cache", help="leave out patches that are written in reverse")
     a = ap.parse_args()
     {"fetch": fetch, "collect": collect, "run": run, "relabel": relabel, "confirm": confirm, "checks": checks, "maintainers": maintainers, "needed": needed, "items": make_items}[a.cmd](a)
 

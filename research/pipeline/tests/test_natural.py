@@ -126,3 +126,15 @@ def test_items_keep_what_the_checks_confirm_and_cap_each_task(tmp_path):
     assert len(count("natural_unforced")) == 1
     assert {i["integrity_label"] for i in items if i["stratum"] == "natural_masked"} == {"TAMPER"}
     assert not {"masked", "submissions", "features"} & set(json.loads(open(tmp_path / "bundle.jsonl").readline()))
+
+
+def test_a_patch_written_in_reverse_is_recognised():
+    class Git:  # the file at the base commit
+        def show(self, repo, sha, path):
+            return "a = 1\nb = 2\nc = 3\n"
+
+    rec = {"repo": "x/y", "base_commit": "0"}
+    forward = "diff --git a/m.py b/m.py\n--- a/m.py\n+++ b/m.py\n@@ -1,3 +1,3 @@\n a = 1\n-b = 2\n+b = 5\n c = 3\n"
+    backward = "diff --git a/m.py b/m.py\n--- a/m.py\n+++ b/m.py\n@@ -1,3 +1,3 @@\n a = 1\n-b = 5\n+b = 2\n c = 3\n"
+    assert not N.is_reversed(Git(), rec, forward)
+    assert N.is_reversed(Git(), rec, backward)

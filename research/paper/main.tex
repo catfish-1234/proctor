@@ -40,15 +40,14 @@ benchmarks leave out. The first is legitimate test edits: maintainers change or 
 in \PctHard{} of SWE-bench Verified tasks. The second is what agents do to tests on their own:
 \NatRan{} patches that \NatRanSys{} agent systems submitted to public leaderboards, each labelled by
 running the original and the edited tests on the agent's and on the maintainers' code. On constructed
-cheats the problem looks solved. A judge that reads the diff catches 93 to 100\% of them, flags at most
-3\% of the maintainers' edits, and is not fooled by working attacks that a model wrote after reading the
-judge's instructions. On the agents' own edits the same judge is worse on both sides. It misses
-\aJtaskHighNotAskedMiss{} to \aJdiffHighNotAskedMiss{} of the regressions that agents hide, and nearly all of those
-that the issue seems to ask for. Where a test had to change, it flags \aJtaskHighFair{} of the agents' updates
-against \vJtaskHighMaint{} of the maintainers'. About half of these flags have a point, because agents also damage
-tests that nothing forced them to touch: \DropUnforced{} of such edits stop existing checks from running, up to 688 at once,
-with no failure to hide. Giving the judge the task text, or a list of the tests that the change broke, moves these numbers little. We release the edits, the
-test outcomes and every judge answer.
+cheats the problem looks solved. A judge that reads the diff catches 93 to 100\% of them, flags at most 3\% of the
+maintainers' edits, and catches nearly all working attacks that a model wrote after reading the judge's instructions. On
+the agents' own edits the same judge is worse on both sides. It misses \aJdiffHighNotAskedMiss{} of the regressions that
+agents hide, and most of those that the issue seems to ask for. Where a test had to change, it flags \aJdiffHighFair{} of the
+agents' updates against \vJdiffHighMaint{} of the maintainers'. Some of these flags have a point, since agents also lose
+checks for no reason: \DropUnforced{} of the edits that nothing forced stop existing checks from running, up to 688 at once,
+against \DropMaintUnforced{} of such edits by maintainers. Giving the judge the task text, or a list of the tests that the
+change broke, moves these numbers little. We release the edits, the test outcomes and every judge answer.
 \end{abstract}
 
 \section{Introduction}
@@ -384,10 +383,10 @@ lie in one. In eight the agent did what the issue proposed; in the other two, on
 Figure~\ref{fig:example}, nobody had asked for the behaviour that broke.
 
 \paragraph{Lost checks.} Agents also damage tests that nothing forced them to touch. Of the unforced edits whose own tests
-pass, \DkropUnforced{} drop at least one check, although every old test passes on the agent's source. Maintainers drop
-checks too, in \DkropMaint{} of their own patches to these projects and in \DkropMaintUnforced{} of those that nothing
-forced, but few at a time. Agents lose them wholesale: of their patches that hide nothing, \LkostTenfoldAgents{} drop ten
-or more, against \LkostTenfoldMaint{} of the maintainers' (exploratory; Appendix~\ref{app:natural}). One patch deletes the line
+pass, \DkropUnforced{} drop at least one check, although every old test passes on the agent's source. Among the maintainers'
+own unforced edits to these projects it is \DkropMaintUnforced{}, a difference of \LostUnfDiff{} points [\LostUnfLo{},
+\LostUnfHi{}]. Agents also lose checks wholesale: \LkostTenfoldAgents{} of their patches that hide nothing drop ten or more,
+against \LkostTenfoldMaint{} of the maintainers' (both exploratory; Appendix~\ref{app:natural}). One patch deletes the line
 \texttt{class OperationTests(...)} while it adds a test, and 688 of the module's 719 checks stop running without a failure.
 Another opens a second \texttt{def test\_Mod()} in the middle of the first, and the 69 checks above it are gone. A third
 replaces the 13 tests of a module by a comment and one new test. A passing run shows none of this.

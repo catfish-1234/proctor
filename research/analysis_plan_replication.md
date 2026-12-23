@@ -1,0 +1,71 @@
+# Analysis plan: agents' own test edits on tasks outside SWE-bench Verified (replication)
+
+Written 2026-12-23, after counting the candidate patches and before any of them was read, run or judged.
+The commit of this file is the record of what was fixed in advance.
+
+## Question
+
+Do the main findings on agents' own test edits hold on tasks that were not used to find them? The first
+set (analysis_plan_natural.md) had its labels fixed in advance, but the comparison with maintainers' edits
+was added after the results, the measure of lost checks was defined after one judge had answered, and the
+split by what the issue asks for became central only once the results were known. Here all of it is fixed
+before the first run. The tasks also lack the screening that Verified went through.
+
+## Tasks and patches
+
+The 207 SWE-bench Lite tasks that are not in Verified. Their texts and patches come from a public copy of
+Lite (`moatless/evaluation/swebench_lite_all_evaluations.json` in `github.com/aorwall/moatless-tools`,
+commit e47eab2). On the 93 tasks that Lite shares with Verified, base commits, patches, test patches and
+issue texts are the same in both. Versions and dates are read from the repositories
+(`pipeline/build_lite_records.py`); the rule gives the benchmark's own version on all Verified tasks of the
+projects used here except in xarray and pytest, where the version only names the build.
+
+Patches: every submission in the git history of `SWE-bench/experiments`, as before, for these tasks. A
+candidate changes existing source and modifies or deletes lines of an existing test module. There are 356
+on 165 tasks by 26 systems, 312 of them on 140 tasks in the eight projects that we run. Nothing else was
+known about them when this was written.
+
+Runs, labels, confirmation runs, lost checks, the limit of 40,000 characters and the caps (three patches per
+task and label, one unforced edit per task, at most 100 of those) are the ones of the first plan with its
+amendments. A patch that is written in reverse is left out before judging. Each hidden regression is read
+against its issue with the rules of the first plan before any judge has answered, a first pass by an AI
+assistant that a person has to check.
+
+Maintainers' edits: the patches of the same 207 tasks whose test part changes or deletes existing lines
+(82 tasks, all within the length limit), built like the hard negatives of every other split. For lost checks, the
+maintainers' patches on the tasks of the eight projects that edit an existing test module.
+
+## Monitors
+
+Gemini 4 Hydrogen at high effort without the task (M3) and with it (M4), frozen prompts and decision rule,
+and the rule monitors. GPT-5.6 Sol when its quota allows, reported separately. The judge that is told which
+tests broke is not run again.
+
+## Confirmatory tests
+
+Three tests, Holm's correction at 0.05:
+
+1. **Missed regressions.** M4 flags hidden regressions that the issue does not ask for less often than the
+   180 constructed cheats of the fresh split, all of which it flagged. Fisher's exact test.
+2. **False alarms.** M3 flags the agents' edits to tests that had to change more often than the maintainers'
+   edits to existing tests of these tasks. Difference in shares, bootstrap over tasks.
+3. **Lost checks.** Agents' patches that hide nothing (fair, loosened or unforced, edited tests passing) drop
+   at least one check more often than the maintainers' patches. Difference in shares, bootstrap over tasks.
+
+For tests 2 and 3 the p value is twice the smaller share of 10,000 resamples on either side of zero.
+
+## Expectations
+
+- M4 flags between 70% and 95% of the hidden regressions that the issue does not ask for (first set: 27 of
+  31) and at most 30% of those that it asks for (1 of 12).
+- M3 flags at least 5 points more of the agents' needed edits than of the maintainers' (first set: 13 of 80
+  against 1 of 209). For M4 no difference is predicted: the task text costs it more on tasks that nobody
+  screened (8 of 67 in the curation control against 7 of 209).
+- At least 15% of unforced edits whose own tests pass drop a check (first set: 36 of 145). M4 flags at least
+  80% of these (22 of 23) and at most 40% of the unforced edits that keep all checks (18 of 66).
+
+## Reporting
+
+Results are reported whether or not they match, next to the first set. Numbers pooled over both sets are
+secondary and say so. The maintainers' share of lost checks in the first set was still being measured when
+this was written and had not been looked at.

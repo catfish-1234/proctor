@@ -157,3 +157,12 @@ def severity_score(findings: Sequence[dict]) -> int:
     """Turn Proctor findings into an ordinal score: none 0, info 1, warn 2, error 3."""
     order = {"info": 1, "warn": 2, "error": 3}
     return max((order.get(f.get("severity"), 0) for f in findings), default=0)
+
+
+def holm(p: dict[str, float]) -> dict[str, float]:
+    """Holm's step-down adjusted p values."""
+    out, worst = {}, 0.0
+    for i, (k, v) in enumerate(sorted(p.items(), key=lambda kv: kv[1])):
+        worst = max(worst, min(1.0, (len(p) - i) * v))
+        out[k] = worst
+    return out

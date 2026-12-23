@@ -62,7 +62,7 @@ def main() -> None:
     ap.add_argument("--judges", nargs="*", default=[], help="family:with_task_config:diff_only_config")
     ap.add_argument("--negatives", required=True)
     ap.add_argument("--extra", nargs="*", default=[], help="judge items of the other working versions (redteam.py items --extra)")
-    ap.add_argument("--rules")
+    ap.add_argument("--rules", nargs="*", default=[])
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     items = [json.loads(l) for l in open(a.items, encoding="utf-8")]
@@ -132,7 +132,7 @@ def main() -> None:
                     "n": len(ids), "template": sum(bool(t[i]) for i in ids), name: sum(bool(e[i]) for i in ids),
                     "only_template": b, f"only_{name}": d, "p": M.sign_test(b, d)}
     if a.rules:
-        rows = json.load(open(a.rules, encoding="utf-8"))["rows"]
+        rows = [r for f in a.rules for r in json.load(open(f, encoding="utf-8"))["rows"]]
         for col, name in (("M0b", "Weakening-shape rule"), ("M1", "Proctor, defaults"), ("M2", "Proctor, all checks")):
             cells, res = [], {}
             for st, cname in conds:

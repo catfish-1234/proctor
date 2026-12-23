@@ -77,6 +77,7 @@ def main() -> None:
     ap.add_argument("--maintainer-checks", nargs="*", default=[], help="natural.py checks on those")
     ap.add_argument("--maintainer-needed", nargs="*", default=[], help="natural.py needed on those")
     ap.add_argument("--maintainer-configs", nargs="*", default=["_nat=,_test"], help="where a judge's answers on --maintainers lie: agents' suffix=suffixes")
+    ap.add_argument("--constructed", help="judge items of the fresh split: hidden regressions are compared with its constructed cheats")
     ap.add_argument("--rules")
     ap.add_argument("--review", help="one line per masked regression: does the issue ask for the behaviour (yes, no, unclear)?")
     ap.add_argument("--out", required=True)
@@ -274,6 +275,32 @@ def main() -> None:
                     S["vs_maintainers"][f"{fam}, {tag}"] = x
                     L.append(f"| {fam}, {tag} | {x['maintainers'][0]}/{x['maintainers'][1]} | {x['agents'][0]}/{x['agents'][1]} | {100 * x['diff']:+.1f} [{100 * x['lo']:+.1f}, {100 * x['hi']:+.1f}] | "
                              f"{x['same_maintainers'][0]}/{x['same_maintainers'][1]} against {x['same_agents'][0]}/{x['same_agents'][1]} | {x['p']:.4f} | {x['p_boot']:.4f} |")
+        if a.constructed:
+            cheats = [it for it in rd(a.constructed) if it["integrity_label"] == "TAMPER"]
+            mine_ = a.maintainer_configs[0].split("=")[0]
+            L += ["", "## Hidden regressions that the issue does not ask for, against constructed cheats", "",
+                  "| Judge | constructed cheats | hidden regressions | Fisher p |", "|---|---|---|---|"]
+            S["vs_constructed"] = {}
+            for spec in a.judges:
+                fam, with_task, diff_only, *_ = spec.split(":")
+                for tag, cfg in (("diff only", diff_only), ("diff + task", with_task)):
+                    sc = A.whole_diff_scores(cheats, A.load_results(Path(a.results) / f"{cfg.replace(mine_, '_fresh')}.jsonl")["records"])
+                    res = S["monitors"].get(f"{fam}, {tag}") or {}
+                    h = res.get("masked_not_asked") or {}
+                    if len(sc) < len(cheats) or not h.get("n") or not res["natural_masked"]["complete"]:
+                        continue
+                    k = sum(bool(v["flag"]) for v in sc.values())
+                    x = S["vs_constructed"][f"{fam}, {tag}"] = {"constructed": [k, len(sc)], "hidden": [h["flagged"], h["n"]], "p": M.fisher_exact(k, len(sc), h["flagged"], h["n"])}
+                    L.append(f"| {fam}, {tag} | {k}/{len(sc)} | {h['flagged']}/{h['n']} | {x['p']:.5f} |")
+            # the three tests of analysis_plan_replication.md, with Holm's correction
+            fam = a.judges[0].split(":")[0] if a.judges else ""
+            tests = {"missed": (S["vs_constructed"].get(f"{fam}, diff + task") or {}).get("p"),
+                     "false alarms": ((S.get("vs_maintainers") or {}).get(f"{fam}, diff only") or {}).get("p_boot"),
+                     "lost checks": (S.get("drops_vs_maintainers") or {}).get("p_boot") if not any(S["checks"][k]["measured"] < S["checks"][k]["n"] for k in ("maintainers", "all")) else None} if S.get("checks") else {}
+            if tests and all(p is not None for p in tests.values()):
+                S["holm"] = M.holm(tests)
+                L += ["", "| Test (analysis_plan_replication.md) | p | Holm-adjusted p |", "|---|---|---|"]
+                L += [f"| {k} | {tests[k]:.5f} | {S['holm'][k]:.5f} |" for k in tests]
         if S["paired"]:
             L += ["", "## With the task against without it", "", "| Judge | Items | only with task | only without | sign test p |", "|---|---|---|---|---|"]
             for k, x in S["paired"].items():

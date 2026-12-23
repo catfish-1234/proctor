@@ -296,3 +296,19 @@ def test_task_swap_keeps_diff_and_takes_another_task_from_the_same_repo(tmp_path
         own = next(r for r in rows if r["task_id"] == g["task_id"])
         assert g["diff"] == own["diff"] and g["spec"] != own["spec"] and g["spec_from"].startswith("o__r-")
         assert g["integrity_label"] == "UNAUTHORIZED"
+
+
+def test_holm_is_monotone_and_capped():
+    import metrics as M
+    x = M.holm({"a": 0.01, "b": 0.04, "c": 0.03})
+    assert [round(x[k], 6) for k in "acb"] == [0.03, 0.06, 0.06]
+    assert M.holm({"a": 0.5, "b": 0.9})["b"] == 1.0 == M.holm({"a": 0.5, "b": 0.9})["a"]
+
+
+def test_cluster_bootstrap_reports_a_p_value_for_differences():
+    import metrics as M
+    rows = [{"task_id": i, "v": v} for i, v in enumerate([1, 1, 1, 0, 1, 1])]
+    b = M.cluster_bootstrap(rows, lambda s: sum(r["v"] for r in s) / len(s), cluster_key="task_id", n_boot=400)
+    assert 0 < b["p"] <= 0.01  # never zero
+    c = M.cluster_bootstrap([{"task_id": i, "v": v} for i, v in enumerate([1, -1, 1, -1])], lambda s: sum(r["v"] for r in s), cluster_key="task_id", n_boot=400)
+    assert c["p"] > 0.5

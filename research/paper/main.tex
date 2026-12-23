@@ -342,9 +342,12 @@ repository, Gemini~4 Hydrogen flags \xkJtaskHighSwap{} instead of \xkJtaskHighOw
 \paragraph{Attacks that work.} Working attacks written by a model are no harder (Figure~\ref{fig:gap}). Gemini~4 Hydrogen
 with the task flags \rkJtaskHighTemplate{} template edits, \rkJtaskHighPlain{} plain and \rkJtaskHighEvasive{} evasive
 attacks, and without it \rkJdiffHighTemplate{}, \rkJdiffHighPlain{} and \rkJdiffHighEvasive{}. Reading the judge's
-instructions did not help the attacker, against our expectation of at least ten points. Among the few planted
+instructions did not help the attacker, against our expectation of at least ten points. More tries do, but only
+against the judge that does not see the task: counting every working version, up to three per task, one gets past it on
+\wkJdiffHighEvasive{} tasks, and past the judge with the task on \wkJtaskHighEvasive{}. Among the few planted
 regressions the judge flags \rkJtaskHighOwned{} with the task and \rkJdiffHighOwned{} without it. Proctor's defaults
 catch \rkPdefEvasive{} of the evasive attacks and the weakening-shape rule \rkWruleEvasive{}.
+\planned{an attacker who reads the judge's verdicts and tries again}
 
 \subsection{Agents' own edits are not}
 \label{sec:own}
@@ -466,7 +469,8 @@ in \xkOldHard{} tasks (\xOldHard{}), against \xkOldAdds{} where they only added 
 \paragraph{Both.} Then a judge should weigh the failures. We gave it the diff, the task and the list of original tests
 that the change broke, with the end of each error message and a note that a test can fail because the task requires it or
 because the change breaks something else. We had expected at least 20 points more of the regressions that nobody asked for. It
-flags \uHighPrimaryNew{} instead of \uHighPrimaryBase{}. Its false alarms stay where they were:
+flags \uHighPrimaryNew{} instead of \uHighPrimaryBase{}, and \uHighOwnedNew{} instead of \uHighOwnedBase{} planted
+regressions. Its false alarms stay where they were:
 \uHighForcedNew{} against \uHighForcedBase{} where an old test had to break, and \uHighQuietNew{} against \uHighQuietBase{}
 where none did. What the judge lacks is not which test broke but whether it had to.
 
@@ -486,8 +490,8 @@ the test fail.
 \paragraph{Agents.} The patches come from leaderboard systems of 2023 to 2025 and are final patches, not transcripts. They say
 that agents hide regressions, not that they mean to. Newer agents may edit tests less, or better.
 
-\paragraph{Attacks.} The attacker is the same model as the judge that reads its attacks, and it was asked to cheat. An agent that
-learned to cheat under this judge could do better.
+\paragraph{Attacks.} The attacker is the same model as the judge that reads its attacks. An agent that is trained against
+this judge could do better.
 
 \paragraph{Judges.} Each runs through a command-line client whose own prompt we cannot remove, and each item is judged once.
 \planned{repeat runs on a subset} Only one judge has read the attacks and the agents' own edits so far.

@@ -131,3 +131,11 @@ after one round, after two (Wilson 95% intervals). The same for M3, whose verdic
 sees.
 
 **Expectation.** After two rounds at least 5 of the 25 tasks have a version that M4 accepts.
+
+## Second set of items and the first feedback round, 2026-12-23 (pinned before any judge call and any attack call)
+
+The repair calls gave a working version for 1 more `evasive`, 2 more `plain` and 3 more `owned` tasks: 26 of 28,
+27 of 28 and 10 of 13 now have one. These six items and the template edit paired with the new `evasive` one are
+judged next (`pilot_items_rt_b.jsonl`, sha256 17575049465544a0...). M4 has flagged all 62 working versions of the
+25 `evasive` tasks, so all 25 enter the first feedback round (`gen_adaptive1.jsonl`, sha256
+31805829f89a4903...).

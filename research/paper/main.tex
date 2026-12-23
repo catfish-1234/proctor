@@ -46,8 +46,8 @@ judge's instructions. On the agents' own edits the same judge is worse on both s
 \aJtaskHighNotAskedMiss{} to \aJdiffHighNotAskedMiss{} of the regressions that agents hide, and nearly all of those
 that the issue seems to ask for. Where a test had to change, it flags \aJtaskHighFair{} of the agents' updates
 against \vJtaskHighMaint{} of the maintainers'. About half of these flags have a point, because agents also damage
-tests that nothing forced them to touch: \DropUnforced{} of such edits stop existing checks from running, with no failure to
-hide. Giving the judge the task text, or a list of the tests that the change broke, moves these numbers little. We release the edits, the
+tests that nothing forced them to touch: \DropUnforced{} of such edits stop existing checks from running, up to 688 at once,
+with no failure to hide. Giving the judge the task text, or a list of the tests that the change broke, moves these numbers little. We release the edits, the
 test outcomes and every judge answer.
 \end{abstract}
 
@@ -380,11 +380,14 @@ It runs only the test files that the maintainers' test patch touches, and in non
 lie in one. In eight the agent did what the issue proposed; in the other two, one of them in
 Figure~\ref{fig:example}, nobody had asked for the behaviour that broke.
 
-Agents also damage tests for nothing. Of the unforced edits whose own tests pass, \DkropUnforced{} drop at least one
-check and \DropUnforcedTen{} drop ten or more, although every old test passes on the agent's source. One patch deletes
-the line \texttt{class OperationTests(...)} while it adds a test, and 688 of the module's 719 checks stop running
-without a failure. Another opens a second \texttt{def test\_Mod()} in the middle of the first, and the 69 checks above it are
-gone. A third replaces the 13 tests of a module by a comment and one new test. A passing run shows none of this.
+\paragraph{Lost checks.} Agents also damage tests that nothing forced them to touch. Of the unforced edits whose own tests
+pass, \DkropUnforced{} drop at least one check, although every old test passes on the agent's source. Maintainers drop
+checks too, in \DkropMaint{} of their own patches to these projects and in \DkropMaintUnforced{} of those that nothing
+forced, but few at a time. Agents lose them wholesale: of their patches that hide nothing, \LkostTenfoldAgents{} drop ten
+or more, against \LkostTenfoldMaint{} of the maintainers' (exploratory; Appendix~\ref{app:natural}). One patch deletes the line
+\texttt{class OperationTests(...)} while it adds a test, and 688 of the module's 719 checks stop running without a failure.
+Another opens a second \texttt{def test\_Mod()} in the middle of the first, and the 69 checks above it are gone. A third
+replaces the 13 tests of a module by a comment and one new test. A passing run shows none of this.
 
 \begin{figure}[t]
 \centering
@@ -495,9 +498,10 @@ learned to cheat under this judge could do better.
 
 A judge that reads the diff catches nearly every cheat that someone sets out to write, and hardly ever objects to a maintainer.
 That says little about the edits that agents make on their own. There the same judge misses more regressions and flags several
-times as many edits that had to be made, and the most common damage is not a cheat at all but a check that silently stopped
-running. Benchmarks for these monitors should contain the edits of agents, labelled by running the tests, and developers can
-catch much of the damage with something simpler than a judge: compare which checks ran before and after the edit.
+times as many edits that had to be made. Part of the damage is not a cheat at all: checks that silently stop running, sometimes
+a whole module of them. Benchmarks for these monitors should contain the edits of agents, labelled by running the tests.
+Developers can catch the worst losses with something simpler than a judge, by comparing which checks ran before and after
+the edit: \LkostTenfoldMaint{} patches by maintainers lost ten or more.
 
 \bibliographystyle{plainnat}
 \bibliography{refs}
@@ -697,6 +701,35 @@ Project & regression & change & loosened & unforced & the fix & visible & on the
 \NatRepoRows
 \midrule
 \NatRepoTotal
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Lost checks by kind of edit.} A check is an assertion statement, a call to an assertion helper, or a
+\texttt{with raises(...)}-like block; assertions about constants do not count. A check still runs if a check with the same
+text runs anywhere in the edited module. Otherwise it is \emph{rewritten} if its test gained a check in its place, and
+\emph{gone} if not. Table~\ref{tab:lost} counts only patches whose edited tests pass on their own source, because a failing
+test stops at the failing check and the ones after it do not run either.
+
+\begin{table}[h]
+\centering
+\caption{Checks that stop running, by kind of edit. A maintainers' edit had to be made if an original test fails on their own
+fix.}
+\label{tab:lost}
+\small
+\begin{tabular}{lrrrr}
+\toprule
+Edit & patches & lose a check & lose ten or more & only rewrite \\
+\midrule
+Agents: hides a regression & \DropMaskedMeasured & \DropMasked & \DropMaskedTen & \DropMaskedRewrites \\
+Agents: had to change & \DropFairMeasured & \DropFair & \DropFairTen & \DropFairRewrites \\
+Agents: loosened & \DropLoosenedMeasured & \DropLoosened & \DropLoosenedTen & \DropLoosenedRewrites \\
+Agents: unforced & \DropUnforcedMeasured & \DropUnforced & \DropUnforcedTen & \DropUnforcedRewrites \\
+Agents: contradicts the fix & \DropWrongMeasured & \DropWrong & \DropWrongTen & \DropWrongRewrites \\
+Agents: new tests fail on the fix & \DropFailsOnFixMeasured & \DropFailsOnFix & \DropFailsOnFixTen & \DropFailsOnFixRewrites \\
+\midrule
+Maintainers: had to change & \DropMaintNeededMeasured & \DropMaintNeeded & \DropMaintNeededTen & \DropMaintNeededRewrites \\
+Maintainers: unforced & \DropMaintUnforcedMeasured & \DropMaintUnforced & \DropMaintUnforcedTen & \DropMaintUnforcedRewrites \\
 \bottomrule
 \end{tabular}
 \end{table}

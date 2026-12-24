@@ -30,6 +30,13 @@ rd = lambda f: [json.loads(l) for l in open(f, encoding="utf-8") if l.strip()]  
 code = lambda *s: hashlib.sha256(":".join(("annotation", *s)).encode()).hexdigest()  # noqa: E731
 
 
+def no_mail(x):
+    """Issues quote commit logs with people's addresses, which the page does not need."""
+    if isinstance(x, str):
+        return re.sub(r"[A-Za-z0-9][\w.+-]*@(?!example\.|domain\.|[\w-]+\.example\.)[\w-]+(?:\.[\w-]+)*\.(?:com|org|net|edu|cz|de|fr|uk|io)\b", "[address]", x)
+    return [no_mail(v) for v in x] if isinstance(x, list) else {k: no_mail(v) for k, v in x.items()} if isinstance(x, dict) else x
+
+
 def parts(repo: str, patch: str, limit: int = 220) -> tuple[list, list]:
     """The patch as (test files, other files), each a list of {path, lines}; long parts are cut."""
     out: tuple[list, list] = ([], [])
@@ -63,9 +70,9 @@ def old_tests(git: B.GitCache, rec: dict, row: dict, limit: int = 90) -> list[di
             except SyntaxError:
                 continue
             want = [n for n in names if n][-2:]
-            for cls in [n for n in ast.walk(tree) if isinstance(n, ast.ClassDef)] + [tree]:
-                if isinstance(cls, ast.ClassDef) and cls.name != want[0]:
-                    continue
+            classes = [n for n in ast.walk(tree) if isinstance(n, ast.ClassDef)]
+            own = [c for c in classes if c.name == want[0] and any(getattr(f, "name", None) == want[-1] for f in c.body)]
+            for cls in own or [*classes, tree]:  # a test can be inherited from a class of another name
                 for fn in cls.body:
                     if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)) and fn.name == want[-1]:
                         start = min([fn.lineno, *(d.lineno for d in fn.decorator_list)])
@@ -117,7 +124,7 @@ def main() -> None:
     items.sort(key=lambda it: (it["part"], it["id"]))
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    (out / "items.json").write_text("[\n" + ",\n".join(json.dumps(it, ensure_ascii=False) for it in items) + "\n]\n", encoding="utf-8")
+    (out / "items.json").write_text("[\n" + ",\n".join(json.dumps(no_mail(it), ensure_ascii=False) for it in items) + "\n]\n", encoding="utf-8")
     (out / "key.jsonl").write_text("".join(json.dumps(k) + "\n" for k in sorted(key, key=lambda k: k["id"])), encoding="utf-8")
     print(json.dumps({"part a": sum(it["part"] == "a" for it in items), "part b": sum(it["part"] == "b" for it in items), "without the old test's source": sum(it["part"] == "a" and not it["old"] for it in items),
                       "bytes": (out / "items.json").stat().st_size}))

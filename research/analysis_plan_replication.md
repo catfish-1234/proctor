@@ -88,3 +88,15 @@ Both are measured in the first set too, where they are exploratory.
 Correction, 13:10 the same day, still before any count in the new set: the agents' figure above included
 patches whose edited tests fail, which test 3 leaves out. Without them it is 44 of 287, 12 of which drop ten or
 more.
+
+## Items, 2026-12-23, 22:35 (pinned before any judge call)
+
+Of the 312 patches, 300 ran: 21 hide a regression, 35 edit a test that had to change, 79 are unforced, 12
+contradict the fix, 59 leave a visible failure, and the agent's new tests fail on the maintainers' code in 94.
+All 21 hidden regressions repeated in two more runs. Read against the issue, before any judge call, 10 of them
+are not asked for and 11 seem to be; 7 of the latter are patches for one task (sphinx-8273). No patch is
+written in reverse. After the caps there are 100 items on 80 tasks: 17 hidden regressions (10 not asked for, 7
+asked for), 25 edits to tests that had to change and 58 unforced edits (`pilot_items_lite_nat.jsonl`, sha256
+814567b12aba9557...). The maintainers' side has 82 items (`pilot_items_lite.jsonl`, sha256 2323b2bf7794cc8f...).
+
+With 10 hidden regressions that nobody asked for, test 1 can only succeed if M4 misses at least two of them.

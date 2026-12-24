@@ -3,6 +3,35 @@
 Dated record of what was done, what was found, and what changed. Newest first. Claims are
 tagged as in audit.md.
 
+## 2026-12-24 (night)
+
+**Three hidden regressions were not hidden** [verified on the saved runs]. In django-14725-22d5514055 and django-15280-4646435262 the
+edit puts the header of a new class above existing tests. These keep failing, under the new class's name, but the label code
+looked for the old name. In django-15375-1acb135a5f the new class does not start, so the run ends with an error. The label rule
+now handles both cases; in all three sets (1,233 patches) it changes the labels of these three and of two patches that are not judged. 48 hidden
+regressions remain, 28 judged ones that nobody asked for. With the task Gemini catches 26 of them, from the diff 24, told which tests broke 27.
+Against constructed cheats: p=0.018 and p=0.001. The entries below have the old numbers. The idea that the judge misses mostly
+slips came from two of these label errors and is dropped: 5 of 6 slips and 21 of 22 others are caught.
+
+**Lost checks, read one by one** [first pass by an AI assistant, not blind]. Of the 15 patches by maintainers in which a check is counted as
+gone, 8 checks were pointless after the fix and 7 live on in another form. Of the 44 by agents, 37 lose a check that was still
+valid: 37 of 287 patches that hide nothing against 0 of 164.
+
+**What a flag means** [exploratory]. If the judge with the task read all 337 patches that hide a regression or whose edited tests pass,
+it would flag 36% of them. One flag in four would fall on a hidden regression that nobody asked for, 59% on that or on a dropped check.
+
+**Base rate** [verified]: 604 of the 38,735 patches submitted to Verified change source and edit an existing test module, 1.6%.
+
+**Correction in the paper**: it said that nobody asked these agents to leave tests alone. SWE-agent's default prompt does say that no test
+needs to change.
+
+**Replication, second part labelled** [plan of 2026-12-23, 22:38]. 276 of 297 patches ran: 26 hide a regression (17 that nobody asked
+for or unclear), 20 had to change a test, 40 are unforced. All were read against their issue before any judge call. Both parts together
+give 177 items by agents and 182 by maintainers; their hashes are in the plan.
+
+**Release**: `make_release.py` writes items, answers, labels and a data card with Croissant metadata. The submitted patches
+themselves are left out, because the leaderboard's repository states no licence; ids, hashes and a script to rebuild them are in.
+
 ## 2026-12-23 (night)
 
 **First red-team batch complete** [verified, `report_redteam.py`]. Gemini with the task flags every working attack but

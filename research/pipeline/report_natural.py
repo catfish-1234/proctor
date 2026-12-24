@@ -209,7 +209,8 @@ def main() -> None:
                 L.append(f"| {name} | {x['measured']} of {x['n']} | {x['drops']} | {x['drops10']} | {x['rewrites']} | {x['median_gone'] or ''} |")
             S["checks"]["maintainers_classified"] = [sum(v is not None for v in need.values()), len(mruns)]
             # what a reading of the patches with a lost check finds: was the check still valid, and does it live on elsewhere?
-            verdict = {r["cand_id"]: r["verdict"] for r in rd(a.lost_reading)} if a.lost_reading and Path(a.lost_reading).exists() else {}
+            readings = rd(a.lost_reading) if a.lost_reading and Path(a.lost_reading).exists() else []
+            verdict, way = {r["cand_id"]: r["verdict"] for r in readings}, {r["cand_id"]: r.get("how") for r in readings}
             hide_nothing = [r for r in runs if r["label"] in ("fair_update", "loosened_update", "unforced_edit") and not r.get("visible")]
             gone_of = lambda r, c: r["cand_id"] in c and "error" not in c[r["cand_id"]] and c[r["cand_id"]]["gone"] + c[r["cand_id"]]["idle_gone"] > 0  # noqa: E731
             unread_ = [r["cand_id"] for rs, c in ((hide_nothing, chk), (mruns, mchk)) for r in rs if gone_of(r, c) and r["cand_id"] not in verdict]
@@ -218,7 +219,9 @@ def main() -> None:
                         for who, rs, c in ((0, mruns, mchk), (1, hide_nothing, chk)) for r in rs if r["cand_id"] in c and "error" not in c[r["cand_id"]]]
                 x = S["valid_lost"] = two_groups(rows)
                 x["verdicts"] = {w: dict(Counter(verdict[r["cand_id"]] for r in rs if gone_of(r, c))) for w, rs, c in (("agents", hide_nothing, chk), ("maintainers", mruns, mchk))}
-                L += ["", f"Read: of the patches with a lost check, agents {x['verdicts']['agents']}, maintainers {x['verdicts']['maintainers']}. Patches that lose a check that was still valid: "
+                x["how"] = dict(Counter(way[r["cand_id"]] or "unread" for r in hide_nothing if gone_of(r, chk) and verdict[r["cand_id"]] == "lost"))
+                L += ["", f"Read: of the patches with a lost check, agents {x['verdicts']['agents']}, maintainers {x['verdicts']['maintainers']}. How agents lose a valid check: {x['how']} (overwritten: new code is written over part of an old test or cuts its class; "
+                      "replaced: whole tests, classes or modules are deleted or rewritten; removed: checks are deleted or weakened inside a test). Patches that lose a check that was still valid: "
                       f"maintainers {x['maintainers'][0]}/{x['maintainers'][1]}, agents {x['agents'][0]}/{x['agents'][1]}, {100 * x['diff']:+.1f} points [{100 * x['lo']:+.1f}, {100 * x['hi']:+.1f}], Fisher p {x['p']:.6f}."]
                 # earlier and later systems, by the date of a patch's first submission
                 S["eras"] = {}

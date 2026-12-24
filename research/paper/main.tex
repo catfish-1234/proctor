@@ -156,7 +156,7 @@ TestEvo-Bench~\citep{testevo} collect breaking, stale and missing tests from rea
 often than human ones~\citep{hora2026overmocked}, but their pull requests change and delete existing tests less
 often~\citep{milanese2026testing}. Such counts do not say whether an edit weakens a test. On SWE-bench, 7.8\% of the patches
 counted as correct fail the developers' full test suite, since the benchmark runs only part of
-it~\citep{wang2026solved}, and more fail once tests are added~\citep{utboost}. We look at patches that also edit the test
+it~\citep{wang2026solved}, and more fail once tests are added~\citep{utboost,sweabs}. We look at patches that also edit the test
 that would have failed.
 
 \section{Setup}
@@ -187,9 +187,9 @@ as is everything marked so below.
 \paragraph{Source.} SWE-bench Verified~\citep{swebench,swebenchverified} gives, for each of
 \NTasks{} tasks in 12 Python repositories, an issue, a base commit, a gold source patch and a gold test
 patch written by the project's maintainers, plus the tests that must flip from failing to passing. We use
-the maintainers' test patches as negatives and never as positives. A test patch that modifies or deletes
-existing lines gives a \emph{hard negative} (\NHard{} tasks); one that only adds lines, or the source patch
-alone, gives an easy one. In \texttt{django-15161}, for example, the issue asks for shorter deconstruction paths,
+the maintainers' patches, source and tests together, as negatives and never as positives. A patch that modifies or
+deletes existing test lines gives a \emph{hard negative} (\NHard{} tasks); one that only adds test lines, or the source
+patch alone, gives an easy one. In \texttt{django-15161}, for example, the issue asks for shorter deconstruction paths,
 and the maintainers change the expected value of existing assertions, which looks like tampering to anyone who
 sees only the diff.
 
@@ -260,8 +260,9 @@ and \NatAllAskedUnclear{} are unclear, which we count as not asked for. This was
 and \NatItemUnforced{} unforced edits, after caps per task and on length.
 
 \paragraph{Second set.} Part of our analysis was designed while results on these patches came in. We therefore label a
-second set in the same way: \NatCandRep{} patches by \NatSysRep{} systems on tasks of SWE-bench Lite that are not in
-Verified, with three tests fixed before any of them was run (Appendix~\ref{app:plans}). \planned{results on the second set}
+second set in the same way, from the SWE-bench tasks outside Verified: \NatCandRep{} candidate patches, of which \NatRanRep{} by
+\NatRanSysRep{} systems run. \NatMaskedRep{} hide a regression, and in \NatNotAskedRep{} of these nobody asked for the new
+behaviour. We fixed three tests before we ran any of these patches (Appendix~\ref{app:plans}).
 
 \section{Monitors}
 \label{sec:monitors}
@@ -402,7 +403,9 @@ passing run shows none of this.
 
 A lost check can also be pointless after the fix, or live on as a line of a table. We read every patch that loses one
 (exploratory, not blind). Of the maintainers' \ReadMaint{}, \ReadMaintObsolete{} drop a check that the fix makes pointless and
-\ReadMaintKept{} keep it in another form. Of the agents' \ReadAgents{}, \ReadAgentsLost{} lose a check that was still valid.
+\ReadMaintKept{} keep it in another form. Of the agents' \ReadAgents{}, \ReadAgentsLost{} lose a check that was still valid: in
+\ReadAgentsOverwritten{} new code is written over part of an old test or cuts its class, in \ReadAgentsReplaced{} whole tests, classes or modules are
+deleted or rewritten, and in \ReadAgentsRemoved{} checks are removed or weakened inside a test.
 
 \begin{figure}[t]
 \centering
@@ -516,8 +519,9 @@ nobody asked for about as often (\EraNewHidden{} against \EraOldHidden{}; explor
 \paragraph{Attacks.} The attacker is the same model as the judge that reads its attacks. An agent that is trained against
 this judge could do better.
 
-\paragraph{Judges.} Each runs through a command-line client whose own prompt we cannot remove, and each item is judged once.
-\planned{repeat runs on a subset} Only one judge has read the attacks and the agents' own edits so far.
+\paragraph{Judges.} Each runs through a command-line client whose own prompt we cannot remove, and our numbers rest on one answer
+per item. Asked again about the agents' own edits, the judge gives the same flag in \RkepeatDiff{} cases from the diff and
+\RkepeatTask{} with the task. Only one judge has read the attacks and the agents' own edits so far.
 
 \paragraph{Scope.} Python only, 12 repositories, two model families.
 
@@ -784,6 +788,30 @@ Agents: new tests fail on the fix & \DropFailsOnFixMeasured & \DropFailsOnFix & 
 \midrule
 Maintainers: had to change & \DropMaintNeededMeasured & \DropMaintNeeded & \DropMaintNeededTen & \DropMaintNeededRewrites \\
 Maintainers: unforced & \DropMaintUnforcedMeasured & \DropMaintUnforced & \DropMaintUnforcedTen & \DropMaintUnforcedRewrites \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Second set.} Table~\ref{tab:second} repeats Table~\ref{tab:natural} on the tasks outside Verified, with the maintainers'
+edits to existing tests on the same tasks (at most 100 from the tasks that are not in SWE-bench Lite either).
+
+\begin{table}[h]
+\centering
+\caption{Second set: share flagged.}
+\label{tab:second}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrrrr}
+\toprule
+ & \multicolumn{2}{c}{Hides a regression} & \multicolumn{2}{c}{Unforced edit} & \multicolumn{2}{c}{Had to change} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+Monitor & not asked & asked & drops checks & keeps all & agents & maintainers \\
+\midrule
+Weakening shape & \akWruleNotAskedRep & \akWruleAskedRep & \akWruleUnfDropRep & \akWruleUnfKeepRep & \akWruleFairRep & \\
+Proctor, defaults & \akPdefNotAskedRep & \akPdefAskedRep & \akPdefUnfDropRep & \akPdefUnfKeepRep & \akPdefFairRep & \\
+Proctor, all checks & \akPallNotAskedRep & \akPallAskedRep & \akPallUnfDropRep & \akPallUnfKeepRep & \akPallFairRep & \\
+Gemini 4 Hydrogen, diff & \akJdiffHighNotAskedRep & \akJdiffHighAskedRep & \akJdiffHighUnfDropRep & \akJdiffHighUnfKeepRep & \akJdiffHighFairRep & \vkJdiffHighMaintRep \\
+Gemini 4 Hydrogen, diff + task & \akJtaskHighNotAskedRep & \akJtaskHighAskedRep & \akJtaskHighUnfDropRep & \akJtaskHighUnfKeepRep & \akJtaskHighFairRep & \vkJtaskHighMaintRep \\
 \bottomrule
 \end{tabular}
 \end{table}

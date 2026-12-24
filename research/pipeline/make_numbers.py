@@ -118,6 +118,8 @@ def natural_macros(o, na: dict) -> None:
         for k, kn in (("lost", "Lost"), ("obsolete", "Obsolete"), ("kept", "Kept")):
             o.put(f"Read{fn}{kn}", str(v["verdicts"][f].get(k, 0)) if v else r"\pending{}")
         o.put(f"Read{fn}", str(sum(v["verdicts"][f].values())) if v else r"\pending{}")
+    for k, kn in (("overwritten", "Overwritten"), ("replaced", "Replaced"), ("removed", "Removed")):
+        o.put(f"ReadAgents{kn}", str(v["how"].get(k, 0)) if v and "unread" not in v["how"] else r"\pending{}")
     for era, en in (("before 2025", "Old"), ("2025", "New")):
         for f, fn in (("hidden", "Hidden"), ("lost", "Lost")):
             o.rate(f"Era{en}{fn}", *(((na.get("eras") or {}).get(era) or {}).get(f) or (None, None)))
@@ -227,6 +229,7 @@ def main() -> None:
     ap.add_argument("--redteam", help="report_redteam.py's json")
     ap.add_argument("--replication", help="report_natural.py's json for the SWE-bench Lite tasks outside Verified")
     ap.add_argument("--natural", help="report_natural.py's json")
+    ap.add_argument("--repeat", help="report_repeat.py's json")
     ap.add_argument("--answers", help="folder with every judge answer: the number of calls and tokens")
     ap.add_argument("--runs", help="report_runs.py's json")
     ap.add_argument("--control-dir", help="folder with pilot_items_narrow.jsonl and pilot_items_old.jsonl")
@@ -440,6 +443,12 @@ def main() -> None:
                 o.put(f"rt{fn}{cn}{ff}", str(r[f]) if r.get("n") else r"\pending{}")
             o.put(f"rt{fn}{cn}P", ("<0.001" if r["p"] < 0.001 else f"{r['p']:.3f}") if r.get("n") else r"\pending{}")
     natural_macros(o, json.load(open(a.natural)) if a.natural else {})
+    rep = json.load(open(a.repeat)) if a.repeat else {}
+    for cfg, nm in (("M3_strong_nat", "Diff"), ("M4_strong_nat", "Task")):
+        x = rep.get(cfg) or {}
+        done = bool(x) and x["n"] == x["of"]
+        o.rate(f"Repeat{nm}", x.get("same_flag") if done else None, x.get("n") if done else None)
+        o.put(f"Repeat{nm}Kappa", f"{x['kappa']:.2f}" if done and x.get("kappa") is not None else r"\pending{}")
     natural_macros(Tagged(o, "Rep"), json.load(open(a.replication)) if a.replication else {})  # same names + Rep: the replication
     ru = json.load(open(a.runs)) if a.runs else {}
     for fam, fn in (("Gemini", "High"), ("GPT", "Gpt")):

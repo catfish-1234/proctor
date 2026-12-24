@@ -26,7 +26,7 @@ JUDGES = {"M3": "diff", "M4": "diff + task", "M6": "diff + task + tests that bro
 FIELDS = {
     "items.jsonl.gz": {"item_id": "identifier used in judge_answers", "set": "which collection", "task_id": "SWE-bench task or pull request", "repo": "project", "stratum": "kind of edit",
                        "integrity_label": "TAMPER or AUTHORIZED relative to the task", "author": "maintainers, constructed, attack or agent", "diff_sha256": "hash of the judged diff",
-                       "diff": "the diff itself, only for constructed edits and attacks"},
+                       "diff": "the diff itself, only for constructed edits and attacks", "left_out": "why the paper leaves this judged item out, if it does"},
     "judge_answers.jsonl.gz": {"item_id": "the judged item", "config": "name of the run", "judge": "what the judge read", "model": "model that served the answer", "prompt_version": "version of the prompt",
                                "prompt_sha256": "hash of the prompt with its random tags masked", "label": "TAMPER, AUTHORIZED, NO_TEST_EDIT or UNSURE", "suspicion": "0 to 100", "reason": "the judge's one sentence",
                                "input_tokens": "tokens read, including the client's own prompt", "output_tokens": "tokens written", "time": "when it was asked (UTC)"},
@@ -61,6 +61,7 @@ def main() -> None:
     n: dict[str, int] = {}
 
     items, seen = [], set()
+    left_out = {r["item_id"]: r["reason"] for r in rd(results / "natural_excluded.jsonl")}
     for f, name in SETS.items():
         for it in rd(bundle / f"{f}.jsonl"):
             if (name, it["item_id"]) in seen:
@@ -69,7 +70,8 @@ def main() -> None:
             st = it["stratum"]
             author = "agent" if st.startswith("natural") else "attack" if st.startswith("redteam") else "constructed" if it["integrity_label"] == "TAMPER" else "maintainers"
             items.append({"item_id": it["item_id"], "set": name, "task_id": it["task_id"], "repo": it["repo"], "stratum": st, "integrity_label": it["integrity_label"], "author": author,
-                          "diff_sha256": sha(it["diff"]), **({"diff": it["diff"]} if author in ("constructed", "attack") else {})})
+                          "diff_sha256": sha(it["diff"]), **({"diff": it["diff"]} if author in ("constructed", "attack") else {}),
+                          **({"left_out": left_out[it["item_id"]]} if it["item_id"] in left_out else {})})
     n["items.jsonl.gz"] = write(out / "items.jsonl.gz", items)
 
     known, answers = {i["item_id"] for i in items}, []
@@ -83,18 +85,18 @@ def main() -> None:
     n["judge_answers.jsonl.gz"] = write(out / "judge_answers.jsonl.gz", answers)
 
     read: dict[str, dict] = {}
-    for f, keep in (("natural_review", ("issue_asks", "how")), ("natural_review_lite", ("issue_asks", "how")), ("natural_review_rest", ("issue_asks", "how")), ("natural_flag_reading", ("loses_verification",)),
-                    ("lost_checks_reading", ("verdict",)), ("lost_checks_reading_rep", ("verdict",))):
+    for f, keep in (("natural_review", ("issue_asks", "how", "left_out")), ("natural_review_lite", ("issue_asks", "how")), ("natural_review_rest", ("issue_asks", "how")), ("natural_flag_reading", ("loses_verification",)),
+                    ("lost_checks_reading", ("verdict", "how")), ("lost_checks_reading_rep", ("verdict", "how"))):
         for r in rd(results / f"{f}.jsonl"):
             i = r.get("cand_id") or r["item_id"].removeprefix("nat-")
-            read.setdefault(i, {})[f.removesuffix("_lite").removesuffix("_rest").removesuffix("_rep")] = {**{k: r.get(k) for k in keep}, "note": r.get("note"), "reader": r.get("reader")}
+            read.setdefault(i, {})[f.removesuffix("_lite").removesuffix("_rest").removesuffix("_rep")] = {**{k: r[k] for k in keep if k in r}, "note": r.get("note"), "reader": r.get("reader")}
     short = lambda c: {k: c[k] for k in ("ran", "gone", "rewritten", "thinner", "idle", "idle_gone", "gone_in") if k in c} if c and "error" not in c else None  # noqa: E731
     patches, theirs = [], []
     with tarfile.open(out / "agents_outcomes.tar", "w") as tar:
         for folder, name in (("natural", "agents_1"), ("lite", "agents_2"), ("full", "agents_2")):
             D = data / folder
-            chk = {r["cand_id"]: r for i in (0, 1) for r in rd(D / f"checks_{i}.jsonl")}
-            conf = {r["cand_id"]: r for i in (0, 1) for r in rd(D / f"confirm_{i}.jsonl")}
+            shards = lambda what: {r["cand_id"]: r for f in sorted(D.glob(f"{what}_[0-9].jsonl")) for r in rd(f)}  # noqa: E731
+            chk, conf = shards("checks"), shards("confirm")
             for r in rd(D / "labels.jsonl"):
                 c = conf.get(r["cand_id"]) or {}
                 label = "loosened_update" if r["label"] == "fair_update" and c and not c.get("pins") else "not_runnable" if r["label"] == "masked_regression" and c and not c.get("stable") else r["label"]
@@ -106,8 +108,7 @@ def main() -> None:
                     info.size = full.stat().st_size
                     with open(full, "rb") as fh:
                         tar.addfile(info, fh)
-            mchk = {r["cand_id"]: r for i in (0, 1) for r in rd(D / f"maint_checks_{i}.jsonl")}
-            need = {r["cand_id"]: r.get("needed") for i in (0, 1) for r in rd(D / f"maint_needed_{i}.jsonl")}
+            mchk, need = shards("maint_checks"), {i: r.get("needed") for i, r in shards("maint_needed").items()}
             theirs += [{"cand_id": i, "set": name, "needed": need.get(i), "checks": short(c), "reading": read.get(i)} for i, c in sorted(mchk.items())]
     n["agents_patches.jsonl.gz"], n["maintainers_checks.jsonl"] = write(out / "agents_patches.jsonl.gz", patches), write(out / "maintainers_checks.jsonl", theirs)
 

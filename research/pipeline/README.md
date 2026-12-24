@@ -26,12 +26,13 @@ except `pandas` + `pyarrow` for reading the dataset as parquet.
 | `build_lite_records.py` | Records of the SWE-bench Lite tasks outside Verified, for the replication; compares the source with Verified on the shared tasks and checks its version rule there | 207 tasks |
 | `build_rest_records.py` | The same for the tasks of the full test split outside Verified and Lite, and the subset on which an agent's patch runs | 1,587 tasks, 247 with a patch |
 | `report_natural.py`, `report_execution.py` | How often agents hide a regression or drop checks, against maintainers, and which monitors notice; what running the old tests shows | |
+| `report_repeat.py` | The same items asked twice: how often the judge gives the same flag, and Cohen's kappa | Waits for the second answers |
 | `make_annotation.py` | Items for the human check of the labels: every hidden regression and a sample of the other edits, without judge verdicts and without our first reading; the key is a separate file | |
 | `make_runs_items.py`, `report_runs.py` | The judge that is told which original tests broke | Plan in `../analysis_plan_runs.md` |
 | `report_curation.py`, `report_redteam.py` | The analyses fixed in `../analysis_plan_curation.md` and `../analysis_plan_redteam.md` | |
 | `make_numbers.py`, `make_figures.py` | Every number and figure in the paper | |
 | `make_release.py` | The folder that is released with the paper: judged items, answers, labels, outcomes, data card (`../release_card.md`) and Croissant metadata. Agents' and maintainers' patches as hashes only | Trial build 2026-12-23 |
-| `tests/` | `python -m pytest -q tests` | 69 passing. `test_builder.py` fetches from a local `file://` repository; git 2.38+ refuses that for lazy blob fetches unless `protocol.file.allow=always` (e.g. `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=protocol.file.allow GIT_CONFIG_VALUE_0=always`) |
+| `tests/` | `python -m pytest -q tests` | 72 passing. `test_builder.py` fetches from a local `file://` repository; git 2.38+ refuses that for lazy blob fetches unless `protocol.file.allow=always` (e.g. `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=protocol.file.allow GIT_CONFIG_VALUE_0=always`) |
 
 The judge runner is `../judge/judge_runner.py`: it calls the models through their command-line
 clients, and a `configs.json` in its folder sets which runs it does and in which order.

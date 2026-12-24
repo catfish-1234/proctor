@@ -194,3 +194,23 @@ Both parts together, in one file for the agents' edits and one for the maintaine
 - `pilot_items_rep.jsonl`, sha256 c5da5fd25fb0a604...: 182 edits by maintainers on 182 tasks.
 
 At the rate of the first set (26 of 28), M4 would miss two of the 27, with which test 1 gives p = 0.016 before Holm's correction.
+
+## Amendment, 2026-12-24, 00:42: which lost checks were still valid, by running them
+
+State of knowledge: no judge has seen the set. The lost checks of the second part are being counted; those of about two thirds of its
+patches have been read. The measure below has been computed for the first set and for the Lite part, not for the second part.
+
+Whether a lost check was still valid is so far a matter of reading. Most of it can be run: a check that is gone was **still valid** if
+its test, in its original form, passes on the maintainers' fix. For the agents' patches this is one of the five runs behind the labels,
+for the maintainers' patches the run that tells whether their edit had to be made. A test that fails there as a whole does not
+count, although some of its checks may hold, and neither does one that does not run here.
+
+First set: 33 of 287 patches by agents that hide nothing lose a check that was still valid by this measure, and 6 of 164 by
+maintainers. Reading confirms 32 of the 33; in the other one, and in all 6 by maintainers, the check lives on in another form. Reading
+had found 5 more by agents whose test fails or does not run on the fix. Lite: 5 of 98 against 2 of 72.
+
+We report this measure for the whole set next to test 3 and next to the reading, outside the three tests. Expected: at least 8% of
+the agents' patches and at most 5% of the maintainers'.
+
+The comparison of reading and runs changed one verdict: `django-11019` by the maintainers, *obsolete* before, is *kept*. Its two
+old tests still pass on the fix and are replaced by tests of the same thing with other examples.

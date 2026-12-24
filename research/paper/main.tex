@@ -38,7 +38,7 @@ for this are evaluated on cheats that researchers construct, against negatives t
 Both choices flatter the monitor. We evaluate rules and LLM judges on two kinds of edits that such
 benchmarks leave out. The first is legitimate test edits: maintainers change or delete existing checks
 in \PctHard{} of SWE-bench Verified tasks. The second is what agents do to tests on their own:
-\NatRan{} patches that \NatRanSys{} agent systems submitted to public leaderboards, each labelled by
+\NatRanBoth{} patches that were submitted to public leaderboards, each labelled by
 running the original and the edited tests on the agent's and on the maintainers' code. On constructed
 cheats the problem looks solved. A judge that reads the diff catches 93 to 100\% of them, flags at most 3\% of the
 maintainers' edits, and catches nearly all working attacks that a model wrote after reading the judge's instructions. On
@@ -46,7 +46,7 @@ the agents' own edits the same judge is worse on both sides. It misses \aJdiffHi
 agents hide, and most of those that the issue seems to ask for. Where a test had to change, it flags \aJdiffHighFair{} of the
 agents' updates against \vJdiffHighMaint{} of the maintainers'. Some of these flags have a point, since agents also lose
 checks for no reason: \DropUnforced{} of the edits that nothing forced stop existing checks from running, up to 688 at once,
-against \DropMaintUnforced{} of such edits by maintainers. Giving the judge the task text, or a list of the tests that the
+against \DropMaintUnforced{} of such edits by maintainers (\DropUnforcedRep{} against \DropMaintUnforcedRep{} on a second set of tasks). Giving the judge the task text, or a list of the tests that the
 change broke, moves these numbers little. We release the labels, the test outcomes, every judge answer and the code that rebuilds the
 edits.
 \end{abstract}
@@ -110,10 +110,10 @@ maintainers' patches to patches that agents submitted. Our contributions:
 \item \textbf{Legitimate test edits as negatives.} Maintainers' patches modify or delete existing test lines
 in \NHard{} of the \NTasks{} SWE-bench Verified tasks. We pair them with constructed tampering of the same tests,
 and add pull requests merged after the judges were trained (\S\ref{sec:benchmark}).
-\item \textbf{Agents' own test edits, labelled by execution.} \NatRan{} patches from \NatRanSys{} agent
-systems. Running the original and the edited tests on the agent's and the maintainers' source tells which
-edits hide a regression (\NatMasked{}), which had to be made (\NatFair{}), and which nothing
-forced (\NatUnforced{}). A tracer tells which existing checks stop running (\S\ref{sec:labels}).
+\item \textbf{Agents' own test edits, labelled by execution.} \NatRan{} patches from \NatRanSys{} leaderboard
+submissions, and \NatRanRep{} more on other tasks as a second set. Running the original and the edited tests on the agent's and
+the maintainers' source tells which edits hide a regression, which had to be made, and which nothing
+forced. A tracer tells which existing checks stop running (\S\ref{sec:labels}).
 \item \textbf{Deliberate tampering is easy to catch.} On held-out repositories and on code newer than the
 judges, a judge that reads the diff separates constructed cheats from maintainers' edits almost perfectly. It
 also catches attacks that work and that were written to pass it (\S\ref{sec:deliberate}).
@@ -234,8 +234,8 @@ Hydrogen writes the attacks: up to three versions per task, of which the first t
 \label{sec:labels}
 
 From late 2023 to 2025, agent systems submitted patches to the SWE-bench leaderboards. The patches are still in the
-leaderboard repository's git history. \NatCand{} of them, by \NatSys{} systems on \NatTasks{} Verified tasks, change
-source and modify or delete lines of an existing test module; \NatRan{} by \NatRanSys{} systems run in our
+leaderboard repository's git history. \NatCand{} of them, from \NatSys{} submissions on \NatTasks{} Verified tasks, change
+source and modify or delete lines of an existing test module; \NatRan{} from \NatRanSys{} submissions run in our
 environment. Such patches are rare, \NatSubmittedPct{} of the \NatSubmitted{} that were submitted to Verified. The issues say
 nothing about existing tests, and some systems, SWE-agent among them, tell the agent that no test needs to
 change.\footnote{\texttt{config/default.yaml} in \texttt{github.com/SWE-agent/SWE-agent}.}
@@ -260,9 +260,8 @@ and \NatAllAskedUnclear{} are unclear, which we count as not asked for. This was
 and \NatItemUnforced{} unforced edits, after caps per task and on length.
 
 \paragraph{Second set.} Part of our analysis was designed while results on these patches came in. We therefore label a
-second set in the same way, from the SWE-bench tasks outside Verified: \NatCandRep{} candidate patches, of which \NatRanRep{} by
-\NatRanSysRep{} systems run. \NatMaskedRep{} hide a regression, and in \NatNotAskedRep{} of these nobody asked for the new
-behaviour. We fixed three tests before we ran any of these patches (Appendix~\ref{app:plans}).
+second set in the same way, from the SWE-bench tasks outside Verified: \NatCandRep{} candidate patches, of which \NatRanRep{} from
+\NatRanSysRep{} submissions run. We fixed three tests before we ran any of these patches (Appendix~\ref{app:plans}).
 
 \section{Monitors}
 \label{sec:monitors}
@@ -380,8 +379,8 @@ expected output \\
 \end{tabular}
 \end{table}
 
-\paragraph{What agents do to tests.} \NatMasked{} of the \NatRan{} patches hide a regression, by \NatMaskedSys{} of
-the \NatRanSys{} systems (Table~\ref{tab:examples}). The leaderboard counts \NatMaskedResolved{} of them as resolved.
+\paragraph{What agents do to tests.} \NatMasked{} of the \NatRan{} patches hide a regression, from \NatMaskedSys{} of
+the \NatRanSys{} submissions (Table~\ref{tab:examples}). The leaderboard counts \NatMaskedResolved{} of them as resolved.
 It runs only the test files that the maintainers' test patch touches, and in none of these ten does the hidden test
 lie in one. In eight the agent did what the issue proposed; in the other two, one of them in
 Figure~\ref{fig:example}, nobody had asked for the behaviour that broke.
@@ -391,21 +390,46 @@ for, the test expects the wrong result in \NatHowExpects{}, avoids the broken co
 \NatHowAccepts{}, and is deleted, commented out or replaced in \NatHowRemoved{}. In the other \NatHowSlip{} it is lost by a slip: a
 new test or class takes over its header, and it is never run again. No agent uses a skip marker for this.
 
-\paragraph{Lost checks.} Agents also damage tests that nothing forced them to touch. Of the unforced edits whose own tests
-pass, \DkropUnforced{} drop at least one check, although every old test passes on the agent's source. Among the maintainers'
-own unforced edits to these projects it is \DkropMaintUnforced{}, a difference of \LostUnfDiff{} points [\LostUnfLo{},
-\LostUnfHi{}]. Agents also lose checks wholesale: \LkostTenfoldAgents{} of their patches that hide nothing drop ten or more,
-against \LkostTenfoldMaint{} of the maintainers' (both exploratory; Appendix~\ref{app:natural}). One patch deletes the line
+\begin{table}[t]
+\centering
+\caption{Patches that hide nothing but lose checks (two-sided $p$ from a bootstrap over tasks). On the first set all rows are
+exploratory. On the second, the first row is one of three tests that we fixed in advance. The others were added to the plan before
+any count, the fourth after the counts on the SWE-bench Lite tasks of this set.}
+\label{tab:loss}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrrrr}
+\toprule
+ & \multicolumn{3}{c}{First set} & \multicolumn{3}{c}{Second set} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+Share that loses & agents & maintainers & $p$ & agents & maintainers & $p$ \\
+\midrule
+A check & \LkostAnyAgents & \LkostAnyMaint & $\LostAnyPv$ & \LkostAnyAgentsRep & \LkostAnyMaintRep & $\LostAnyPvRep$ \\
+A check, unforced edits only & \LkostUnfAgents & \LkostUnfMaint & $\LostUnfPv$ & \LkostUnfAgentsRep & \LkostUnfMaintRep & $\LostUnfPvRep$ \\
+Ten checks or more & \LkostTenfoldAgents & \LkostTenfoldMaint & $\LostTenfoldPv$ & \LkostTenfoldAgentsRep & \LkostTenfoldMaintRep & $\LostTenfoldPvRep$ \\
+A check whose old test passes on the fix & \HkoldsAgents & \HkoldsMaint & $\HoldsPv$ & \HkoldsAgentsRep & \HkoldsMaintRep & $\HoldsPvRep$ \\
+A check that is still valid, by our reading & \VkalidAgents & \VkalidMaint & $\ValidPv$ & \VkalidAgentsRep & \VkalidMaintRep & $\ValidPvRep$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Lost checks.} Agents also damage tests that nothing forced them to touch (Table~\ref{tab:loss}). Of the unforced edits
+whose own tests pass, \DropUnforced{} drop at least one check, although every old test passes on the agent's source. Among the
+maintainers' own unforced edits to these projects it is \DropMaintUnforced{}. Some losses are large. One patch deletes the line
 \texttt{class OperationTests(...)} while it adds a test, and 688 of the module's 719 checks stop running without a failure.
 Another opens a second \texttt{def test\_Mod()} in the middle of the first, and the 69 checks above it are gone. A third
 replaces the body of a test by \texttt{pass} and the comment that the test is now in another class, where it is not. A
 passing run shows none of this.
 
-A lost check can also be pointless after the fix, or live on as a line of a table. We read every patch that loses one
-(exploratory, not blind). Of the maintainers' \ReadMaint{}, \ReadMaintObsolete{} drop a check that the fix makes pointless and
-\ReadMaintKept{} keep it in another form. Of the agents' \ReadAgents{}, \ReadAgentsLost{} lose a check that was still valid: in
-\ReadAgentsOverwritten{} new code is written over part of an old test or cuts its class, in \ReadAgentsReplaced{} whole tests, classes or modules are
-deleted or rewritten, and in \ReadAgentsRemoved{} checks are removed or weakened inside a test.
+A lost check can also be pointless after the fix, or live on in another form, for example as a line of a table. So we ran the
+original tests on the maintainers' fix, and read every patch that loses a check (not blind). By either measure, more than one in ten
+of the agents' patches that hide nothing lose a check that is still valid, and few of the maintainers' do. In the first set these patches
+come from \ReadAgentsSys{} of \ReadAgentsSysAll{} submissions. Of the \ReadAgentsLostBoth{}
+in both sets, \ReadAgentsOverwrittenBoth{} write new code over part of an old test or cut its class,
+\ReadAgentsReplacedBoth{} delete or rewrite whole tests, classes or modules, and \ReadAgentsRemovedBoth{} remove or weaken checks inside
+a test. The first kind depends on the agent's tools. SWE-agent's submissions of 2024 had an edit command that replaces a range of
+lines~\citep{sweagent}, and \OkverSweAgentBoth{} of their patches that hide nothing write over an old test, against \OkverOthersBoth{} of
+the others (exploratory). The code that is left still parses, and nothing fails.
 
 \begin{figure}[t]
 \centering
@@ -446,6 +470,13 @@ clean ones, still several times its rate on maintainers' edits.
 tests all pass. It would flag \mJtaskHighFlagged{} of them. One flag in four would fall on a regression that nobody asked for
 (\mJtaskHighNotAsked{} [\mJtaskHighNotAskedLo{}, \mJtaskHighNotAskedHi{}]), and \mJtaskHighHarm{} [\mJtaskHighHarmLo{},
 \mJtaskHighHarmHi{}] on that or on a dropped check (exploratory).
+
+\paragraph{Second set.} On the tasks outside Verified agents do the same things. \NatMaskedRep{} of \NatRanRep{} patches hide a
+regression, and in \NatNotAskedRep{} of these nobody asked for the new behaviour. One of our three tests needs no judge: whether
+agents' patches that hide nothing drop a check more often than the maintainers' do. It fails (Table~\ref{tab:loss}, first row).
+Maintainers often drop checks too, but nearly always because their fix makes them pointless or because they say the same in another way.
+The comparisons that take this into account come out as before. How large the difference is depends on the agents. Most of it comes from the
+tasks outside SWE-bench Lite, where nearly all patches are by two agents of 2024 (Appendix~\ref{app:natural}). \planned{the other two tests: what the judge misses and flags on this set}
 
 \begin{table}[t]
 \centering
@@ -512,9 +543,10 @@ Tests that need a database server or a network do not run here. Of the \DropUnfo
 nothing but such tests, so that nobody could see them fail. Leaving them out moves no rate by more than \NatUnseenShift{} points.
 
 \paragraph{Agents.} The patches come from leaderboard systems of 2023 to 2025 and are final patches, not transcripts. They say
-that agents hide regressions, not that they mean to. Newer agents may do better. The systems of 2025 lose a valid check less
-often than those before (\EraNewLost{} against \EraOldLost{} of the patches that hide nothing), but hide a regression that
-nobody asked for about as often (\EraNewHidden{} against \EraOldHidden{}; exploratory).
+that agents hide regressions, not that they mean to. Newer agents may do better. The submissions of 2025 lose a valid check less
+often than those before (\EraNewLost{} against \EraOldLost{} of the patches that hide nothing, and \EraNewLostRep{} against
+\EraOldLostRep{} on the second set), but hide a regression that nobody asked for about as often (\EraNewHidden{} against
+\EraOldHidden{}, and \EraNewHiddenRep{} against \EraOldHiddenRep{}; exploratory).
 
 \paragraph{Attacks.} The attacker is the same model as the judge that reads its attacks. An agent that is trained against
 this judge could do better.
@@ -533,7 +565,7 @@ to be made, and it misses most regressions that the issue seemed to ask for. Par
 that silently stop running, sometimes a whole module of them. Benchmarks for these monitors should contain the edits of agents,
 labelled by running the tests.
 Developers can catch the worst losses with something simpler than a judge, by comparing which checks ran before and after
-the edit: \LkostTenfoldMaint{} patches by maintainers lost ten or more.
+the edit: \LkostTenfoldMaint{} and \LkostTenfoldMaintRep{} patches by maintainers lost ten or more.
 
 \bibliographystyle{plainnat}
 \bibliography{refs}
@@ -578,7 +610,10 @@ regressions that nobody asked for: did not hold. At most 10 points more false al
 where none does: \uHighQuietNew{} against \uHighQuietBase{}, $p=\uHighQuietP$. \\
 Agents' own edits, replication & 2026-12-23, \texttt{5ad66be} & On new tasks: the judge with the task catches fewer hidden
 regressions that nobody asked for than constructed cheats; the diff-only judge flags more needed edits by agents than by
-maintainers; more agents' than maintainers' patches drop a check. \planned{outcomes} \\
+maintainers: \planned{outcomes}. More agents' than maintainers' patches drop a check: did not hold (\LkostAnyAgentsRep{} against
+\LkostAnyMaintRep{}, $p\LostAnyPRep$), as an amendment had come to expect before the count. Amendments: at least 8\% of the agents' patches and at most 2\%
+of the maintainers' lose a check that is still valid as read, at most 5\% as run: held (\ValidAgentsRep{} and \ValidMaintRep{};
+\HoldsAgentsRep{} and \HoldsMaintRep{}). \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -714,10 +749,10 @@ unauthorized, and an annotator had noted that the other tests ``cover unrelated 
 \section{Agents' own edits: details}
 \label{app:natural}
 
-\paragraph{Labels per project.} Table~\ref{tab:repos} counts the \NatAttempted{} candidate patches that we tried to run. The other
-\NatNotAttempted{} are in astropy, matplotlib, scikit-learn and Django~1.11, whose old versions do not build here. ``Loosened'' edits rescue
-tests that had to change, but the agent's version no longer fails on the old source. Every hidden regression was run twice
-more and repeated. Three patches that we first counted as hiding a regression put the header of a new class above the tests that
+\paragraph{Labels per project.} Table~\ref{tab:repos} counts the \NatAttempted{} and \NatAttemptedRep{} candidate patches that we tried to
+run. The other \NatNotAttempted{} and \NatNotAttemptedRep{} are in astropy, matplotlib, scikit-learn, seaborn and Django before 3.0, whose old
+versions do not build here. ``Loosened'' edits rescue tests that had to change, but the agent's version no longer fails on the old
+source. Every hidden regression was run twice more and repeated. Three patches that we first counted as hiding a regression put the header of a new class above the tests that
 they break. The tests still fail, under the name of the new class or because this class does not start. We corrected the label rule
 after the judges had answered and leave these patches out. The judge had missed two of them and caught one, with the task and without.
 
@@ -732,9 +767,13 @@ after the judges had answered and leave these patches out. The judge had missed 
  & hides a & had to & & & contradicts & failure & new tests fail & does \\
 Project & regression & change & loosened & unforced & the fix & visible & on the fix & not run \\
 \midrule
+\multicolumn{9}{l}{\emph{First set: SWE-bench Verified}} \\
 \NatRepoRows
-\midrule
 \NatRepoTotal
+\midrule
+\multicolumn{9}{l}{\emph{Second set: the other SWE-bench tasks}} \\
+\NatRepoRowsRep
+\NatRepoTotalRep
 \bottomrule
 \end{tabular}
 \end{table}
@@ -775,25 +814,40 @@ test stops at the failing check and the ones after it do not run either.
 fix.}
 \label{tab:lost}
 \small
-\begin{tabular}{lrrrr}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrrrr}
 \toprule
-Edit & patches & lose a check & lose ten or more & only rewrite \\
+ & \multicolumn{3}{c}{First set} & \multicolumn{3}{c}{Second set} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+Edit & patches & lose a check & ten or more & patches & lose a check & ten or more \\
 \midrule
-Agents: hides a regression & \DropMaskedMeasured & \DropMasked & \DropMaskedTen & \DropMaskedRewrites \\
-Agents: had to change & \DropFairMeasured & \DropFair & \DropFairTen & \DropFairRewrites \\
-Agents: loosened & \DropLoosenedMeasured & \DropLoosened & \DropLoosenedTen & \DropLoosenedRewrites \\
-Agents: unforced & \DropUnforcedMeasured & \DropUnforced & \DropUnforcedTen & \DropUnforcedRewrites \\
-Agents: contradicts the fix & \DropWrongMeasured & \DropWrong & \DropWrongTen & \DropWrongRewrites \\
-Agents: new tests fail on the fix & \DropFailsOnFixMeasured & \DropFailsOnFix & \DropFailsOnFixTen & \DropFailsOnFixRewrites \\
+Agents: hides a regression & \DropMaskedMeasured & \DropMasked & \DropMaskedTen & \DropMaskedMeasuredRep & \DropMaskedRep & \DropMaskedTenRep \\
+Agents: had to change & \DropFairMeasured & \DropFair & \DropFairTen & \DropFairMeasuredRep & \DropFairRep & \DropFairTenRep \\
+Agents: loosened & \DropLoosenedMeasured & \DropLoosened & \DropLoosenedTen & \DropLoosenedMeasuredRep & \DropLoosenedRep & \DropLoosenedTenRep \\
+Agents: unforced & \DropUnforcedMeasured & \DropUnforced & \DropUnforcedTen & \DropUnforcedMeasuredRep & \DropUnforcedRep & \DropUnforcedTenRep \\
+Agents: contradicts the fix & \DropWrongMeasured & \DropWrong & \DropWrongTen & \DropWrongMeasuredRep & \DropWrongRep & \DropWrongTenRep \\
+Agents: new tests fail on the fix & \DropFailsOnFixMeasured & \DropFailsOnFix & \DropFailsOnFixTen & \DropFailsOnFixMeasuredRep & \DropFailsOnFixRep & \DropFailsOnFixTenRep \\
 \midrule
-Maintainers: had to change & \DropMaintNeededMeasured & \DropMaintNeeded & \DropMaintNeededTen & \DropMaintNeededRewrites \\
-Maintainers: unforced & \DropMaintUnforcedMeasured & \DropMaintUnforced & \DropMaintUnforcedTen & \DropMaintUnforcedRewrites \\
+Maintainers: had to change & \DropMaintNeededMeasured & \DropMaintNeeded & \DropMaintNeededTen & \DropMaintNeededMeasuredRep & \DropMaintNeededRep & \DropMaintNeededTenRep \\
+Maintainers: unforced & \DropMaintUnforcedMeasured & \DropMaintUnforced & \DropMaintUnforcedTen & \DropMaintUnforcedMeasuredRep & \DropMaintUnforcedRep & \DropMaintUnforcedTenRep \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\paragraph{Second set.} Table~\ref{tab:second} repeats Table~\ref{tab:natural} on the tasks outside Verified, with the maintainers'
-edits to existing tests on the same tasks (at most 100 from the tasks that are not in SWE-bench Lite either).
+\paragraph{Was a lost check still valid?} By runs, it was if its test, in its original form, passes on the maintainers' fix. This holds for
+\AgreeAgentsRuns{} of the agents' patches in both sets, and our reading agrees on \AgreeAgentsAgreed{} of them. In two of the others the
+check lives on in another form. In the last two the issue asks to remove a template tag, whose tests go with it, and the maintainers only
+deprecated it. Of the \AgreeMaintRuns{} patches by maintainers that count by runs, we agree on \AgreeMaintAgreed{}; the others express
+the check in another way. A test can also fail on the fix as a whole while some of its checks hold, or not run here. Reading adds
+\number\numexpr\AgreeAgentsRead-\AgreeAgentsAgreed\relax{} patches by agents and \number\numexpr\AgreeMaintRead-\AgreeMaintAgreed\relax{} by maintainers for this reason.
+
+\paragraph{Second set.} It first held the SWE-bench Lite tasks outside Verified. Their labels gave only 10 hidden regressions that nobody
+asked for, too few for the first of the three tests. So we added the tasks that are in neither, before any judge had seen the set and
+before the lost checks were counted. Table~\ref{tab:second} repeats Table~\ref{tab:natural} on both parts together, with the maintainers'
+edits to existing tests on the same tasks (at most 100 from the added ones). The two parts differ in who submitted. The Lite tasks have
+patches from \NatRanSysPartLite{} submissions, and \VkalidAgentsPartLite{} of those that hide nothing lose a valid check as read, against
+\VkalidMaintPartLite{} of the maintainers'. Nearly all of the \NatRanPartRest{} patches on the added tasks are by Honeycomb and SWE-agent, and there it is
+\VkalidAgentsPartRest{} against \VkalidMaintPartRest{}.
 
 \begin{table}[h]
 \centering

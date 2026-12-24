@@ -3,6 +3,26 @@
 Dated record of what was done, what was found, and what changed. Newest first. Claims are
 tagged as in audit.md.
 
+## 2026-12-24
+
+**Second set: every count that needs no judge is done** [verified, `report_natural.py` on both parts; plan section of 12:38]. 576 patches ran, 47 hide
+a regression (27 that nobody asked for or unclear). Agents' patches that hide nothing drop a check in 29 of 153 cases, maintainers' in 28 of 223:
++6.4 points, p=0.11. This was test 3, and it fails, as the plan had come to expect. What counts is whether the check was still valid. By running
+the old tests on the maintainers' fix it is 23 of 153 against 7 of 223, by reading 22 against 3, and among unforced edits 20 of 101 against 2 of 97
+(all p<0.001). In the first set it was 33 of 287 against 6 of 164, 37 against 0, and 36 of 145 against 6 of 101.
+
+**The difference depends on the agents** [verified]. On the Lite tasks of the second set there is hardly one (5 of 98 against 1 of 72 as read). It
+comes from the added tasks, where nearly all patches are by Honeycomb and SWE-agent (17 of 55 against 2 of 151). In the first set, 19 of 44
+submissions lose a valid check.
+
+**Half of the valid checks are lost by writing over them** [exploratory]. In 28 of 59 patches of both sets new code replaces part of an old test or cuts
+its class. SWE-agent's submissions of 2024, whose edit command replaced a range of lines, do this in 14 of 58 patches that hide nothing, all
+others in 14 of 382.
+
+**Renamed test modules** are now followed when lost checks are counted; two patches of the second set rename one, and one count changes (43 to 0).
+
+**Paper**: a table with both sets for lost checks, the outcome of test 3, how the two parts of the second set differ.
+
 ## 2026-12-24 (night)
 
 **Three hidden regressions were not hidden** [verified on the saved runs]. In django-14725-22d5514055 and django-15280-4646435262 the

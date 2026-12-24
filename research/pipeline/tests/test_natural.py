@@ -158,3 +158,12 @@ def test_a_test_that_moved_to_another_class_counts_where_it_is_now():
     # pytest's names
     assert N.outcome({"tests": {"a/test_b.py::New::test_x": {"outcome": "failed"}}}, "a/test_b.py::test_x", known={"a/test_b.py::test_x"}) == "failed"
     assert N.outcome({"tests": {"a/test_c.py::New::test_x": {"outcome": "failed"}}}, "a/test_b.py::test_x", known=set()) == "gone"
+
+
+def test_how_an_original_test_did_by_the_tracers_name():
+    run = {"tests": {"queries.test_x.A.test_one": {"outcome": "passed"}, "queries.test_x.B.test_two": {"outcome": "passed"}, "queries.test_x.C.test_two": {"outcome": "failed"},
+                     "pkg/tests/test_y.py::test_one": {"outcome": "failed"}, "pkg/tests/test_y.py::C::test_three": {"outcome": "skipped"}}}
+    assert N.of_original(run, "tests/queries/test_x.py::A.test_one") == "passed"
+    assert N.of_original(run, "tests/queries/test_x.py::Mixin.test_two") == "failed"  # defined in Mixin, run in B and C, fails in C
+    assert N.of_original(run, "pkg/tests/test_y.py::test_one") == "failed" and N.of_original(run, "pkg/tests/test_y.py::C.test_three") == "skipped"
+    assert N.of_original(run, "tests/queries/test_x.py::A.helper") == "unknown" and N.of_original(run, "tests/queries/test_z.py::A.test_one") == "unknown"

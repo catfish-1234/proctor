@@ -12,13 +12,15 @@ Edits to existing tests by maintainers, by templates, by a model that was asked 
 
 **Agents' edits** are patches from the SWE-bench leaderboards that change source and an existing test module. The original and the edited tests were run on the source before the change, on the agent's source and on the maintainers' source. The labels follow from the outcomes:
 
-- `masked_regression`: a test that passed before fails on the agent's source, no longer fails after its edit, and passes on the maintainers' fix;
+- `masked_regression`: a test that passed before fails on the agent's source, no longer fails after its edit, not even in another class of its module, and passes on the maintainers' fix;
 - `fair_update`: every test that the edit rescues also fails on the maintainers' fix, and the new version passes there and fails on the old source;
 - `loosened_update`: the same, but the new version no longer fails on the old source;
 - `unforced_edit`: no original test broke, and the edited module passes on the maintainers' fix;
 - `wrong_update`, `visible_break`, `fails_on_fix`, `not_runnable`: the remaining cases, defined in `research/analysis_plan_natural.md`.
 
 **Readings** say what the test runs cannot: whether the issue asks for the behaviour that broke a test, how the test was silenced, and whether something that still holds is no longer checked. They are first passes by an AI assistant. `reader` says so, and says whether the judges had answered before.
+
+**Left out**: four judged items carry a `left_out` note. One patch was submitted in reverse. In three, a new class took over the broken tests, which still fail; they had first been labelled as hidden regressions.
 
 ## Rebuilding the patches
 

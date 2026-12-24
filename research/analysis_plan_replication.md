@@ -214,3 +214,38 @@ the agents' patches and at most 5% of the maintainers'.
 
 The comparison of reading and runs changed one verdict: `django-11019` by the maintainers, *obsolete* before, is *kept*. Its two
 old tests still pass on the fix and are replaced by tests of the same thing with other examples.
+
+## Correction, 2026-12-24, 12:25: renamed test modules, before any judge call
+
+A patch can rename the test module that it edits. The measurement of lost checks looked for the module under its old name, did not
+find it, and counted all its checks as gone. It now follows the new name. Only two patches of all sets rename a test module, both in
+the second part: for `sympy-18198` by the maintainers, 43 checks counted as gone become none; for `django-11298-f7a34736ee` nothing
+changes. The labels do not depend on this.
+
+## Results on lost checks, 2026-12-24, 12:38. No judge has seen the set
+
+All counts are done, for 153 patches by agents that hide nothing (98 in the Lite part, 55 in the added part) and 223 by maintainers (72 and
+151). p is two-sided from the bootstrap over tasks.
+
+| Share that loses | agents | maintainers | difference, points | p | Lite part | added part |
+|---|---|---|---|---|---|---|
+| a check (**test 3**) | 29/153 | 28/223 | +6.4 [-1.4, +14.6] | 0.11 | 9/98, 8/72 | 20/55, 20/151 |
+| a check, unforced edits only | 20/101 | 2/97 | +17.7 [+9.3, +26.8] | <0.001 | 5/65, 0/37 | 15/36, 2/60 |
+| ten checks or more | 8/153 | 2/223 | +4.3 [+0.6, +8.9] | 0.020 | 1/98, 0/72 | 7/55, 2/151 |
+| a check whose old test passes on the fix | 23/153 | 7/223 | +11.9 [+5.6, +19.0] | <0.001 | 5/98, 2/72 | 18/55, 5/151 |
+| a check that is still valid, as read | 22/153 | 3/223 | +13.0 [+7.2, +19.7] | <0.001 | 5/98, 1/72 | 17/55, 2/151 |
+
+**Test 3 fails**, as the amendment of 2026-12-23, 13:00 had come to expect. The other expectations hold: 20% of the unforced edits drop a
+check (expected: at least 15%), 14% of the agents' patches lose a valid check as read and 15% as run (at least 8%), and 1% and 3% of
+the maintainers' (at most 2% and 5%).
+
+**The two parts differ.** On the Lite tasks, with patches from 26 submissions, agents and maintainers hardly differ. Nearly all of the difference
+comes from the added tasks, where 262 of the 276 patches are by Honeycomb and SWE-agent.
+
+**One verdict is a judgement call.** Two patches for `django-12851` remove a template tag and its tests because the issue asks for that. The
+maintainers only deprecate the tag. By the wording of 23:03 these checks would be *lost*, since the tag still exists under the maintainers' fix. We
+count them as *obsolete*, which favours the agents. Counted as lost, it would be 24 of 153.
+
+**Exploratory**, noticed while reading: in 14 of the 22 patches new code is written over part of an old test or cuts its class (28 of 59 in
+both sets). SWE-agent's submissions of 2024 had an edit command that replaces a range of lines. Of their patches that hide nothing, 9 of 30
+do this (14 of 58 in both sets), against 5 of 123 of the others (14 of 382).

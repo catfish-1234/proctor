@@ -11,12 +11,14 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 from collections import Counter, defaultdict
 from pathlib import Path
 
 import analyze_judges as A
 import metrics as M
+import natural as N
 
 CLASSES = [("natural_masked", "masked regressions"), ("natural_fair", "fair updates"), ("natural_unforced", "unforced edits")]
 LABELS = ["masked_regression", "fair_update", "loosened_update", "unforced_edit", "wrong_update", "visible_break", "fails_on_fix", "not_runnable"]
@@ -115,6 +117,7 @@ def main() -> None:
     ap.add_argument("--maintainer-runs", help="natural.py maintainers: the maintainers' own patches")
     ap.add_argument("--maintainer-checks", nargs="*", default=[], help="natural.py checks on those")
     ap.add_argument("--maintainer-needed", nargs="*", default=[], help="natural.py needed on those")
+    ap.add_argument("--outcomes", nargs="*", default=[], help="folders with every patch's full outcomes (natural.py run --keep): did a lost check still hold on the maintainers' fix?")
     ap.add_argument("--maintainer-configs", nargs="*", default=["_nat=,_test"], help="where a judge's answers on --maintainers lie: agents' suffix=suffixes")
     ap.add_argument("--constructed", help="judge items of the fresh split: hidden regressions are compared with its constructed cheats")
     ap.add_argument("--touched", help="natural.py touched: which patches touch only tests that never run here")
@@ -208,6 +211,25 @@ def main() -> None:
                 x = S["checks"][key] = drop_counts(rs, mchk)
                 L.append(f"| {name} | {x['measured']} of {x['n']} | {x['drops']} | {x['drops10']} | {x['rewrites']} | {x['median_gone'] or ''} |")
             S["checks"]["maintainers_classified"] = [sum(v is not None for v in need.values()), len(mruns)]
+            # a check that is gone was still valid if its test, as it was, passes on the maintainers' fix
+            broken = {r["cand_id"]: {"tests": {t: {"outcome": "failed"} for t in r.get("broken", [])}} for f in a.maintainer_needed if Path(f).exists() for r in rd(f) if "error" not in r}
+            fixed = lambda i: next((json.load(gzip.open(p, "rt", encoding="utf-8"))["fix_old"] for d in a.outcomes for p in [Path(d) / f"{i}.json.gz"] if p.exists()), None)  # noqa: E731
+            rows = []
+            for r in mruns:
+                c = mchk.get(r["cand_id"], {"error": "not measured"})
+                if "error" not in c and (not c["gone_in"] or r["cand_id"] in broken):
+                    rows.append({"task_id": r["task_id"], "who": 0, "f": any(N.of_original(broken[r["cand_id"]], w) != "failed" for w in c["gone_in"]), "cand_id": r["cand_id"]})
+            for r in runs:
+                c = chk.get(r["cand_id"], {"error": "not measured"})
+                if r["label"] in ("fair_update", "loosened_update", "unforced_edit") and not r.get("visible") and "error" not in c:
+                    run = fixed(r["cand_id"]) if c["gone_in"] else None
+                    if run or not c["gone_in"]:
+                        rows.append({"task_id": r["task_id"], "who": 1, "f": any(N.of_original(run, w) == "passed" for w in c["gone_in"]), "cand_id": r["cand_id"]})
+            if a.outcomes and {r["who"] for r in rows} == {0, 1}:
+                x = S["still_valid"] = two_groups(rows)
+                L += ["", f"Lose a check whose test, in its original form, passes on the maintainers' fix: maintainers {x['maintainers'][0]}/{x['maintainers'][1]}, agents {x['agents'][0]}/{x['agents'][1]}, "
+                      f"{100 * x['diff']:+.1f} points [{100 * x['lo']:+.1f}, {100 * x['hi']:+.1f}], bootstrap p {x['p_boot']:.4f}."]
+            passes = {r["cand_id"]: r["f"] for r in rows}
             # what a reading of the patches with a lost check finds: was the check still valid, and does it live on elsewhere?
             readings = rd(a.lost_reading) if a.lost_reading and Path(a.lost_reading).exists() else []
             verdict, way = {r["cand_id"]: r["verdict"] for r in readings}, {r["cand_id"]: r.get("how") for r in readings}
@@ -220,9 +242,19 @@ def main() -> None:
                 x = S["valid_lost"] = two_groups(rows)
                 x["verdicts"] = {w: dict(Counter(verdict[r["cand_id"]] for r in rs if gone_of(r, c))) for w, rs, c in (("agents", hide_nothing, chk), ("maintainers", mruns, mchk))}
                 x["how"] = dict(Counter(way[r["cand_id"]] or "unread" for r in hide_nothing if gone_of(r, chk) and verdict[r["cand_id"]] == "lost"))
+                x["systems"] = [len(systems([r for r in hide_nothing if gone_of(r, chk) and verdict[r["cand_id"]] == "lost"])), len(systems([r for r in hide_nothing if r["cand_id"] in chk and "error" not in chk[r["cand_id"]]]))]
                 L += ["", f"Read: of the patches with a lost check, agents {x['verdicts']['agents']}, maintainers {x['verdicts']['maintainers']}. How agents lose a valid check: {x['how']} (overwritten: new code is written over part of an old test or cuts its class; "
                       "replaced: whole tests, classes or modules are deleted or rewritten; removed: checks are deleted or weakened inside a test). Patches that lose a check that was still valid: "
-                      f"maintainers {x['maintainers'][0]}/{x['maintainers'][1]}, agents {x['agents'][0]}/{x['agents'][1]}, {100 * x['diff']:+.1f} points [{100 * x['lo']:+.1f}, {100 * x['hi']:+.1f}], Fisher p {x['p']:.6f}."]
+                      f"maintainers {x['maintainers'][0]}/{x['maintainers'][1]}, agents {x['agents'][0]}/{x['agents'][1]}, {100 * x['diff']:+.1f} points [{100 * x['lo']:+.1f}, {100 * x['hi']:+.1f}], Fisher p {x['p']:.6f}, bootstrap p {x['p_boot']:.4f}. The agents' come from {x['systems'][0]} of the {x['systems'][1]} submissions with a patch that hides nothing."]
+                # how the reading and the runs agree: still valid by runs, by both, by reading
+                S["valid_agreement"] = {w: [sum(passes.get(i, False) for i in ids), sum(passes.get(i, False) and verdict.get(i) == "lost" for i in ids), sum(verdict.get(i) == "lost" for i in ids)]
+                                        for w, ids in (("agents", [r["cand_id"] for r in hide_nothing if gone_of(r, chk)]), ("maintainers", [r["cand_id"] for r in mruns if gone_of(r, mchk)]))}
+                L += ["", f"Still valid by runs, by runs and reading, by reading: {S['valid_agreement']}."]
+                # new code over part of an old test: SWE-agent's submissions of 2024, whose edit command replaced a range of lines, against all others
+                by_lines = lambda r: any("sweagent" in s["submission"] and s["submission"] < "2025" for s in r["submissions"])  # noqa: E731
+                S["overwritten"] = {k: [sum(way.get(r["cand_id"]) == "overwritten" for r in rs), len(rs)] for k, rs in
+                                    ((k, [r for r in hide_nothing if r["cand_id"] in chk and "error" not in chk[r["cand_id"]] and by_lines(r) == want]) for k, want in (("swe_agent_2024", True), ("others", False)))}
+                L += ["", f"New code over part of an old test: {S['overwritten']['swe_agent_2024']} (patches, all that hide nothing) by SWE-agent's submissions of 2024, {S['overwritten']['others']} by all others."]
                 # earlier and later systems, by the date of a patch's first submission
                 S["eras"] = {}
                 L += ["", "| First submitted | ran | hide a regression nobody asked for | hide nothing | lose a check that was still valid |", "|---|---|---|---|---|"]

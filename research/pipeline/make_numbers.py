@@ -90,6 +90,11 @@ class Tagged:
         self.out.rate(prefix + self.tag, k, n)
 
 
+def small(p: float) -> str:
+    """A p value for the text, with its relation: =0.019, <0.001."""
+    return "<0.001" if p < 0.001 else f"={p:.2f}" if p >= 0.1 else f"={p:.3f}"
+
+
 def natural_macros(o, na: dict) -> None:
     """Agents' own edits (report_natural.py's json)."""
     lab = na.get("labels") or {}
@@ -114,12 +119,23 @@ def natural_macros(o, na: dict) -> None:
     o.put("NatNotAsked", str(sum(by_how.values())) if by_how and "unread" not in by_how else r"\pending{}")
     v = na.get("valid_lost") or {}
     for f, fn in (("maintainers", "Maint"), ("agents", "Agents")):
-        o.rate(f"Valid{fn}", *(v.get(f) or (None, None)))
         for k, kn in (("lost", "Lost"), ("obsolete", "Obsolete"), ("kept", "Kept")):
             o.put(f"Read{fn}{kn}", str(v["verdicts"][f].get(k, 0)) if v else r"\pending{}")
         o.put(f"Read{fn}", str(sum(v["verdicts"][f].values())) if v else r"\pending{}")
     for k, kn in (("overwritten", "Overwritten"), ("replaced", "Replaced"), ("removed", "Removed")):
         o.put(f"ReadAgents{kn}", str(v["how"].get(k, 0)) if v and "unread" not in v["how"] else r"\pending{}")
+    o.put("ReadAgentsSys", str(v["systems"][0]) if v else r"\pending{}")
+    o.put("ReadAgentsSysAll", str(v["systems"][1]) if v else r"\pending{}")
+    for f, fn in (("swe_agent_2024", "SweAgent"), ("others", "Others")):
+        o.rate(f"Over{fn}", *((na.get("overwritten") or {}).get(f) or (None, None)))
+    for key, kn in (("still_valid", "Holds"), ("valid_lost", "Valid")):
+        x = na.get(key) or {}
+        for f, fn in (("maintainers", "Maint"), ("agents", "Agents")):
+            o.rate(f"{kn}{fn}", *(x.get(f) or (None, None)))
+        for f, fn in (("diff", "Diff"), ("lo", "Lo"), ("hi", "Hi")):
+            o.put(f"{kn}{fn}", f"{100 * x[f]:+.1f}" if x else r"\pending{}")
+        o.put(f"{kn}P", small(x["p_boot"]) if x else r"\pending{}")
+        o.put(f"{kn}Pv", small(x["p_boot"]).lstrip("=") if x else r"\pending{}")
     for era, en in (("before 2025", "Old"), ("2025", "New")):
         for f, fn in (("hidden", "Hidden"), ("lost", "Lost")):
             o.rate(f"Era{en}{fn}", *(((na.get("eras") or {}).get(era) or {}).get(f) or (None, None)))
@@ -158,7 +174,8 @@ def natural_macros(o, na: dict) -> None:
             o.rate(f"Lost{kn}{fn}", *(y.get(f) or (None, None)))
         for f, fn in (("diff", "Diff"), ("lo", "Lo"), ("hi", "Hi")):
             o.put(f"Lost{kn}{fn}", f"{100 * y[f]:+.1f}" if y else r"\pending{}")
-        o.put(f"Lost{kn}P", ("<0.001" if y["p_boot"] < 0.001 else f"{y['p_boot']:.3f}") if y else r"\pending{}")
+        o.put(f"Lost{kn}P", small(y["p_boot"]) if y else r"\pending{}")
+        o.put(f"Lost{kn}Pv", small(y["p_boot"]).lstrip("=") if y else r"\pending{}")
     for key, mn in (("Weakening-shape rule", "Wrule"), ("Proctor, defaults", "Pdef"), ("Proctor, all checks", "Pall"), ("Gemini, diff only", "JdiffHigh"),
                     ("Gemini, diff + task", "JtaskHigh"), ("Gemini, diff + task + broken tests", "JrunsHigh"), ("GPT, diff only", "JdiffGpt"),
                     ("GPT, diff + task", "JtaskGpt"), ("GPT, diff + task + broken tests", "JrunsGpt")):
@@ -228,6 +245,7 @@ def main() -> None:
     ap.add_argument("--execution", help="report_execution.py's json")
     ap.add_argument("--redteam", help="report_redteam.py's json")
     ap.add_argument("--replication", help="report_natural.py's json for the SWE-bench Lite tasks outside Verified")
+    ap.add_argument("--replication-parts", nargs=2, help="the same for its two parts: the Lite tasks and the rest of SWE-bench")
     ap.add_argument("--natural", help="report_natural.py's json")
     ap.add_argument("--repeat", help="report_repeat.py's json")
     ap.add_argument("--answers", help="folder with every judge answer: the number of calls and tokens")
@@ -449,7 +467,23 @@ def main() -> None:
         done = bool(x) and x["n"] == x["of"]
         o.rate(f"Repeat{nm}", x.get("same_flag") if done else None, x.get("n") if done else None)
         o.put(f"Repeat{nm}Kappa", f"{x['kappa']:.2f}" if done and x.get("kappa") is not None else r"\pending{}")
-    natural_macros(Tagged(o, "Rep"), json.load(open(a.replication)) if a.replication else {})  # same names + Rep: the replication
+    second = json.load(open(a.replication)) if a.replication else {}
+    natural_macros(Tagged(o, "Rep"), second)  # same names + Rep: the replication
+    for i, tag in enumerate(("PartLite", "PartRest")):
+        natural_macros(Tagged(o, tag), json.load(open(a.replication_parts[i])) if a.replication_parts else {})
+    first = json.load(open(a.natural)) if a.natural else {}
+    done = bool(first.get("overwritten")) and bool(second.get("overwritten"))
+    for f, fn in (("swe_agent_2024", "SweAgent"), ("others", "Others")):
+        o.rate(f"Over{fn}Both", *([x + y for x, y in zip(first["overwritten"][f], second["overwritten"][f])] if done else (None, None)))
+    done = all(x.get("valid_lost") and "unread" not in x["valid_lost"]["how"] for x in (first, second))
+    for k, kn in (("overwritten", "Overwritten"), ("replaced", "Replaced"), ("removed", "Removed")):
+        o.put(f"ReadAgents{kn}Both", str(sum(x["valid_lost"]["how"].get(k, 0) for x in (first, second))) if done else r"\pending{}")
+    o.put("ReadAgentsLostBoth", str(sum(sum(x["valid_lost"]["how"].values()) for x in (first, second))) if done else r"\pending{}")
+    done = all(x.get("valid_agreement") for x in (first, second))
+    for w, wn in (("agents", "Agents"), ("maintainers", "Maint")):
+        for k, kn in enumerate(("Runs", "Agreed", "Read")):
+            o.put(f"Agree{wn}{kn}", str(sum(x["valid_agreement"][w][k] for x in (first, second))) if done else r"\pending{}")
+    o.put("NatRanBoth", f"{first['ran'] + second['ran']:,}".replace(",", "{,}") if first and second else r"\pending{}")
     ru = json.load(open(a.runs)) if a.runs else {}
     for fam, fn in (("Gemini", "High"), ("GPT", "Gpt")):
         for key, kn in (("primary", "Primary"), ("asked", "Asked"), ("false_alarms", "Forced"), ("false_alarms_natural", "ForcedAgents"), ("false_alarms_fresh", "ForcedMaint"),

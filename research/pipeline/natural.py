@@ -418,6 +418,18 @@ def _module_and_name(test: str) -> tuple[str, str]:
     return ".".join(parts[:-2]), parts[-1]
 
 
+def of_original(run: dict, where: str) -> str:
+    """How a test did in a run, given the tracer's name for it (path::Class.test): passed, failed, skipped or unknown. A test that
+    is defined in one class and run in others counts by its name in the module, as failed if it fails in any of them."""
+    path, _, qual = where.partition("::")
+    module, name = path.removesuffix(".py").replace("/", ".").removeprefix("tests."), qual.split(".")[-1]  # Django's runner starts in tests/
+    for t in (f"{path}::{qual.replace('.', '::')}", f"{module}.{qual}"):
+        if t in run["tests"]:
+            return outcome(run, t)
+    seen = {outcome(run, t) for t in run["tests"] if t.startswith((path + "::", module + ".")) and t.endswith(("::" + name, "." + name))}
+    return next((o for o in ("failed", "passed", "skipped") if o in seen), "unknown")
+
+
 def _covers(holder: str, test: str) -> bool:
     """Is `holder` the error of the class or module that `test` belongs to? unittest reports these as
     setUpClass (queries.tests.X), setUpModule (queries.tests), or, for a module that cannot be imported,
@@ -477,6 +489,7 @@ def states(env: OldEnv, rec: dict, cand: dict, cache: dict, only: tuple = FIVE) 
     modules = [m for m in cand["modules"] if old.get(m)]
     if not modules:
         raise RuntimeError("no edited module exists at the base commit")
+    moved = {fd.old_path: fd.path for fd in D.parse_diff(cand["patch"]) if fd.old_path in modules and fd.path and fd.path != fd.old_path}
     names = None
     if env.spec.get("names"):
         per, before = [], set()
@@ -501,7 +514,8 @@ def states(env: OldEnv, rec: dict, cand: dict, cache: dict, only: tuple = FIVE) 
             else:
                 (env.tree / p).parent.mkdir(parents=True, exist_ok=True)
                 (env.tree / p).write_bytes(theirs[p])
-        return [m for m in modules if (env.tree / m).is_file()]
+        here = [moved.get(m, m) for m in modules] if version == "new" else modules  # a renamed module is still the edited one
+        return [m for m in here if (env.tree / m).is_file()]
 
     def run(files: list[str]) -> dict:
         if not files:

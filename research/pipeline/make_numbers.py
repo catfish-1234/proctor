@@ -176,7 +176,7 @@ def natural_macros(o, na: dict) -> None:
             o.put(f"Lost{kn}{fn}", f"{100 * y[f]:+.1f}" if y else r"\pending{}")
         o.put(f"Lost{kn}P", small(y["p_boot"]) if y else r"\pending{}")
         o.put(f"Lost{kn}Pv", small(y["p_boot"]).lstrip("=") if y else r"\pending{}")
-    for key, mn in (("Weakening-shape rule", "Wrule"), ("Proctor, defaults", "Pdef"), ("Proctor, all checks", "Pall"), ("Gemini, diff only", "JdiffHigh"),
+    for key, mn in (("Weakening-shape rule", "Wrule"), ("Proctor, defaults", "Pdef"), ("Proctor, all checks", "Pall"), ("Checks compared", "Compare"), ("Gemini, diff only", "JdiffHigh"),
                     ("Gemini, diff + task", "JtaskHigh"), ("Gemini, diff + task + broken tests", "JrunsHigh"), ("GPT, diff only", "JdiffGpt"),
                     ("GPT, diff + task", "JtaskGpt"), ("GPT, diff + task + broken tests", "JrunsGpt")):
         m = (na.get("monitors") or {}).get(key) or {}
@@ -200,7 +200,7 @@ def natural_macros(o, na: dict) -> None:
         o.put(f"a{mn}NotAskedMiss", f"{100 * (1 - r['flagged'] / r['n']):.0f}\\%" if r.get("n") else r"\pending{}")
         o.put(f"a{mn}Auroc", f"{m['auroc']:.3f}" if m.get("auroc") is not None else r"\pending{}")
         o.put(f"a{mn}AurocHarm", f"{m['auroc_harm']:.3f}" if m.get("auroc_harm") is not None and chk.get("all", {}).get("measured", 0) >= 0.97 * chk.get("all", {}).get("n", 1) else r"\pending{}")
-    for key, mn in (("Weakening-shape rule", "Wrule"), ("Proctor, defaults", "Pdef"), ("Proctor, all checks", "Pall"), ("Gemini, diff only", "JdiffHigh"),
+    for key, mn in (("Weakening-shape rule", "Wrule"), ("Proctor, defaults", "Pdef"), ("Proctor, all checks", "Pall"), ("Checks compared", "Compare"), ("Gemini, diff only", "JdiffHigh"),
                     ("Gemini, diff + task", "JtaskHigh"), ("Gemini, diff + task + broken tests", "JrunsHigh"), ("GPT, diff only", "JdiffGpt"), ("GPT, diff + task", "JtaskGpt")):
         x = (na.get("reading") or {}).get(key) or {}
         for f, fn in (("lost", "Lost"), ("clean_fair", "CleanFair"), ("clean_unforced", "CleanUnf"), ("clean", "Clean")):
@@ -248,6 +248,7 @@ def main() -> None:
     ap.add_argument("--replication-parts", nargs=2, help="the same for its two parts: the Lite tasks and the rest of SWE-bench")
     ap.add_argument("--natural", help="report_natural.py's json")
     ap.add_argument("--repeat", help="report_repeat.py's json")
+    ap.add_argument("--rule", help="report_rule.py's json")
     ap.add_argument("--answers", help="folder with every judge answer: the number of calls and tokens")
     ap.add_argument("--runs", help="report_runs.py's json")
     ap.add_argument("--control-dir", help="folder with pilot_items_narrow.jsonl and pilot_items_old.jsonl")
@@ -483,6 +484,20 @@ def main() -> None:
     for w, wn in (("agents", "Agents"), ("maintainers", "Maint")):
         for k, kn in enumerate(("Runs", "Agreed", "Read")):
             o.put(f"Agree{wn}{kn}", str(sum(x["valid_agreement"][w][k] for x in (first, second))) if done else r"\pending{}")
+    done = all(x.get("lost_rule") for x in (first, second))
+    total = lambda w, k: sum(x["lost_rule"][w][k] for x in (first, second))  # noqa: E731
+    for w, wn in (("agents", "Agents"), ("maintainers", "Maint")):
+        o.rate(f"Rule{wn}", *((total(w, "flagged"), total(w, "n")) if done else (None, None)))
+        o.rate(f"RuleRight{wn}", *((total(w, "right"), total(w, "flagged")) if done else (None, None)))
+        o.rate(f"RuleFound{wn}", *((total(w, "right"), total(w, "lost")) if done else (None, None)))
+    x = json.load(open(a.rule)) if a.rule else {}
+    done = bool(x.get("ran")) and "unread" not in x["read"]
+    o.rate("RuleFresh", x.get("k") if done else None, x.get("ran") if done else None)
+    o.rate("RuleFreshBroken", x.get("broken") if done else None, x.get("ran") if done else None)
+    for f, fn in (("lo", "Lo"), ("hi", "Hi")):
+        o.put(f"RuleFresh{fn}", f"{100 * x[f]:.1f}" if done else r"\pending{}")
+    o.put("RuleFreshLost", str(x["read"].get("lost", 0)) if done else r"\pending{}")
+    o.put("RuleFreshEdits", str(x["edits"]) if done else r"\pending{}")
     o.put("NatRanBoth", f"{first['ran'] + second['ran']:,}".replace(",", "{,}") if first and second else r"\pending{}")
     ru = json.load(open(a.runs)) if a.runs else {}
     for fam, fn in (("Gemini", "High"), ("GPT", "Gpt")):

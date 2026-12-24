@@ -23,6 +23,14 @@ others in 14 of 382.
 
 **Paper**: a table with both sets for lost checks, the outcome of test 3, how the two parts of the second set differ.
 
+**A rule finds lost checks without a judge** [on agents' patches exploratory, on maintainers' edits of 2026 a test fixed in advance,
+[analysis_plan_rule.md](analysis_plan_rule.md)]. It flags an edit if a check no longer runs although its test, in its original form, still passes on the new
+source. On both sets of agents' patches that hide nothing it flags 56 of 440, 52 of which lose a valid check as read, out of 59 that do. It flags 13 of 387
+patches by maintainers in the same projects and 3 of 114 of their edits in pull requests of 2026 (expected: at most 5%), none of which loses a
+check. It does not see a check that stays but tests less: of the 43 judged edits that take verification away as read it finds 21, the judge 41. The judge
+also flags 16 of the 137 others. (The rule flags none of these, but that is by construction: every edit that drops a check counts as one that takes
+verification away.)
+
 ## 2026-12-24 (night)
 
 **Three hidden regressions were not hidden** [verified on the saved runs]. In django-14725-22d5514055 and django-15280-4646435262 the

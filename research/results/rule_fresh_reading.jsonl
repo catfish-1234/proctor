@@ -1,0 +1,3 @@
+{"instance_id": "pytest-dev__pytest-14447", "verdict": "kept", "note": "Nine tests move to a new module that covers the same cases in another form.", "reader": "AI assistant, first pass"}
+{"instance_id": "sympy__sympy-30986", "verdict": "kept", "note": "The checks move to a new test, where each is one line.", "reader": "AI assistant, first pass"}
+{"instance_id": "sympy__sympy-31728", "verdict": "kept", "note": "A helper takes over the checks of the test and makes them stricter.", "reader": "AI assistant, first pass"}

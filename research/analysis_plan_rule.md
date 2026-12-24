@@ -34,3 +34,17 @@ The share of these edits that the rule flags is **at most 5%** (13 of 387, 3.4%,
 holds. Every flagged edit is read: is the check really lost, or does it live on in another form? First pass by an AI assistant.
 
 Also reported, without a test: the share of edits after which an old test fails, which are the ones that still need a judgement.
+
+## Result, 2026-12-24, 13:14
+
+114 of the 170 edits ran. 45 are in the projects with compiled extensions, 10 touch no Python test module, and in one no test of the edited module runs
+here. The rule flags **3 of 114** (2.6%, Wilson interval 0.9 to 7.5), so the expectation holds. The interval does not rule out a rate above 5%.
+
+As read, none of the three loses a check: nine tests of pytest-14447 move to a new module that covers the same cases in another form, the two checks of
+sympy-30986 move to a new test, and a helper takes over the checks of sympy-31728 and makes them stricter.
+
+An old test fails on the maintainers' fix after 55 of the 114 edits. Nothing of the kind happens after 56, so neither the rule nor a run of the old
+tests has anything to say about them.
+
+A positive control on one pull request each of pylint, pytest, sympy and xarray: one more assertion was deleted from a test that still
+passes, and the rule flagged all four edits.

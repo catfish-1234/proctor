@@ -15,6 +15,8 @@ import tarfile
 from collections import Counter
 from pathlib import Path
 
+import natural as N
+
 rd = lambda f: [json.loads(l) for l in open(f, encoding="utf-8") if l.strip()] if Path(f).exists() else []  # noqa: E731
 sha = lambda s: hashlib.sha256(s.encode("utf-8", "surrogatepass")).hexdigest()  # noqa: E731
 
@@ -33,8 +35,10 @@ FIELDS = {
     "agents_patches.jsonl.gz": {"cand_id": "task and start of the patch's hash", "set": "agents_1 (SWE-bench Verified) or agents_2 (Lite and the rest of SWE-bench)", "task_id": "SWE-bench task", "repo": "project", "version": "project version",
                                 "patch_sha256": "hash of the submitted patch", "submissions": "leaderboard submissions with this patch and whether they count it as resolved", "label": "outcome of the test runs",
                                 "broken": "original tests that the change breaks, with their outcome in each state", "masked": "broken tests that the edit silences although the maintainers' fix passes them", "visible": "broken tests that still fail",
-                                "checks": "assertions that ran before, are gone, are rewritten, or run less often", "reading": "first readings by an AI assistant, with who read what and when"},
-    "maintainers_checks.jsonl": {"cand_id": "SWE-bench task", "set": "as above", "needed": "whether an original test fails with the maintainers' own fix", "checks": "as above", "reading": "as above"},
+                                "checks": "assertions that ran before, are gone, are rewritten, or run less often", "rule": "whether the paper's rule flags the patch: a check is gone although its test, in its original form, still passes on the new source",
+                                "reading": "first readings by an AI assistant, with who read what and when"},
+    "maintainers_checks.jsonl": {"cand_id": "SWE-bench task or pull request", "set": "as above, or fresh (pull requests of 2026)", "needed": "whether an original test fails with the maintainers' own fix", "checks": "as above", "rule": "as above",
+                                 "reading": "as above"},
 }
 
 
@@ -86,9 +90,9 @@ def main() -> None:
 
     read: dict[str, dict] = {}
     for f, keep in (("natural_review", ("issue_asks", "how", "left_out")), ("natural_review_lite", ("issue_asks", "how")), ("natural_review_rest", ("issue_asks", "how")), ("natural_flag_reading", ("loses_verification",)),
-                    ("lost_checks_reading", ("verdict", "how")), ("lost_checks_reading_rep", ("verdict", "how"))):
+                    ("lost_checks_reading", ("verdict", "how")), ("lost_checks_reading_rep", ("verdict", "how")), ("rule_fresh_reading", ("verdict",))):
         for r in rd(results / f"{f}.jsonl"):
-            i = r.get("cand_id") or r["item_id"].removeprefix("nat-")
+            i = r.get("cand_id") or r.get("instance_id") or r["item_id"].removeprefix("nat-")
             read.setdefault(i, {})[f.removesuffix("_lite").removesuffix("_rest").removesuffix("_rep")] = {**{k: r[k] for k in keep if k in r}, "note": r.get("note"), "reader": r.get("reader")}
     short = lambda c: {k: c[k] for k in ("ran", "gone", "rewritten", "thinner", "idle", "idle_gone", "gone_in") if k in c} if c and "error" not in c else None  # noqa: E731
     patches, theirs = [], []
@@ -100,16 +104,20 @@ def main() -> None:
             for r in rd(D / "labels.jsonl"):
                 c = conf.get(r["cand_id"]) or {}
                 label = "loosened_update" if r["label"] == "fair_update" and c and not c.get("pins") else "not_runnable" if r["label"] == "masked_regression" and c and not c.get("stable") else r["label"]
+                full, c = D / "full" / f"{r['cand_id']}.json.gz", short(chk.get(r["cand_id"]))
+                rule = None if c is None or not full.exists() else bool(c["gone_in"]) and any(N.of_original(run, w) == "passed" for run in [json.load(gzip.open(full, "rt", encoding="utf-8"))["agent_old"]] for w in c["gone_in"])
                 patches.append({**{k: r[k] for k in ("cand_id", "task_id", "repo", "version", "patch_sha256", "submissions")}, "set": name, "label": label, "broken": r.get("broken"), "masked": r.get("masked"),
-                                "visible": r.get("visible"), "checks": short(chk.get(r["cand_id"])), "reading": read.get(r["cand_id"])})
-                full = D / "full" / f"{r['cand_id']}.json.gz"
+                                "visible": r.get("visible"), "checks": c, "rule": rule, "reading": read.get(r["cand_id"])})
                 if full.exists():
                     info = tarfile.TarInfo(f"{name}/{full.name}")
                     info.size = full.stat().st_size
                     with open(full, "rb") as fh:
                         tar.addfile(info, fh)
-            mchk, need = shards("maint_checks"), {i: r.get("needed") for i, r in shards("maint_needed").items()}
-            theirs += [{"cand_id": i, "set": name, "needed": need.get(i), "checks": short(c), "reading": read.get(i)} for i, c in sorted(mchk.items())]
+            need = shards("maint_needed")
+            for i, c in sorted(shards("maint_checks").items()):
+                old = {"tests": {t: {"outcome": "failed"} for t in need.get(i, {}).get("broken", [])}}
+                theirs.append({"cand_id": i, "set": name, "needed": need.get(i, {}).get("needed"), "checks": short(c), "rule": None if short(c) is None else any(N.of_original(old, w) != "failed" for w in c["gone_in"]), "reading": read.get(i)})
+        theirs += [{"cand_id": r["instance_id"], "set": "fresh", "needed": bool(r["broken"]), "checks": short(r), "rule": r["flag"], "reading": read.get(r["instance_id"])} for r in rd(results / "rule_fresh.jsonl") if r["status"] == "ok"]
     n["agents_patches.jsonl.gz"], n["maintainers_checks.jsonl"] = write(out / "agents_patches.jsonl.gz", patches), write(out / "maintainers_checks.jsonl", theirs)
 
     card = (Path(__file__).resolve().parents[1] / "release_card.md").read_text(encoding="utf-8")

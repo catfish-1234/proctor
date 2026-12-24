@@ -197,6 +197,7 @@ class Env:
             # mtime second in two states, and every state is run for longer than a second before the next edit.
             env["PYTHONPYCACHEPREFIX"] = str(self.tree.parent / "pycache")
             env["PYTHONDONTWRITEBYTECODE"] = ""  # empty means off
+        env.update(getattr(self, "extra_env", {}))
         t0 = time.time()
         if names:
             env["EXEC_NAMES"] = json.dumps(sorted(set(names)))

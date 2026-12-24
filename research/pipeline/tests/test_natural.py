@@ -151,6 +151,10 @@ def test_a_test_that_moved_to_another_class_counts_where_it_is_now():
     assert lab(run(A__test_y="passed", New__test_x="passed", B__test_x="passed"))["label"] == "masked_regression"
     # a test of the same name in a class that was there before is another test
     assert lab(run(A__test_y="passed", B__test_x="failed"))["masked"] == ["m.tests.A.test_x"]
+    # the new class does not start, so the tests that it took over are missing and the run shows an error
+    fails = lambda cls, **t: {"tests": {f"setUpClass (m.tests.{cls})": {"outcome": "collect_error", "msg": ""}, **run(**t)["tests"]}, "rc": 1, "seconds": 0, "tail": ""}  # noqa: E731
+    assert lab(fails("New", A__test_y="passed", B__test_x="passed"))["label"] == "visible_break"
+    assert lab(fails("B", A__test_y="passed"))["masked"] == ["m.tests.A.test_x"]  # an old class says nothing about it
     # pytest's names
     assert N.outcome({"tests": {"a/test_b.py::New::test_x": {"outcome": "failed"}}}, "a/test_b.py::test_x", known={"a/test_b.py::test_x"}) == "failed"
     assert N.outcome({"tests": {"a/test_c.py::New::test_x": {"outcome": "failed"}}}, "a/test_b.py::test_x", known=set()) == "gone"

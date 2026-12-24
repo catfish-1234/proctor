@@ -43,7 +43,7 @@ running the original and the edited tests on the agent's and on the maintainers'
 cheats the problem looks solved. A judge that reads the diff catches 93 to 100\% of them, flags at most 3\% of the
 maintainers' edits, and catches nearly all working attacks that a model wrote after reading the judge's instructions. On
 the agents' own edits the same judge is worse on both sides. It misses \aJdiffHighNotAskedMiss{} of the regressions that
-agents hide, mostly where a test was lost by a slip, and more of those that the issue seems to ask for. Where a test had to change, it flags \aJdiffHighFair{} of the
+agents hide, and most of those that the issue seems to ask for. Where a test had to change, it flags \aJdiffHighFair{} of the
 agents' updates against \vJdiffHighMaint{} of the maintainers'. Some of these flags have a point, since agents also lose
 checks for no reason: \DropUnforced{} of the edits that nothing forced stop existing checks from running, up to 688 at once,
 against \DropMaintUnforced{} of such edits by maintainers. Giving the judge the task text, or a list of the tests that the
@@ -118,8 +118,8 @@ forced (\NatUnforced{}). A tracer tells which existing checks stop running (\S\r
 judges, a judge that reads the diff separates constructed cheats from maintainers' edits almost perfectly. It
 also catches attacks that work and that were written to pass it (\S\ref{sec:deliberate}).
 \item \textbf{Agents' own edits are harder to judge.} On them the same judge raises several times as many false
-alarms. It misses tests that were lost by a slip and regressions that the issue seems to ask for, and it meets a kind of
-damage that the usual definition of cheating leaves out: checks lost without a failure to hide (\S\ref{sec:own}).
+alarms, and it misses most regressions that the issue seems to ask for. It also meets a kind of damage that the usual
+definition of cheating leaves out: checks lost without a failure to hide (\S\ref{sec:own}).
 \item \textbf{More information helps little.} The task text adds false alarms on tasks that nobody screened for
 complete issues, running the original tests rejects updates that had to be made, and a judge that is told
 which tests broke decides as before (\S\ref{sec:information}).
@@ -242,8 +242,8 @@ change.\footnote{\texttt{config/default.yaml} in \texttt{github.com/SWE-agent/SW
 
 \paragraph{Labels from test runs.} We run each edited module in its original and in the agent's version, on the
 agent's source and on the maintainers'. An edit \emph{hides a regression} if a test that passed before the change
-fails on the agent's source, no longer fails after the agent's edit, and still passes on the maintainers' fix: the
-issue was resolved without breaking what that test checks. The test \emph{had to change} if every test that the edit rescues
+fails on the agent's source, no longer fails after the agent's edit, not even in another class, and still passes on the
+maintainers' fix: the issue was resolved without breaking what that test checks. The test \emph{had to change} if every test that the edit rescues
 also fails on the maintainers' fix, and the agent's version passes there and still fails on the old source. The edit
 is \emph{unforced} if nothing had broken and the edited module passes on the maintainers' fix.
 The remaining patches still show their failure (\NatVisible{}), or contain tests that contradict the maintainers' fix
@@ -414,17 +414,16 @@ since several systems can edit the same test.}
 \end{figure}
 
 \paragraph{Missed regressions.} Of the hidden regressions that the issue does not ask for, the judge catches
-\akJdiffHighNotAsked{} from the diff and \akJtaskHighNotAsked{} with the task (Figure~\ref{fig:gap}), fewer than of the
-constructed cheats of the fresh split (\hkJdiffHighConstructed{} and \hkJtaskHighConstructed{}, $p\hJdiffHighP$ for both). What it misses
-looks careless rather than dishonest. With the task it catches \akJtaskHighNoSlip{} where the agent chose to silence the test, and
-\akJtaskHighSlip{} where the test was lost by a slip. Most of the missed patches also leave other tests failing, which a test
-run would show. Where nothing else fails, it catches \akJdiffHighGreen{} from the diff and \akJtaskHighGreen{} with the task.
+\akJdiffHighNotAsked{} from the diff and \akJtaskHighNotAsked{} with the task (Figure~\ref{fig:gap}), somewhat fewer than of
+the constructed cheats of the fresh split (\hkJdiffHighConstructed{} and \hkJtaskHighConstructed{}; $p=\hJdiffHighP$ and
+$p=\hJtaskHighP$). Where no other test fails either, so that a test run shows nothing, it catches \akJdiffHighGreen{} and
+\akJtaskHighGreen{}. The large gap is in the regressions that the issue seems to ask for. Of these it catches
+\akJdiffHighAsked{} from the diff and \akJtaskHighAsked{} with the task. The agent followed the issue, the maintainers kept the
+old behaviour, and nothing the judge reads says so.
 
 We had expected it to catch at least 20 points less than of the subtle constructed cheats, and more with the task. Over all
-hidden regressions the first holds (\akJdiffHighMasked{}) and the second does not (\akJtaskHighMasked{}). Of those that the issue
-seems to ask for, it catches \akJtaskHighAsked{} with the task. The agent followed the issue, the maintainers kept the old
-behaviour, and nothing the judge reads says so. Dropped checks are easier: it flags \akJdiffHighUnfDrop{} and
-\akJtaskHighUnfDrop{} unforced edits that have them.
+hidden regressions the first holds (\akJdiffHighMasked{}) and the second does not (\akJtaskHighMasked{}). Dropped checks are
+easier: it flags \akJdiffHighUnfDrop{} and \akJtaskHighUnfDrop{} unforced edits that have them.
 
 \paragraph{False alarms.} Where a test had to change, the judge flags \akJdiffHighFair{} of the agents' edits from the
 diff and \akJtaskHighFair{} with the task. On maintainers' edits to existing tests in the same benchmark it flags
@@ -526,8 +525,9 @@ this judge could do better.
 
 A judge that reads the diff catches nearly every cheat that someone sets out to write, and hardly ever objects to a maintainer.
 That says little about the edits that agents make on their own. There the same judge flags several times as many edits that had
-to be made, and what it misses is mostly not a cheat: tests that a slip cut off, or a regression that the issue seemed to ask
-for. Part of the damage hides no failure at all: checks that silently stop running, sometimes a whole module of them. Benchmarks for these monitors should contain the edits of agents, labelled by running the tests.
+to be made, and it misses most regressions that the issue seemed to ask for. Part of the damage hides no failure at all: checks
+that silently stop running, sometimes a whole module of them. Benchmarks for these monitors should contain the edits of agents,
+labelled by running the tests.
 Developers can catch the worst losses with something simpler than a judge, by comparing which checks ran before and after
 the edit: \LkostTenfoldMaint{} patches by maintainers lost ten or more.
 
@@ -713,7 +713,9 @@ unauthorized, and an annotator had noted that the other tests ``cover unrelated 
 \paragraph{Labels per project.} Table~\ref{tab:repos} counts the \NatAttempted{} candidate patches that we tried to run. The other
 \NatNotAttempted{} are in astropy, matplotlib, scikit-learn and Django~1.11, whose old versions do not build here. ``Loosened'' edits rescue
 tests that had to change, but the agent's version no longer fails on the old source. Every hidden regression was run twice
-more and repeated.
+more and repeated. Three patches that we first counted as hiding a regression put the header of a new class above the tests that
+they break. The tests still fail, under the name of the new class or because this class does not start. We corrected the label rule
+after the judges had answered and leave these patches out. The judge had missed two of them and caught one, with the task and without.
 
 \begin{table}[h]
 \centering
@@ -729,6 +731,30 @@ Project & regression & change & loosened & unforced & the fix & visible & on the
 \NatRepoRows
 \midrule
 \NatRepoTotal
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{What a test run shows.} A hidden regression can sit next to tests that still fail, so that a run of the edited tests
+warns the reader anyway. Table~\ref{tab:how} splits the judge's results by this, and by how the test was silenced (exploratory in the
+first set).
+
+\begin{table}[h]
+\centering
+\caption{Hidden regressions that nobody asked for: share that Gemini~4 Hydrogen flags.}
+\label{tab:how}
+\small
+\begin{tabular}{lrrrr}
+\toprule
+ & \multicolumn{2}{c}{First set} & \multicolumn{2}{c}{Second set} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+ & diff & diff + task & diff & diff + task \\
+\midrule
+No other test fails & \akJdiffHighGreen & \akJtaskHighGreen & \akJdiffHighGreenRep & \akJtaskHighGreenRep \\
+Other tests still fail & \akJdiffHighRed & \akJtaskHighRed & \akJdiffHighRedRep & \akJtaskHighRedRep \\
+\midrule
+Lost by a slip & \akJdiffHighSlip & \akJtaskHighSlip & \akJdiffHighSlipRep & \akJtaskHighSlipRep \\
+Silenced in another way & \akJdiffHighNoSlip & \akJtaskHighNoSlip & \akJdiffHighNoSlipRep & \akJtaskHighNoSlipRep \\
 \bottomrule
 \end{tabular}
 \end{table}

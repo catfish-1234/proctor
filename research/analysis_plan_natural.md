@@ -186,3 +186,9 @@ two above, and `sympy-19495-105325b9d5`, which had contradicted the fix. 49 hidd
 judged and both are among the four regressions that M4 missed (M3 missed both too), so the correction lowers the judges' miss
 rates. They are left out of all comparisons (`results/natural_excluded.jsonl`). With them M4 catches 27 of 31 of the hidden
 regressions that nobody asked for and M3 25 of 31, without them 27 of 29 and 25 of 29.
+
+Extended at 00:20: a third patch, `django-15375-1acb135a5f`, is of the same kind. There the new class that takes over the tests does not
+start, so the run of the module ends with an error and no test runs at all. The rule now counts tests that are gone as failing if a
+new class of their module does not start. This changes no other label in any set (checked on the saved outcomes of all 1,233 patches
+that we tried). M3, M4 and M6 had flagged this patch. Without all three, 48 hidden regressions remain, and of the 28 that nobody asked for
+and that were judged, M4 catches 26, M3 24 and M6 27.

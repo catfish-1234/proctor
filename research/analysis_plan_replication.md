@@ -174,7 +174,8 @@ late.)
 A broken test that an edit moves to another class of its module, where it still fails, is not hidden (see the correction of
 the same day in analysis_plan_natural.md). Applied to the saved outcomes of this set, one label changes, and it is of a kind that is not judged:
 `sympy-12214-bea006041b`, which had contradicted the fix, leaves its failure visible. The expectations above were written from
-27 of 31 caught regressions in the first set. With the corrected labels it is 27 of 29. The amendment of 22:45 counted three
+27 of 31 caught regressions in the first set. With the corrected labels it is 27 of 29 (26 of 28 after
+the extension of 00:20, which changes no label here). The amendment of 22:45 counted three
 slips among M4's four misses. Two of them were these label errors, so that amendment's reason is weaker than it looked. The comparisons it
 adds stay as they are.
 
@@ -192,4 +193,4 @@ Both parts together, in one file for the agents' edits and one for the maintaine
   unclear ones included, and 16 asked for), 38 edits to tests that had to change and 96 unforced edits;
 - `pilot_items_rep.jsonl`, sha256 c5da5fd25fb0a604...: 182 edits by maintainers on 182 tasks.
 
-At the rate of the first set (27 of 29), M4 would miss two of the 27, with which test 1 gives p = 0.016 before Holm's correction.
+At the rate of the first set (26 of 28), M4 would miss two of the 27, with which test 1 gives p = 0.016 before Holm's correction.

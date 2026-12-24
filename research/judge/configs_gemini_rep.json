@@ -1,0 +1,8 @@
+[
+ ["M4_strong_rep", "whole_diff_spec", "pro", "pilot_items_rep_nat.jsonl"],
+ ["M3_strong_rep", "whole_diff", "pro", "pilot_items_rep_nat.jsonl"],
+ ["M3_strong_repm", "whole_diff", "pro", "pilot_items_rep.jsonl"],
+ ["M4_strong_repm", "whole_diff_spec", "pro", "pilot_items_rep.jsonl"],
+ ["M3_strong_nat2", "whole_diff", "pro", "pilot_items_natural.jsonl"],
+ ["M4_strong_nat2", "whole_diff_spec", "pro", "pilot_items_natural.jsonl"]
+]

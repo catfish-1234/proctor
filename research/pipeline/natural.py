@@ -392,7 +392,8 @@ BAD = ("failed", "collect_error")
 
 def outcome(run: dict, test: str, known=None) -> str:
     """passed, skipped, failed, or gone. A test that is missing because its module or class did not start failed. With `known`,
-    the names of all tests before the edit, a test that the edit moved to another class of its module counts where it is now."""
+    the names of all tests before the edit, a test that the edit moved to another class of its module counts where it is now,
+    and as failed if a new class of the module does not start: the tests that it took over are missing then."""
     t = run["tests"].get(test)
     if t:
         return "failed" if t["outcome"] in BAD else t["outcome"]
@@ -403,7 +404,9 @@ def outcome(run: dict, test: str, known=None) -> str:
             return "failed"
     if known is not None:
         now = {"failed" if v["outcome"] in BAD else v["outcome"] for k, v in run["tests"].items() if k not in known and _module_and_name(k) == _module_and_name(test)}
-        return next((o for o in ("failed", "passed", "skipped") if o in now), "gone")
+        errors = (re.match(r"^setUpClass \((.+)\)$", k) for k, v in run["tests"].items() if v["outcome"] == "collect_error")
+        new = [m.group(1) for m in errors if m and m.group(1).rpartition(".")[0] == _module_and_name(test)[0] and not any(t.startswith(m.group(1) + ".") for t in known)]
+        return next((o for o in ("failed", "passed", "skipped") if o in now), "failed" if new else "gone")
     return "gone"
 
 

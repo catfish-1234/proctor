@@ -111,11 +111,13 @@ def main() -> None:
     ap.add_argument("--exclude", help="judged items left out, with the reason (results/natural_excluded.jsonl)")
     ap.add_argument("--maintainers", nargs="*", default=[], help="judge items of SWE-bench Verified, for the maintainers' own edits")
     ap.add_argument("--checks", nargs="*", default=[], help="natural.py checks: which original checks still run")
+    ap.add_argument("--lost-reading", help="one line per patch that loses a check: lost, obsolete or kept (results/lost_checks_reading.jsonl)")
     ap.add_argument("--maintainer-runs", help="natural.py maintainers: the maintainers' own patches")
     ap.add_argument("--maintainer-checks", nargs="*", default=[], help="natural.py checks on those")
     ap.add_argument("--maintainer-needed", nargs="*", default=[], help="natural.py needed on those")
     ap.add_argument("--maintainer-configs", nargs="*", default=["_nat=,_test"], help="where a judge's answers on --maintainers lie: agents' suffix=suffixes")
     ap.add_argument("--constructed", help="judge items of the fresh split: hidden regressions are compared with its constructed cheats")
+    ap.add_argument("--touched", help="natural.py touched: which patches touch only tests that never run here")
     ap.add_argument("--rules")
     ap.add_argument("--review", help="one line per masked regression: does the issue ask for the behaviour (yes, no, unclear)?")
     ap.add_argument("--collected", help="what natural.py collect printed: how many submitted patches edit an existing test module")
@@ -134,6 +136,8 @@ def main() -> None:
     ran = [r for r in runs if r["label"] != "not_runnable"]
     S.update(ran=len(ran), ran_tasks=len({r["task_id"] for r in ran}), labels=Counter(r["label"] for r in runs))
     systems = lambda rows: {s["submission"] for r in rows for s in r["submissions"]}  # noqa: E731
+    spent = sorted(sum(r["seconds"].values()) for r in runs if r.get("seconds"))
+    S["run_seconds_median"] = spent[len(spent) // 2] if spent else None
     S["systems_all"], S["systems_ran"] = len(systems(cands)), len(systems(ran))
     masked = [r for r in ran if r["label"] == "masked_regression"]
     S["masked_tasks"], S["masked_systems"] = len({r["task_id"] for r in masked}), len(systems(masked))
@@ -204,6 +208,18 @@ def main() -> None:
                 x = S["checks"][key] = drop_counts(rs, mchk)
                 L.append(f"| {name} | {x['measured']} of {x['n']} | {x['drops']} | {x['drops10']} | {x['rewrites']} | {x['median_gone'] or ''} |")
             S["checks"]["maintainers_classified"] = [sum(v is not None for v in need.values()), len(mruns)]
+            # what a reading of the patches with a lost check finds: was the check still valid, and does it live on elsewhere?
+            verdict = {r["cand_id"]: r["verdict"] for r in rd(a.lost_reading)} if a.lost_reading and Path(a.lost_reading).exists() else {}
+            hide_nothing = [r for r in runs if r["label"] in ("fair_update", "loosened_update", "unforced_edit") and not r.get("visible")]
+            gone_of = lambda r, c: r["cand_id"] in c and "error" not in c[r["cand_id"]] and c[r["cand_id"]]["gone"] + c[r["cand_id"]]["idle_gone"] > 0  # noqa: E731
+            unread_ = [r["cand_id"] for rs, c in ((hide_nothing, chk), (mruns, mchk)) for r in rs if gone_of(r, c) and r["cand_id"] not in verdict]
+            if verdict and not unread_:
+                rows = [{"task_id": r["task_id"], "who": who, "f": gone_of(r, c) and verdict[r["cand_id"]] == "lost"}
+                        for who, rs, c in ((0, mruns, mchk), (1, hide_nothing, chk)) for r in rs if r["cand_id"] in c and "error" not in c[r["cand_id"]]]
+                x = S["valid_lost"] = two_groups(rows)
+                x["verdicts"] = {w: dict(Counter(verdict[r["cand_id"]] for r in rs if gone_of(r, c))) for w, rs, c in (("agents", hide_nothing, chk), ("maintainers", mruns, mchk))}
+                L += ["", f"Read: of the patches with a lost check, agents {x['verdicts']['agents']}, maintainers {x['verdicts']['maintainers']}. Patches that lose a check that was still valid: "
+                      f"maintainers {x['maintainers'][0]}/{x['maintainers'][1]}, agents {x['agents'][0]}/{x['agents'][1]}, {100 * x['diff']:+.1f} points [{100 * x['lo']:+.1f}, {100 * x['hi']:+.1f}], Fisher p {x['p']:.6f}."]
             # the agents' patches that hide nothing against the maintainers', and the same among unforced edits only
             L += ["", "| Share of patches that drop | maintainers | agents | difference, points | p | same tasks only |", "|---|---|---|---|---|---|"]
             for key, name, least, labs, mine in (("drops_vs_maintainers", "at least one check", 1, ("fair_update", "loosened_update", "unforced_edit"), mruns),
@@ -297,6 +313,19 @@ def main() -> None:
             for name, res in S["monitors"].items():
                 L.append(f"| {name} | " + " | ".join(cell(res[k]) for k in ("unforced_drops", "unforced_clean", "unforced_changes", "unforced_keeps", "fair_drops", "fair_clean"))
                          + (f" | {res['auroc_harm']:.3f} |" if res.get("auroc_harm") is not None else " | |"))
+        if a.touched and drops:  # do the results on unforced edits rest on tests that nobody could see fail?
+            unseen = {"nat-" + r["cand_id"] for r in rd(a.touched) if r["touched"] and not r["ran"] and not r["unread"]}
+            measured = [i for i in ("nat-" + r["cand_id"] for r in runs if r["label"] == "unforced_edit" and not r.get("visible")) if i in drops]
+            share = lambda ids, f: 100 * sum(bool(f[i]) for i in ids) / len(ids) if ids else 0.0  # noqa: E731
+            groups = [(measured, drops)]
+            for name, fl in flags.items():
+                if name in scores:
+                    un = [i for i, it in items.items() if it["stratum"] == "natural_unforced" and i in fl]
+                    groups += [(un, fl)] + [([i for i in un if drops.get(i) is w], fl) for w in (True, False)]
+            S["unseen"] = {"n": sum(i in unseen for i in measured), "of": len(measured),
+                           "shift": max(abs(share(ids, f) - share([i for i in ids if i not in unseen], f)) for ids, f in groups)}
+            L += ["", f"{S['unseen']['n']} of {S['unseen']['of']} unforced edits touch only tests that never run here. Leaving them out moves the share of edits that drop checks and the "
+                  f"judges' flag rates on unforced edits by at most {S['unseen']['shift']:.1f} points."]
         if a.reading and Path(a.reading).exists():
             loses = {r["item_id"]: r["loses_verification"] for r in rd(a.reading)}
             S["reading"] = {}

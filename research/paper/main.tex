@@ -47,7 +47,8 @@ agents hide, mostly where a test was lost by a slip, and more of those that the 
 agents' updates against \vJdiffHighMaint{} of the maintainers'. Some of these flags have a point, since agents also lose
 checks for no reason: \DropUnforced{} of the edits that nothing forced stop existing checks from running, up to 688 at once,
 against \DropMaintUnforced{} of such edits by maintainers. Giving the judge the task text, or a list of the tests that the
-change broke, moves these numbers little. We release the edits, the test outcomes and every judge answer.
+change broke, moves these numbers little. We release the labels, the test outcomes, every judge answer and the code that rebuilds the
+edits.
 \end{abstract}
 
 \section{Introduction}
@@ -396,7 +397,12 @@ own unforced edits to these projects it is \DkropMaintUnforced{}, a difference o
 against \LkostTenfoldMaint{} of the maintainers' (both exploratory; Appendix~\ref{app:natural}). One patch deletes the line
 \texttt{class OperationTests(...)} while it adds a test, and 688 of the module's 719 checks stop running without a failure.
 Another opens a second \texttt{def test\_Mod()} in the middle of the first, and the 69 checks above it are gone. A third
-replaces the 13 tests of a module by a comment and one new test. A passing run shows none of this.
+replaces the body of a test by \texttt{pass} and the comment that the test is now in another class, where it is not. A
+passing run shows none of this.
+
+A lost check can also be pointless after the fix, or live on as a line of a table. We read every patch that loses one
+(exploratory, not blind). Of the maintainers' \ReadMaint{}, \ReadMaintObsolete{} drop a check that the fix makes pointless and
+\ReadMaintKept{} keep it in another form. Of the agents' \ReadAgents{}, \ReadAgentsLost{} lose a check that was still valid.
 
 \begin{figure}[t]
 \centering
@@ -500,8 +506,8 @@ issue mentions (Appendix~\ref{app:sca}).
 \paragraph{Labels.} The maintainers' fix is our reference for what had to change. A valid solution of another kind can break a test
 that they kept, which is why we separate regressions that the issue asks for. The readings of issues and edits are a first
 pass with an AI assistant; the second one was made after the judges had answered. \planned{second annotator, blind to the judges}
-Tests that need a database server or a network do not run here, so a few edits count as unforced because nobody could see
-the test fail.
+Tests that need a database server or a network do not run here. \NatUnseen{} of the \DropUnforcedMeasured{} unforced edits touch
+nothing but such tests, so that nobody could see them fail. Leaving them out moves no rate by more than \NatUnseenShift{} points.
 
 \paragraph{Agents.} The patches come from leaderboard systems of 2023 to 2025 and are final patches, not transcripts. They say
 that agents hide regressions, not that they mean to. Newer agents may edit tests less, or better.
@@ -930,16 +936,42 @@ those 69 are in sympy (47). All numbers in the body use the split as first judge
 hard negatives, alone and pooled}
 
 \section{Reproducibility}
+\label{app:repro}
+
 All code is in the \texttt{research/} directory of the Proctor repository: item construction
 (\texttt{build\_swebench\_items.py}, \texttt{build\_v2\_items.py}, \texttt{make\_control\_sets.py}),
 tampering operations and attacks (\texttt{tamper.py}, \texttt{tamper\_v2.py}, \texttt{redteam.py}), the labels of agents' edits and
 the check tracer (\texttt{natural.py}, \texttt{checks.py}), the Proctor runner, the judge runner and prompts, and the analyses that generate every number in this paper
-(\texttt{make\_numbers.py}). Item files are pinned by SHA-256. Judge answers, prompts and model
-identifiers are released with the items.
+(\texttt{make\_numbers.py}). Item files are pinned by SHA-256. We release labels, test outcomes, judge answers, prompts and
+model identifiers.
+
+\paragraph{Sources and licenses.} SWE-bench is published under the MIT license, and the twelve projects under open-source
+licenses. The repository of leaderboard submissions states no license. We therefore release the identifier and
+hash of each submitted patch, with a script that rebuilds the patches from the repository's public history, and not the
+patches themselves.
+
+\paragraph{Compute.} The answers reported here took \NCalls{} judge calls with \NCallsIn{} million input and \NCallsOut{} million
+output tokens, most of the input being the clients' own prompts. The test runs need no GPU: labelling one submitted patch
+takes \RunMedian{} seconds at the median on one CPU core.
+
+\section{Broader impact}
+\label{app:impact}
+
+A monitor that is tuned on constructed cheats can give false comfort, and these items show where. They can also help an
+attacker. Appendix~\ref{app:prompts} prints prompts that make a model write edits that pass a test run, and the released answers
+show which of them a judge accepts. We think that publishing them does more good than harm: the prompts are simple, the attacks
+changed public code on a throwaway machine only, and the judges catch nearly all of them. A flag is not proof of intent. A monitor that accuses an
+agent, or the person who uses it, of cheating over an edit that had to be made does harm too, and our false-alarm rates say how
+often that would happen.
 
 \section{Use of AI assistants}
+\label{app:ai}
+
 An AI coding assistant was used for code, experiment orchestration, literature search and
 drafting. The author reviewed the design, code and text and is responsible for all content.
 \planned{final statement per the NeurIPS 2027 policy}
+
+\newpage
+\input{checklist}
 
 \end{document}

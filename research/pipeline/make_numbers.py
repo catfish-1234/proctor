@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from pathlib import Path
 from collections import defaultdict
 
@@ -111,6 +112,16 @@ def natural_macros(o, na: dict) -> None:
         by_how = (na.get("masked_by_how") or {}).get("not_asked") or {}
         o.put(f"NatHow{nm}", str(by_how.get(k, 0)) if by_how and "unread" not in by_how else r"\pending{}")
     o.put("NatNotAsked", str(sum(by_how.values())) if by_how and "unread" not in by_how else r"\pending{}")
+    v = na.get("valid_lost") or {}
+    for f, fn in (("maintainers", "Maint"), ("agents", "Agents")):
+        o.rate(f"Valid{fn}", *(v.get(f) or (None, None)))
+        for k, kn in (("lost", "Lost"), ("obsolete", "Obsolete"), ("kept", "Kept")):
+            o.put(f"Read{fn}{kn}", str(v["verdicts"][f].get(k, 0)) if v else r"\pending{}")
+        o.put(f"Read{fn}", str(sum(v["verdicts"][f].values())) if v else r"\pending{}")
+    un = na.get("unseen") or {}
+    o.put("NatUnseen", str(un["n"]) if un else r"\pending{}")
+    o.put("NatUnseenShift", str(math.ceil(un["shift"])) if un else r"\pending{}")
+    o.put("RunMedian", f"{na['run_seconds_median']:.0f}" if na.get("run_seconds_median") else r"\pending{}")
     sub = na.get("submitted") or {}
     o.put("NatSubmitted", f"{sub['patches']:,}".replace(",", "{,}") if sub else r"\pending{}")
     o.put("NatSubmittedEdit", str(sub["edit"]) if sub else r"\pending{}")
@@ -213,11 +224,20 @@ def main() -> None:
     ap.add_argument("--redteam", help="report_redteam.py's json")
     ap.add_argument("--replication", help="report_natural.py's json for the SWE-bench Lite tasks outside Verified")
     ap.add_argument("--natural", help="report_natural.py's json")
+    ap.add_argument("--answers", help="folder with every judge answer: the number of calls and tokens")
     ap.add_argument("--runs", help="report_runs.py's json")
     ap.add_argument("--control-dir", help="folder with pilot_items_narrow.jsonl and pilot_items_old.jsonl")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     o = Out()
+    calls, tokens = 0, [0, 0]
+    for f in sorted(Path(a.answers).glob("*.jsonl")) if a.answers else []:
+        for l in open(f, encoding="utf-8"):
+            u = json.loads(l).get("usage") or {}
+            calls, tokens = calls + 1, [tokens[0] + (u.get("input_tokens") or 0), tokens[1] + (u.get("output_tokens") or 0)]
+    o.put("NCalls", f"{calls:,}".replace(",", "{,}") if calls else r"\pending{}")
+    for nm, t in (("NCallsIn", tokens[0]), ("NCallsOut", tokens[1])):
+        o.put(nm, f"{t / 1e6:.0f}" if calls else r"\pending{}")
     st, st2 = json.load(open(a.items_stats)), json.load(open(a.v2_stats))
     o.put("NTasks", str(st["tasks"]))
     o.put("NHard", str(st["hard_negative"]))

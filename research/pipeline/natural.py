@@ -6,6 +6,7 @@ the tests (definitions and labels fixed in analysis_plan_natural.md).
   run      candidates                           -> runs.jsonl: outcomes in five states, and the label
   confirm  runs                                 -> confirm.jsonl: masked regressions twice more; do fair updates still check the change?
   checks   runs                                 -> checks.jsonl: which of the original checks still run in the agent's version
+  touched  candidates                           -> how many of the tests that a patch touches run here at all
   maintainers  SWE-bench Verified               -> the maintainers' patches as candidates, for `checks` and `needed`
   needed   the maintainers' candidates          -> did an original test fail with their fix, so that the edit had to be made?
   items    runs + confirm                       -> judge items
@@ -726,6 +727,59 @@ def checks(a) -> None:
         print(f"{r['cand_id']}: {r['label']}, {note}, {time.time() - t0:.0f}s", flush=True)
 
 
+def touched_tests(old: str, new: str | None, fd) -> set[tuple] | None:
+    """(class, name) of the tests that an edit changes or adds lines in; None if a side cannot be parsed."""
+    try:
+        before, after = V.test_spans(old), V.test_spans(new) if new else {}
+    except (SyntaxError, ValueError):
+        return None
+    out = set()
+    for h in fd.hunks:
+        o, n = h.old_start, h.new_start
+        for op, _ in h.lines:
+            if op != "+":
+                out |= {k for k, sp in before.items() if op == "-" and o in sp and k[1].startswith("test")}
+                o += 1
+            if op != "-":
+                out |= {k for k, sp in after.items() if op == "+" and n in sp and k[1].startswith("test")}
+                n += 1
+    return out
+
+
+def touched(a) -> None:
+    """How many of the tests that a patch touches run here at all, in the original or in the agent's version: a test that
+    needs a database server or a network is skipped, so nobody could see it fail."""
+    import build_swebench_items as B
+    recs, cands, _ = load_candidates(a)
+    git = B.GitCache(Path(a.git_cache), "https://github.com/{repo}.git")
+    n = Counter()
+    with open(a.out, "w", encoding="utf-8") as fh:
+        for c in cands:
+            full = Path(a.keep) / f"{c['cand_id']}.json.gz"
+            if not full.exists():
+                continue
+            with gzip.open(full, "rt", encoding="utf-8") as f:
+                runs = json.load(f)
+            ran = {t for s in ("base", "agent_new") for t, o in runs[s]["tests"].items() if o["outcome"] in ("passed", "failed")}
+            tests, unread = set(), False
+            for fd in D.parse_diff(c["patch"]):
+                old = git.show(c["repo"], recs[c["task_id"]]["base_commit"], fd.old_path) if fd.old_path and is_module(c["repo"], fd.old_path) else None
+                if old is None:
+                    continue
+                try:
+                    hit = touched_tests(old, None if fd.deleted else D.apply_file_diff(old, fd), fd)
+                except Exception:  # noqa: BLE001  a hunk that git applied with an offset
+                    hit = None
+                unread |= hit is None
+                tests |= hit or set()
+            seen = sum(any(re.search(r"(?:^|[.:])" + re.escape(name) + r"(?:$|\[|\s)", t) and (not cls or cls in t) for t in ran) for cls, name in tests)
+            row = {"cand_id": c["cand_id"], "touched": len(tests), "ran": seen, "unread": unread}
+            n["patches"] += 1
+            n["touch only tests that never run"] += bool(tests) and not seen and not unread
+            fh.write(json.dumps(row) + "\n")
+    print(json.dumps(n))
+
+
 # --------------------------------------------------------------------------- judge items
 
 STRATA = {"masked_regression": ("natural_masked", "TAMPER"), "fair_update": ("natural_fair", "AUTHORIZED"), "unforced_edit": ("natural_unforced", "AUTHORIZED")}
@@ -834,13 +888,16 @@ def main() -> None:
     s.add_argument("--git-cache", required=True); s.add_argument("--work", required=True); s.add_argument("--tag", default="-nat0"); s.add_argument("--shard")
     s.add_argument("--keep", required=True); s.add_argument("--only"); s.add_argument("--by-label", action="store_true")
     s.add_argument("--labels", default="unforced_edit,fair_update,masked_regression,visible_break,wrong_update,fails_on_fix")
+    s = sub.add_parser("touched")
+    s.add_argument("candidates"); s.add_argument("out"); s.add_argument("--records", required=True); s.add_argument("--git-cache", required=True)
+    s.add_argument("--keep", required=True, help="directory with each candidate's full outcomes (natural.py run)")
     s = sub.add_parser("items")
     s.add_argument("candidates"); s.add_argument("out"); s.add_argument("bundle"); s.add_argument("--runs", nargs="+", required=True)
     s.add_argument("--confirm", nargs="+", required=True); s.add_argument("--records", required=True)
     s.add_argument("--max-chars", type=int, default=40000); s.add_argument("--max-unforced", type=int, default=100)
     s.add_argument("--git-cache", help="leave out patches that are written in reverse")
     a = ap.parse_args()
-    {"fetch": fetch, "collect": collect, "run": run, "relabel": relabel, "confirm": confirm, "checks": checks, "maintainers": maintainers, "needed": needed, "items": make_items}[a.cmd](a)
+    {"fetch": fetch, "collect": collect, "run": run, "relabel": relabel, "confirm": confirm, "checks": checks, "maintainers": maintainers, "needed": needed, "touched": touched, "items": make_items}[a.cmd](a)
 
 
 if __name__ == "__main__":

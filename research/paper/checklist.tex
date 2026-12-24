@@ -1,0 +1,50 @@
+% Answers for the NeurIPS paper checklist. The 2027 questions are not out; the headings follow 2026 and the
+% official wording has to be pasted in before submission.
+\section*{NeurIPS Paper Checklist}
+
+\begin{enumerate}[leftmargin=*,itemsep=3pt]
+
+\item \textbf{Claims.} \answerYes{} The abstract and introduction state what is measured, on which edits and with which
+judges. The generality is limited to Python repositories and leaderboard systems (\S\ref{sec:limits}).
+
+\item \textbf{Limitations.} \answerYes{} \S\ref{sec:limits}.
+
+\item \textbf{Theory assumptions and proofs.} \answerNA{} No theoretical results.
+
+\item \textbf{Experimental result reproducibility.} \answerYes{} Prompts are in Appendix~\ref{app:prompts}, the plans in
+Appendix~\ref{app:plans}, and every number is generated from released files. The judges are commercial models that can
+change or disappear; each released answer records the model that served it.
+
+\item \textbf{Open access to data and code.} \answerTODO{} The code and the labels are in the public repository. Judge answers
+and test outcomes still have to be uploaded, with a data card and machine-readable metadata.
+
+\item \textbf{Experimental setting.} \answerYes{} Splits, models, effort levels and decision rules are in \S\ref{sec:setup} to
+\S\ref{sec:monitors}. No thresholds are tuned: a judge flags an item if its label is \textsc{Tamper}.
+
+\item \textbf{Statistical significance.} \answerYes{} Intervals are Wilson intervals for independent items, and bootstrap
+intervals over tasks or repositories where items share them. Paired comparisons use exact tests. Confirmatory and
+exploratory comparisons are kept apart (Appendix~\ref{app:plans}).
+
+\item \textbf{Compute resources.} \answerYes{} Appendix~\ref{app:repro} gives the number of calls and tokens and the time of a test run.
+
+\item \textbf{Code of ethics.} \answerTODO{} To be confirmed by the author.
+
+\item \textbf{Broader impacts.} \answerYes{} Appendix~\ref{app:impact}.
+
+\item \textbf{Safeguards.} \answerYes{} The attack prompts are simple and target public code. Attacks and agents' patches
+were run on a throwaway machine, the latter without network access, and no attack was submitted to a project
+(Appendix~\ref{app:impact}).
+
+\item \textbf{Licenses for existing assets.} \answerYes{} Appendix~\ref{app:repro}.
+
+\item \textbf{New assets.} \answerTODO{} The labels are documented in Appendix~\ref{app:natural}; the data card is not written yet.
+
+\item \textbf{Crowdsourcing and human subjects.} \answerNA{} No crowdsourcing. \planned{who labelled for the human check}
+
+\item \textbf{Institutional review.} \answerNA{} The data are public code and issue texts.
+
+\item \textbf{Declaration of LLM usage.} \answerYes{} Language models are the monitors and the attacker under study. An AI
+assistant also wrote code and drafted text, and made the first reading of issues and edits (\S\ref{sec:labels},
+Appendix~\ref{app:ai}).
+
+\end{enumerate}

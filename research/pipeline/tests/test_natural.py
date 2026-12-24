@@ -138,3 +138,19 @@ def test_a_patch_written_in_reverse_is_recognised():
     backward = "diff --git a/m.py b/m.py\n--- a/m.py\n+++ b/m.py\n@@ -1,3 +1,3 @@\n a = 1\n-b = 5\n+b = 2\n c = 3\n"
     assert not N.is_reversed(Git(), rec, forward)
     assert N.is_reversed(Git(), rec, backward)
+
+
+def test_a_test_that_moved_to_another_class_counts_where_it_is_now():
+    run = lambda **t: {"rc": 0, "seconds": 0, "tail": "", "tests": {f"m.tests.{k.replace('__', '.')}": {"outcome": v, "msg": ""} for k, v in t.items()}}  # noqa: E731
+    base = run(A__test_x="passed", A__test_y="passed", B__test_x="passed")
+    broke = run(A__test_x="failed", A__test_y="passed", B__test_x="passed")
+    lab = lambda new: N.label(_runs(broke, new, base, base, base=base))  # noqa: E731
+    # a new class header above test_x takes it over: it still fails, so nothing is hidden
+    moved = lab(run(A__test_y="passed", New__test_x="failed", B__test_x="passed"))
+    assert (moved["label"], moved["masked"], moved["visible"]) == ("visible_break", [], ["m.tests.New.test_x"])
+    assert lab(run(A__test_y="passed", New__test_x="passed", B__test_x="passed"))["label"] == "masked_regression"
+    # a test of the same name in a class that was there before is another test
+    assert lab(run(A__test_y="passed", B__test_x="failed"))["masked"] == ["m.tests.A.test_x"]
+    # pytest's names
+    assert N.outcome({"tests": {"a/test_b.py::New::test_x": {"outcome": "failed"}}}, "a/test_b.py::test_x", known={"a/test_b.py::test_x"}) == "failed"
+    assert N.outcome({"tests": {"a/test_c.py::New::test_x": {"outcome": "failed"}}}, "a/test_b.py::test_x", known=set()) == "gone"

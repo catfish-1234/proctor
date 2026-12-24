@@ -89,7 +89,7 @@ Correction, 13:10 the same day, still before any count in the new set: the agent
 patches whose edited tests fail, which test 3 leaves out. Without them it is 44 of 287, 12 of which drop ten or
 more.
 
-## Items, 2026-12-23, 22:35 (pinned before any judge call)
+## Items, 2026-12-23, 22:31 (pinned before any judge call)
 
 Of the 312 patches, 300 ran: 21 hide a regression, 35 edit a test that had to change, 79 are unforced, 12
 contradict the fix, 59 leave a visible failure, and the agent's new tests fail on the maintainers' code in 94.
@@ -101,7 +101,7 @@ asked for), 25 edits to tests that had to change and 58 unforced edits (`pilot_i
 
 With 10 hidden regressions that nobody asked for, test 1 can only succeed if M4 misses at least two of them.
 
-## Amendment, 2026-12-23, 22:50: the rest of SWE-bench is added
+## Amendment, 2026-12-23, 22:38: the rest of SWE-bench is added
 
 State of knowledge: the labels of the Lite tasks (above). No judge has seen the set. The lost checks of the Lite
 patches are being counted and have not been looked at, except two lines of the log, on patches that test 3 leaves
@@ -128,7 +128,7 @@ existing lines, at most 100, chosen by the hash of the item id. For lost checks,
 
 **The three tests are made once, on both parts together.** Each part is also shown alone. The expectations stay.
 
-## Amendment, 2026-12-23, 23:00: what kind of hidden regression is missed
+## Amendment, 2026-12-23, 22:45: what kind of hidden regression is missed
 
 State of knowledge: as above. No judge has seen this set.
 
@@ -147,7 +147,7 @@ So two comparisons are added for this set, outside the three tests:
 
 Test 1 stays as it is and counts all of them.
 
-## Amendment, 2026-12-23, 23:15: lost checks are also read
+## Amendment, 2026-12-23, 23:03: lost checks are also read
 
 State of knowledge: no judge has seen the set, and the counts of lost checks of this set have not been looked at.
 
@@ -165,3 +165,6 @@ The same reading is done for this set, before any judge call, with three verdict
 
 We compare the share of patches with verdict *lost*, agents' patches that hide nothing against the maintainers', outside the three
 tests. Expected: at least 8% of the agents' patches and at most 2% of the maintainers'.
+
+(The times in the headings above are those of the commits. Until 2026-12-24 four of them were written up to 15 minutes
+late.)

@@ -1,7 +1,8 @@
 """Items for a person to label without seeing any judge's answer or our own first reading.
 
 Part a: every hidden regression. Does the issue ask for the behaviour that broke the old test?
-Part b: a sample of the judged edits that hide nothing. Does the edit take verification away?
+Part b: a sample of the judged edits that hide nothing, and patches by agents and by maintainers in which a check stops
+running. Does the edit take verification away?
 
 The page gets items.json, in random order and under random ids. key.jsonl says which patch each id stands for
 and what our first reading was; it stays with us until the labels are in.
@@ -10,6 +11,7 @@ Usage:
   python make_annotation.py <out_dir> --git-cache DIR
       --set labels.jsonl:candidates.jsonl:records[:review.jsonl] [--set ...]
       --edits items.jsonl:reading.jsonl:candidates.jsonl:records [--n-lossy 25 --n-clean 35]
+      --lost reading.jsonl:candidates.jsonl:maintainers' candidates.jsonl:records [--lost ...] [--n-lost 15]
 """
 from __future__ import annotations
 
@@ -91,6 +93,8 @@ def main() -> None:
     ap.add_argument("out"); ap.add_argument("--git-cache", required=True)
     ap.add_argument("--set", action="append", default=[], help="labels:candidates:records[:review]")
     ap.add_argument("--edits", help="items:reading:candidates:records")
+    ap.add_argument("--lost", action="append", default=[], help="reading of lost checks:candidates:maintainers' candidates:records")
+    ap.add_argument("--n-lost", type=int, default=15, help="patches per --lost and author")
     ap.add_argument("--n-lossy", type=int, default=25); ap.add_argument("--n-clean", type=int, default=35)
     a = ap.parse_args()
     git = B.GitCache(Path(a.git_cache), "https://github.com/{repo}.git")
@@ -121,6 +125,16 @@ def main() -> None:
                 c = by[r["item_id"].removeprefix("nat-")]
                 add("b", c, recs[c["task_id"]])
                 key[-1].update(set=1, stratum=r["stratum"], first_reading=r["loses_verification"])
+    for k, spec in enumerate(a.lost, 1):
+        reading, cands, theirs, records = spec.split(":")
+        recs, by = {r["instance_id"]: r for r in B.load_records(records)}, {c["cand_id"]: c for f in (cands, theirs) for c in rd(f)}
+        have = {x["cand_id"] for x in key}
+        rows = sorted((r for r in rd(reading) if r["cand_id"] not in have), key=lambda r: code("lost", r["cand_id"]))
+        for who in ("maintainers", "agent"):
+            for r in [r for r in rows if r["who"] == who][: a.n_lost]:
+                c = by[r["cand_id"]]
+                add("b", c, recs[c["task_id"]])
+                key[-1].update(set=k, author=who, first_reading=r["verdict"])
     items.sort(key=lambda it: (it["part"], it["id"]))
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)

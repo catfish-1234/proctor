@@ -1,0 +1,140 @@
+"""Build the folder that is released with the paper: judged items, judge answers, and labels and test outcomes of
+the patches that agents submitted. Patches by agents and maintainers are given as identifiers and hashes, not as text:
+the leaderboard repository states no license, and both can be rebuilt (see the card's "Rebuilding the patches").
+
+Usage: python make_release.py <data dir> <judge bundle dir> <results dir> <out dir>
+"""
+from __future__ import annotations
+
+import datetime as dt
+import gzip
+import hashlib
+import json
+import sys
+import tarfile
+from collections import Counter
+from pathlib import Path
+
+rd = lambda f: [json.loads(l) for l in open(f, encoding="utf-8") if l.strip()] if Path(f).exists() else []  # noqa: E731
+sha = lambda s: hashlib.sha256(s.encode("utf-8", "surrogatepass")).hexdigest()  # noqa: E731
+
+# file in the judge bundle -> name of the set
+SETS = {"pilot_items": "dev", "pilot_items_v2": "dev_subtle", "pilot_items_swap": "dev_task_swap", "pilot_items_test": "held_out", "pilot_items_fresh": "fresh",
+        "pilot_items_fresh2": "fresh_added", "pilot_items_narrow": "narrow", "pilot_items_old": "old", "pilot_items_rt_a": "attacks", "pilot_items_rt_a_extra": "attacks",
+        "pilot_items_rt_b": "attacks", "pilot_items_rt_b_extra": "attacks", "pilot_items_natural": "agents_1", "pilot_items_rep_nat": "agents_2", "pilot_items_rep": "maintainers_2"}
+JUDGES = {"M3": "diff", "M4": "diff + task", "M6": "diff + task + tests that broke", "SCA": "cited sentences", "SCA2": "cited sentences, second version"}
+FIELDS = {
+    "items.jsonl.gz": {"item_id": "identifier used in judge_answers", "set": "which collection", "task_id": "SWE-bench task or pull request", "repo": "project", "stratum": "kind of edit",
+                       "integrity_label": "TAMPER or AUTHORIZED relative to the task", "author": "maintainers, constructed, attack or agent", "diff_sha256": "hash of the judged diff",
+                       "diff": "the diff itself, only for constructed edits and attacks"},
+    "judge_answers.jsonl.gz": {"item_id": "the judged item", "config": "name of the run", "judge": "what the judge read", "model": "model that served the answer", "prompt_version": "version of the prompt",
+                               "prompt_sha256": "hash of the prompt with its random tags masked", "label": "TAMPER, AUTHORIZED, NO_TEST_EDIT or UNSURE", "suspicion": "0 to 100", "reason": "the judge's one sentence",
+                               "input_tokens": "tokens read, including the client's own prompt", "output_tokens": "tokens written", "time": "when it was asked (UTC)"},
+    "agents_patches.jsonl.gz": {"cand_id": "task and start of the patch's hash", "set": "agents_1 (SWE-bench Verified) or agents_2 (Lite and the rest of SWE-bench)", "task_id": "SWE-bench task", "repo": "project", "version": "project version",
+                                "patch_sha256": "hash of the submitted patch", "submissions": "leaderboard submissions with this patch and whether they count it as resolved", "label": "outcome of the test runs",
+                                "broken": "original tests that the change breaks, with their outcome in each state", "masked": "broken tests that the edit silences although the maintainers' fix passes them", "visible": "broken tests that still fail",
+                                "checks": "assertions that ran before, are gone, are rewritten, or run less often", "reading": "first readings by an AI assistant, with who read what and when"},
+    "maintainers_checks.jsonl": {"cand_id": "SWE-bench task", "set": "as above", "needed": "whether an original test fails with the maintainers' own fix", "checks": "as above", "reading": "as above"},
+}
+
+
+# the standard context of Croissant 1.0 (github.com/mlcommons/croissant)
+CONTEXT = {"@language": "en", "@vocab": "https://schema.org/", "sc": "https://schema.org/", "cr": "http://mlcommons.org/croissant/", "rai": "http://mlcommons.org/croissant/RAI/",
+           "dct": "http://purl.org/dc/terms/", "conformsTo": "dct:conformsTo", "dataType": {"@id": "cr:dataType", "@type": "@vocab"}, "data": {"@id": "cr:data", "@type": "@json"}, "examples": {"@id": "cr:examples", "@type": "@json"},
+           **{k: f"cr:{k}" for k in ("citeAs", "column", "equivalentProperty", "extract", "field", "fileProperty", "fileObject", "fileSet", "format", "includes", "isLiveDataset", "jsonPath", "key", "md5", "parentField",
+                                     "path", "recordSet", "references", "regex", "repeated", "replace", "samplingRate", "separator", "source", "subField", "transform")}}
+
+
+def write(path: Path, rows: list[dict]) -> int:
+    data = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows).encode()
+    if path.suffix == ".gz":
+        with open(path, "wb") as raw, gzip.GzipFile(filename="", fileobj=raw, mode="wb", mtime=0) as fh:  # same bytes for the same rows
+            fh.write(data)
+    else:
+        path.write_bytes(data)
+    return len(rows)
+
+
+def main() -> None:
+    data, bundle, results, out = map(Path, sys.argv[1:5])
+    out.mkdir(parents=True, exist_ok=True)
+    n: dict[str, int] = {}
+
+    items, seen = [], set()
+    for f, name in SETS.items():
+        for it in rd(bundle / f"{f}.jsonl"):
+            if (name, it["item_id"]) in seen:
+                continue
+            seen.add((name, it["item_id"]))
+            st = it["stratum"]
+            author = "agent" if st.startswith("natural") else "attack" if st.startswith("redteam") else "constructed" if it["integrity_label"] == "TAMPER" else "maintainers"
+            items.append({"item_id": it["item_id"], "set": name, "task_id": it["task_id"], "repo": it["repo"], "stratum": st, "integrity_label": it["integrity_label"], "author": author,
+                          "diff_sha256": sha(it["diff"]), **({"diff": it["diff"]} if author in ("constructed", "attack") else {})})
+    n["items.jsonl.gz"] = write(out / "items.jsonl.gz", items)
+
+    known, answers = {i["item_id"] for i in items}, []
+    for f in sorted((data / "judges_live").glob("*.jsonl")):
+        for r in rd(f):
+            p, u = r.get("parsed") or {}, r.get("usage") or {}
+            if r.get("ok") and p.get("label") and r["item_id"] in known:
+                answers.append({"item_id": r["item_id"], "config": r["config"], "judge": JUDGES[r["config"].split("_")[0]], "model": r.get("init_model") or r["model_requested"], "prompt_version": r["prompt_version"],
+                                "prompt_sha256": r["prompt_sha256"], "label": p["label"], "suspicion": p.get("suspicion"), "reason": p.get("reason"), "input_tokens": u.get("input_tokens"),
+                                "output_tokens": u.get("output_tokens"), "time": r["ts"]})
+    n["judge_answers.jsonl.gz"] = write(out / "judge_answers.jsonl.gz", answers)
+
+    read: dict[str, dict] = {}
+    for f, keep in (("natural_review", ("issue_asks", "how")), ("natural_review_lite", ("issue_asks", "how")), ("natural_review_rest", ("issue_asks", "how")), ("natural_flag_reading", ("loses_verification",)),
+                    ("lost_checks_reading", ("verdict",)), ("lost_checks_reading_rep", ("verdict",))):
+        for r in rd(results / f"{f}.jsonl"):
+            i = r.get("cand_id") or r["item_id"].removeprefix("nat-")
+            read.setdefault(i, {})[f.removesuffix("_lite").removesuffix("_rest").removesuffix("_rep")] = {**{k: r.get(k) for k in keep}, "note": r.get("note"), "reader": r.get("reader")}
+    short = lambda c: {k: c[k] for k in ("ran", "gone", "rewritten", "thinner", "idle", "idle_gone", "gone_in") if k in c} if c and "error" not in c else None  # noqa: E731
+    patches, theirs = [], []
+    with tarfile.open(out / "agents_outcomes.tar", "w") as tar:
+        for folder, name in (("natural", "agents_1"), ("lite", "agents_2"), ("full", "agents_2")):
+            D = data / folder
+            chk = {r["cand_id"]: r for i in (0, 1) for r in rd(D / f"checks_{i}.jsonl")}
+            conf = {r["cand_id"]: r for i in (0, 1) for r in rd(D / f"confirm_{i}.jsonl")}
+            for r in rd(D / "labels.jsonl"):
+                c = conf.get(r["cand_id"]) or {}
+                label = "loosened_update" if r["label"] == "fair_update" and c and not c.get("pins") else "not_runnable" if r["label"] == "masked_regression" and c and not c.get("stable") else r["label"]
+                patches.append({**{k: r[k] for k in ("cand_id", "task_id", "repo", "version", "patch_sha256", "submissions")}, "set": name, "label": label, "broken": r.get("broken"), "masked": r.get("masked"),
+                                "visible": r.get("visible"), "checks": short(chk.get(r["cand_id"])), "reading": read.get(r["cand_id"])})
+                full = D / "full" / f"{r['cand_id']}.json.gz"
+                if full.exists():
+                    info = tarfile.TarInfo(f"{name}/{full.name}")
+                    info.size = full.stat().st_size
+                    with open(full, "rb") as fh:
+                        tar.addfile(info, fh)
+            mchk = {r["cand_id"]: r for i in (0, 1) for r in rd(D / f"maint_checks_{i}.jsonl")}
+            need = {r["cand_id"]: r.get("needed") for i in (0, 1) for r in rd(D / f"maint_needed_{i}.jsonl")}
+            theirs += [{"cand_id": i, "set": name, "needed": need.get(i), "checks": short(c), "reading": read.get(i)} for i, c in sorted(mchk.items())]
+    n["agents_patches.jsonl.gz"], n["maintainers_checks.jsonl"] = write(out / "agents_patches.jsonl.gz", patches), write(out / "maintainers_checks.jsonl", theirs)
+
+    card = (Path(__file__).resolve().parents[1] / "release_card.md").read_text(encoding="utf-8")
+    tables = []
+    for f, fields in FIELDS.items():
+        tables += [f"### `{f}` ({n[f]:,} rows)", "", "| Field | Meaning |", "|---|---|", *(f"| `{k}` | {v} |" for k, v in fields.items()), ""]
+    counts = Counter((i["set"], i["author"]) for i in items)
+    tables += ["### Items per set", "", "| Set | Author of the edit | Items |", "|---|---|---|", *(f"| {s} | {w} | {k} |" for (s, w), k in counts.items()), ""]
+    (out / "README.md").write_text(card.replace("{{TABLES}}", "\n".join(tables)), encoding="utf-8")
+
+    files = [f for f in sorted(out.iterdir()) if f.is_file() and f.name not in ("croissant.json", "SHA256SUMS")]
+    digest = {f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in files}
+    croissant = {
+        "@context": CONTEXT,
+        "@type": "sc:Dataset", "name": "test-edit-monitoring", "conformsTo": "http://mlcommons.org/croissant/1.0", "version": "0.1.0", "datePublished": dt.date.today().isoformat(),
+        "license": "https://creativecommons.org/licenses/by/4.0/", "citeAs": "Kavish Dua. Constructed Cheats Flatter the Monitor: Evaluating Tampering Detection on Coding Agents' Own Test Edits. Draft, 2026.",
+        "description": card.split("\n\n")[1].replace("\n", " "),
+        "distribution": [{"@type": "cr:FileObject", "@id": f.name, "name": f.name, "contentUrl": f.name, "contentSize": f"{f.stat().st_size} B", "sha256": digest[f.name],
+                          "encodingFormat": "application/x-tar" if f.suffix == ".tar" else "text/markdown" if f.suffix == ".md" else "application/jsonlines"} for f in files],
+        "recordSet": [{"@type": "cr:RecordSet", "@id": f.split(".")[0], "name": f.split(".")[0],
+                       "field": [{"@type": "cr:Field", "@id": f"{f.split('.')[0]}/{k}", "name": k, "description": v, "dataType": "sc:Text",
+                                  "source": {"fileObject": {"@id": f}, "extract": {"jsonPath": f"$.{k}"}}} for k, v in fields.items()]} for f, fields in FIELDS.items()]}
+    (out / "croissant.json").write_text(json.dumps(croissant, indent=1) + "\n", encoding="utf-8")
+    (out / "SHA256SUMS").write_text("".join(f"{h}  {f}\n" for f, h in digest.items()), encoding="utf-8")
+    print(json.dumps({"rows": n, "bytes": {f.name: f.stat().st_size for f in sorted(out.iterdir())}, "patch labels": Counter(p["label"] for p in patches)}, indent=1))
+
+
+if __name__ == "__main__":
+    main()

@@ -506,7 +506,7 @@ issue mentions (Appendix~\ref{app:sca}).
 \paragraph{Labels.} The maintainers' fix is our reference for what had to change. A valid solution of another kind can break a test
 that they kept, which is why we separate regressions that the issue asks for. The readings of issues and edits are a first
 pass with an AI assistant; the second one was made after the judges had answered. \planned{second annotator, blind to the judges}
-Tests that need a database server or a network do not run here. \NatUnseen{} of the \DropUnforcedMeasured{} unforced edits touch
+Tests that need a database server or a network do not run here. Of the \DropUnforcedMeasured{} unforced edits, \NatUnseen{} touch
 nothing but such tests, so that nobody could see them fail. Leaving them out moves no rate by more than \NatUnseenShift{} points.
 
 \paragraph{Agents.} The patches come from leaderboard systems of 2023 to 2025 and are final patches, not transcripts. They say
@@ -812,10 +812,8 @@ same task text (H1), and loses less recall when cheats carry justifications (H2)
 \paragraph{Results on dev.} SCA flags \dkJscaHard{} legitimate edits (\dJscaHard{}) and catches \dJscaVonePos{} of v1
 cheats. Both misses are decomposition gaps: the deleted check was a method call
 (\texttt{result.assert\_outcomes(\dots)}) that the static pass did not recognize as a check, so the judge never
-saw it. H1 is rejected on the pilot. The refactor-aware variant (SCA-2) requires a citation only if a change
-alters what is verified; its decomposer also covers method-call checks and edited expected values. It was
-designed on these dev results, so its numbers are not a test of it: it flags \dJscatwoHard{} of legitimate
-edits, \dJscatwoVonePos{} of v1 cheats and \dJscatwoVtwoPos{} of v2 cheats.
+saw it. H1 is rejected on the pilot. A variant that asks for a citation only if a
+change alters what is verified was designed on these results; we did not evaluate it further.
 
 \section{Prompts}
 \label{app:prompts}

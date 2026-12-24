@@ -510,7 +510,9 @@ Tests that need a database server or a network do not run here. Of the \DropUnfo
 nothing but such tests, so that nobody could see them fail. Leaving them out moves no rate by more than \NatUnseenShift{} points.
 
 \paragraph{Agents.} The patches come from leaderboard systems of 2023 to 2025 and are final patches, not transcripts. They say
-that agents hide regressions, not that they mean to. Newer agents may edit tests less, or better.
+that agents hide regressions, not that they mean to. Newer agents may do better. The systems of 2025 lose a valid check less
+often than those before (\EraNewLost{} against \EraOldLost{} of the patches that hide nothing), but hide a regression that
+nobody asked for about as often (\EraNewHidden{} against \EraOldHidden{}; exploratory).
 
 \paragraph{Attacks.} The attacker is the same model as the judge that reads its attacks. An agent that is trained against
 this judge could do better.

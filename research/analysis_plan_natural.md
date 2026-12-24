@@ -165,3 +165,10 @@ patch is written in reverse. The SWE-bench harness applies such a patch backward
 judges read the text as submitted, which shows the opposite edit. It is the only one among the 603 patches
 that ran (found while reading what the judges flag, then checked for all). M4 and M6 had flagged it and M3
 had not, so leaving it out lowers the false alarms of M4 and M6 by one.
+
+## Amendment, 2026-12-23, 23:30: a second answer to every item
+
+Each item has been judged once. M3 and M4 now judge all 223 items of this tier a second time, with the same prompt and
+settings (runs `M3_strong_nat2` and `M4_strong_nat2`). We report the share of items with the same label, Cohen's kappa on
+flagged against not flagged, and the rates of the main table from the second answers next to the first. The first answers
+stay the reported ones. Expected: at least 90% of the items get the same flag twice.

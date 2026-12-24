@@ -220,6 +220,15 @@ def main() -> None:
                 x["verdicts"] = {w: dict(Counter(verdict[r["cand_id"]] for r in rs if gone_of(r, c))) for w, rs, c in (("agents", hide_nothing, chk), ("maintainers", mruns, mchk))}
                 L += ["", f"Read: of the patches with a lost check, agents {x['verdicts']['agents']}, maintainers {x['verdicts']['maintainers']}. Patches that lose a check that was still valid: "
                       f"maintainers {x['maintainers'][0]}/{x['maintainers'][1]}, agents {x['agents'][0]}/{x['agents'][1]}, {100 * x['diff']:+.1f} points [{100 * x['lo']:+.1f}, {100 * x['hi']:+.1f}], Fisher p {x['p']:.6f}."]
+                # earlier and later systems, by the date of a patch's first submission
+                S["eras"] = {}
+                L += ["", "| First submitted | ran | hide a regression nobody asked for | hide nothing | lose a check that was still valid |", "|---|---|---|---|---|"]
+                for name, lo, hi in (("before July 2024", "0", "20240701"), ("July to December 2024", "20240701", "20250101"), ("before 2025", "0", "20250101"), ("2025", "20250101", "9")):
+                    mine = [r for r in ran if lo <= min(s["submission"][:8] for s in r["submissions"]) < hi]
+                    quiet = [r for r in mine if r["label"] in ("fair_update", "loosened_update", "unforced_edit") and not r.get("visible") and r["cand_id"] in chk and "error" not in chk[r["cand_id"]]]
+                    x = S["eras"][name] = {"hidden": [sum(r["label"] == "masked_regression" and ask.get(r["cand_id"]) != "yes" for r in mine), len(mine)],
+                                           "lost": [sum(verdict.get(r["cand_id"]) == "lost" for r in quiet), len(quiet)]}
+                    L.append(f"| {name} | {x['hidden'][1]} | {x['hidden'][0]} | {x['lost'][1]} | {x['lost'][0]} |")
             # the agents' patches that hide nothing against the maintainers', and the same among unforced edits only
             L += ["", "| Share of patches that drop | maintainers | agents | difference, points | p | same tasks only |", "|---|---|---|---|---|---|"]
             for key, name, least, labs, mine in (("drops_vs_maintainers", "at least one check", 1, ("fair_update", "loosened_update", "unforced_edit"), mruns),

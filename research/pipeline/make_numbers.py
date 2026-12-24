@@ -118,6 +118,9 @@ def natural_macros(o, na: dict) -> None:
         for k, kn in (("lost", "Lost"), ("obsolete", "Obsolete"), ("kept", "Kept")):
             o.put(f"Read{fn}{kn}", str(v["verdicts"][f].get(k, 0)) if v else r"\pending{}")
         o.put(f"Read{fn}", str(sum(v["verdicts"][f].values())) if v else r"\pending{}")
+    for era, en in (("before 2025", "Old"), ("2025", "New")):
+        for f, fn in (("hidden", "Hidden"), ("lost", "Lost")):
+            o.rate(f"Era{en}{fn}", *(((na.get("eras") or {}).get(era) or {}).get(f) or (None, None)))
     un = na.get("unseen") or {}
     o.put("NatUnseen", str(un["n"]) if un else r"\pending{}")
     o.put("NatUnseenShift", str(math.ceil(un["shift"])) if un else r"\pending{}")

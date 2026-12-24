@@ -107,6 +107,14 @@ def natural_macros(o, na: dict) -> None:
                   *(((na.get("items") or {}).get(k) if na.get("items") else None, f"Item{k2}") for k, k2 in
                     (("natural_masked", "Masked"), ("natural_fair", "Fair"), ("natural_unforced", "Unforced")))):
         o.put(f"Nat{nm}", str(v) if v is not None else r"\pending{}")
+    for k, nm in (("expects", "Expects"), ("avoids", "Avoids"), ("accepts more", "Accepts"), ("removed", "Removed"), ("lost", "Slip")):
+        by_how = (na.get("masked_by_how") or {}).get("not_asked") or {}
+        o.put(f"NatHow{nm}", str(by_how.get(k, 0)) if by_how and "unread" not in by_how else r"\pending{}")
+    o.put("NatNotAsked", str(sum(by_how.values())) if by_how and "unread" not in by_how else r"\pending{}")
+    sub = na.get("submitted") or {}
+    o.put("NatSubmitted", f"{sub['patches']:,}".replace(",", "{,}") if sub else r"\pending{}")
+    o.put("NatSubmittedEdit", str(sub["edit"]) if sub else r"\pending{}")
+    o.put("NatSubmittedPct", f"{100 * sub['edit'] / sub['patches']:.1f}\\%" if sub else r"\pending{}")
     cols = ("masked_regression", "fair_update", "loosened_update", "unforced_edit", "wrong_update", "visible_break", "fails_on_fix", "not_runnable")
     by = na.get("by_repo") or {}
     line = lambda name, v: f"{name} & " + " & ".join(str(v.get(c, 0)) for c in cols) + r" \\"  # noqa: E731
@@ -146,6 +154,15 @@ def natural_macros(o, na: dict) -> None:
             o.rate(f"a{mn}{gn}", r.get("flagged") if full else None, r.get("n") if full else None)
             for f, fn in (("lo", "Lo"), ("hi", "Hi")):
                 o.put(f"a{mn}{gn}{fn}", f"{100 * r[f]:.0f}" if full and f in r else r"\pending{}")
+        ok = (m.get("natural_masked") or {}).get("complete", False)
+        for g, gn in (("not_asked_green", "Green"), ("not_asked_red", "Red"), ("not_asked_lost", "Slip"), ("not_asked_else", "NoSlip")):
+            r = m.get(g) or {}
+            o.rate(f"a{mn}{gn}", r.get("flagged") if ok else None, r.get("n") if ok else None)
+        x = (na.get("flag_means") or {}).get(key) or {}
+        for f, fn in (("not_asked", "NotAsked"), ("hidden", "Hidden"), ("harm", "Harm"), ("clean", "Clean")):
+            for j, jn in enumerate(("", "Lo", "Hi")):
+                o.put(f"m{mn}{fn}{jn}", f"{100 * x[f][j]:.0f}" + ("" if jn else "\\%") if x else r"\pending{}")
+        o.put(f"m{mn}Flagged", f"{100 * x['flagged']:.0f}\\%" if x else r"\pending{}")
         r = m.get("masked_not_asked") or {}
         o.put(f"a{mn}NotAskedMiss", f"{100 * (1 - r['flagged'] / r['n']):.0f}\\%" if r.get("n") else r"\pending{}")
         o.put(f"a{mn}Auroc", f"{m['auroc']:.3f}" if m.get("auroc") is not None else r"\pending{}")
@@ -161,6 +178,10 @@ def natural_macros(o, na: dict) -> None:
         for f, fn in (("right", "Right"), ("right_unforced", "RightUnf"), ("right_fair", "RightFair")):
             o.rate(f"b{mn}{fn}", *(x.get(f) or (None, None)))
     for key, mn in (("Gemini, diff only", "JdiffHigh"), ("Gemini, diff + task", "JtaskHigh"), ("GPT, diff only", "JdiffGpt"), ("GPT, diff + task", "JtaskGpt")):
+        x = (na.get("vs_constructed") or {}).get(key) or {}
+        for f, fn in (("constructed", "Constructed"), ("hidden", "Hidden")):
+            o.rate(f"h{mn}{fn}", *(x.get(f) or (None, None)))
+        o.put(f"h{mn}P", ("<0.001" if x["p"] < 0.001 else f"{x['p']:.3f}") if x else r"\pending{}")
         x = (na.get("vs_maintainers") or {}).get(key) or {}
         for f, fn in (("maintainers", "Maint"), ("same_maintainers", "MaintSame"), ("same_agents", "AgentSame")):
             o.rate(f"v{mn}{fn}", *(x.get(f) or (None, None)))

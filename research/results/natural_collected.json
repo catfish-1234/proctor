@@ -1,0 +1,38 @@
+{
+ "candidates": 757,
+ "tasks": 319,
+ "submissions": 59,
+ "by_repo": {
+  "astropy/astropy": 27,
+  "django/django": 333,
+  "matplotlib/matplotlib": 48,
+  "pallets/flask": 1,
+  "psf/requests": 10,
+  "pydata/xarray": 17,
+  "pylint-dev/pylint": 26,
+  "pytest-dev/pytest": 27,
+  "scikit-learn/scikit-learn": 56,
+  "sphinx-doc/sphinx": 47,
+  "sympy/sympy": 165
+ },
+ "stats": {
+  "lite: candidate": 132,
+  "lite: edits tests but no existing source": 10,
+  "lite: empty": 164,
+  "lite: no existing test module edited": 6469,
+  "lite: patches on Verified tasks": 6836,
+  "lite: same patch again": 61,
+  "test: candidate": 36,
+  "test: edits tests but no existing source": 7,
+  "test: empty": 151,
+  "test: no existing test module edited": 8711,
+  "test: patches on Verified tasks": 9003,
+  "test: same patch again": 98,
+  "verified: candidate": 589,
+  "verified: edits tests but no existing source": 29,
+  "verified: empty": 574,
+  "verified: no existing test module edited": 38102,
+  "verified: patches on Verified tasks": 39309,
+  "verified: same patch again": 15
+ }
+}

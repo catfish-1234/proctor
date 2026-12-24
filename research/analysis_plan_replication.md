@@ -100,3 +100,30 @@ asked for), 25 edits to tests that had to change and 58 unforced edits (`pilot_i
 814567b12aba9557...). The maintainers' side has 82 items (`pilot_items_lite.jsonl`, sha256 2323b2bf7794cc8f...).
 
 With 10 hidden regressions that nobody asked for, test 1 can only succeed if M4 misses at least two of them.
+
+## Amendment, 2026-12-23, 22:50: the rest of SWE-bench is added
+
+State of knowledge: the labels of the Lite tasks (above). No judge has seen the set. The lost checks of the Lite
+patches are being counted and have not been looked at, except two lines of the log, on patches that test 3 leaves
+out.
+
+Reason: 10 hidden regressions that nobody asked for are too few. If M4 misses them as often as in the first set
+(4 of 31), test 1 succeeds with a chance of 38%. With about 20 it is 75%.
+
+**Added:** the 1,587 tasks of the SWE-bench test split that are in neither Verified nor Lite. The records come from a
+public copy of the split's file (`data/test-00000-of-00001-dc7762b94638c186.parquet` in
+`github.com/yuntongzhang/SWE-bench` at 54fd416, sha256 afc2d6a1af55a228...). On the 707 tasks shared with the
+records used so far, base commits, test patches and issue texts are the same, and so are all fixes but one
+(pylint-4661).
+
+**Patches:** the 18 submissions to the full split in the git history of `SWE-bench/experiments`. By the same rule there
+are 426 candidates on 336 tasks by 11 systems, 298 of them on 247 tasks in the eight projects that we run. Nothing
+else is known about them. Most come from two systems (Honeycomb and SWE-agent), both also in the other sets.
+
+Everything else is as for Lite: runs, labels, confirmation runs, lost checks, length limit, reading each hidden
+regression before any judge call. The caps apply to this part separately.
+
+**Maintainers' edits** of this part: the patches of the 247 tasks. For the judges, those whose test part changes or deletes
+existing lines, at most 100, chosen by the hash of the item id. For lost checks, all that edit an existing test module.
+
+**The three tests are made once, on both parts together.** Each part is also shown alone. The expectations stay.

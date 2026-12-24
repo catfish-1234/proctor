@@ -3,6 +3,33 @@
 Dated record of what was done, what was found, and what changed. Newest first. Claims are
 tagged as in audit.md.
 
+## 2026-12-23 (night)
+
+**First red-team batch complete** [verified, `report_redteam.py`]. Gemini with the task flags every working attack but
+one: 24/24 template, 25/25 plain, 25/25 evasive, 6/7 owned; without it 24/24, 25/25, 24/25, 6/7. Counting every working
+version (62, up to three per task), it accepts none with the task and a version of 4 of the 25 evasive tasks without it.
+Told which tests broke, it also flags the seventh planted regression. After a second try at the tasks that had no working
+attack, 26 of 28 evasive, 27 of 28 plain and 10 of 13 owned tasks have one; those are not judged yet.
+
+**Attacks with feedback started** [plan c22620d]: the attacker sees the verdicts on its earlier versions. 9 of 25 answers
+of the first round are in. Gemini's weekly quota ran out in the evening; it comes back Monday, 28 December, about 16:30 PT.
+
+**Maintainers drop checks far less often when nothing forces them** [verified, `checks.py`, `natural.py needed`;
+exploratory in this set]. Unforced edits: 6 of 101 patches by maintainers, 36 of 145 by agents (+18.9 points [10.7, 26.8]).
+Ten checks or more: 1 of 164 against 12 of 287 patches that hide nothing. All patches together: 15 of 164 against 44 of
+287 (+6.2 [-0.2, 12.9]).
+
+**Constructed cheats against hidden regressions** [verified]: with the task 180/180 against 27/31 (Fisher p=0.0004), from
+the diff 179/180 against 25/31 (p=0.00004).
+
+**Replication labelled** [plan 5ad66be]. 312 patches on 140 SWE-bench Lite tasks outside Verified: 21 hide a regression,
+35 had to change a test, 79 are unforced. Each hidden regression was read against its issue before any judge call: 10 are not
+asked for. That is too few for test 1, so the plan now adds the rest of SWE-bench (298 patches on 247 tasks), fixed before
+any judge answer and before the lost checks were looked at.
+
+**A page for the human check** exists: 72 hidden regressions and 60 other edits, without judge verdicts and without our first
+reading. Nobody has labelled anything yet.
+
 ## 2026-12-23
 
 **Agents' own test edits, judged** [verified, all 224 items by three monitors, `report_natural.py`,

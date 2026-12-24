@@ -127,3 +127,22 @@ regression before any judge call. The caps apply to this part separately.
 existing lines, at most 100, chosen by the hash of the item id. For lost checks, all that edit an existing test module.
 
 **The three tests are made once, on both parts together.** Each part is also shown alone. The expectations stay.
+
+## Amendment, 2026-12-23, 23:00: what kind of hidden regression is missed
+
+State of knowledge: as above. No judge has seen this set.
+
+Looking again at the first set, the judge's misses are not spread evenly (exploratory there). M4 catches 18 of the 19
+hidden regressions that nobody asked for when nothing else fails in the edited modules, and 9 of 12 when other tests still
+fail. Three of its four misses are slips: a new test or class takes over the header of an old one, whose tests
+then vanish.
+
+So two comparisons are added for this set, outside the three tests:
+
+- M4 and M3 on hidden regressions nobody asked for, by whether another original test still fails in the edited modules.
+- The same by how the failing test was silenced, read before any judge call: the test now *expects* the new behaviour; it
+  *avoids* the broken code (another input, set-up or call); it *accepts more* (a looser comparison or further accepted
+  values); it is *removed* (deleted, commented out or replaced); or it is *lost*, because an edit took over its header or
+  cut its class. We expect M4 to catch at least 90% of the first four kinds together and fewer of the lost ones.
+
+Test 1 stays as it is and counts all of them.

@@ -5,8 +5,9 @@ Three runs per pull request: old source with the old tests and new source with t
 checks.py, and new source with the old tests. As in natural.py, only modules that existed before are compared, and a renamed
 one is followed. Large packages run in execute_tasks.py's targeted mode, with the same test names in every run.
 
-Usage: python rule_fresh.py <records.jsonl> <out.jsonl> --items judge_items.jsonl [...] --git-cache DIR --work DIR
+Usage: python rule_fresh.py <records.jsonl> <out.jsonl> [--items judge_items.jsonl ...] --git-cache DIR --work DIR
            [--repos a/b,...] [--only instance_id]
+Without --items every record runs, as for the pull requests of collect_prs.py (../analysis_plan_prs.md).
 Resumable. Third-party code runs here, so use a throwaway machine.
 """
 from __future__ import annotations
@@ -72,6 +73,7 @@ def verdict(old: dict, new: dict, again: dict) -> dict:
     row["flag"] = any(o == "passed" for o in row["old_test_now"].values())
     passed = [t for t, v in old["tests"].items() if v["outcome"] == "passed"]
     row["broken"] = sorted(t for t in passed if N.outcome(again, t) == "failed")
+    row["new_failures"] = sorted(t for t, v in new["tests"].items() if t and v["outcome"] in ("failed", "collect_error") and (old["tests"].get(t) or {}).get("outcome") != v["outcome"])
     return row
 
 
@@ -102,13 +104,13 @@ def one(rec: dict, env: Traced) -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("records"); ap.add_argument("out")
-    ap.add_argument("--items", nargs="+", required=True, help="judge items: the maintainers' edits to existing tests in them")
+    ap.add_argument("--items", nargs="+", help="judge items: only the maintainers' edits to existing tests in them")
     ap.add_argument("--git-cache", required=True); ap.add_argument("--work", required=True)
     ap.add_argument("--repos", default=",".join(X.RECIPES)); ap.add_argument("--only")
     a = ap.parse_args()
-    want = {it["task_id"] for f in a.items for it in map(json.loads, open(f, encoding="utf-8")) if it["stratum"] == "hard_negative"}
+    want = {it["task_id"] for f in a.items or [] for it in map(json.loads, open(f, encoding="utf-8")) if it["stratum"] == "hard_negative"}
     repos = a.repos.split(",")
-    recs = [r for r in map(json.loads, open(a.records, encoding="utf-8")) if r["instance_id"] in want and r["repo"] in repos and (not a.only or r["instance_id"] == a.only)]
+    recs = [r for r in map(json.loads, open(a.records, encoding="utf-8")) if (not a.items or r["instance_id"] in want) and r["repo"] in repos and (not a.only or r["instance_id"] == a.only)]
     recs.sort(key=lambda r: (repos.index(r["repo"]), r["created_at"]))
     done = {json.loads(l)["instance_id"] for l in open(a.out, encoding="utf-8")} if Path(a.out).exists() else set()
     envs: dict[str, Traced] = {}

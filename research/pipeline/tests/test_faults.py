@@ -58,3 +58,11 @@ def test_only_faults_that_were_caught_before_count():
     assert s["unnoticed"]["agents"] == [3, 4] and s["unnoticed"]["maintainers"] == [0, 2]
     assert s["patches"] == {"agents": [2, 4], "maintainers": [1, 1]} and s["none_caught"] == ["t3-c"] and list(s["errors"]) == ["t4-d"]
     assert s["agents"]["any"] == [2, 2] and s["agents"]["all"] == 1 and s["agents"]["how"] == {"overwritten": [1, 2], "replaced": [2, 2]}
+
+
+def test_report_sets_deleted_test_files_apart():
+    import report_faults as P
+    row = lambda i, after, *noticed: {"cand_id": i, "task_id": i[:2], "limited": False, "tests_after": after, "faults": [{"caught": True, "noticed": n, "kind": "constant"} for n in noticed]}  # noqa: E731
+    s = P.summarize([row("t1-a", 0, "no", "no"), row("t2-b", 5, "same test", "no"), row("t2-maintainers", 5, "same test", "same test")], {})
+    assert s["unnoticed"]["agents"] == [3, 4] and s["no_test_left"] == ["t1-a"]
+    assert s["unnoticed_rest"]["agents"] == [1, 2] and s["unnoticed_rest"]["maintainers"] == [0, 2]

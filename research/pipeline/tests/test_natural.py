@@ -167,3 +167,9 @@ def test_how_an_original_test_did_by_the_tracers_name():
     assert N.of_original(run, "tests/queries/test_x.py::Mixin.test_two") == "failed"  # defined in Mixin, run in B and C, fails in C
     assert N.of_original(run, "pkg/tests/test_y.py::test_one") == "failed" and N.of_original(run, "pkg/tests/test_y.py::C.test_three") == "skipped"
     assert N.of_original(run, "tests/queries/test_x.py::A.helper") == "unknown" and N.of_original(run, "tests/queries/test_z.py::A.test_one") == "unknown"
+
+
+def test_a_collection_error_without_a_name_says_nothing_about_other_tests():
+    run = {"rc": 1, "tests": {None: {"outcome": "collect_error", "msg": ""}, "a/test_x.py::test_there": {"outcome": "passed"}}}
+    assert N.outcome(run, "a/test_x.py::test_there") == "passed"
+    assert N.outcome(run, "a/test_x.py::test_missing") == "gone" == N.outcome(run, "a/test_x.py::test_missing", {"a/test_x.py::test_missing"})

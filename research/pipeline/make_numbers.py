@@ -249,6 +249,7 @@ def main() -> None:
     ap.add_argument("--natural", help="report_natural.py's json")
     ap.add_argument("--repeat", help="report_repeat.py's json")
     ap.add_argument("--rule", help="report_rule.py's json")
+    ap.add_argument("--faults", help="report_faults.py's json")
     ap.add_argument("--answers", help="folder with every judge answer: the number of calls and tokens")
     ap.add_argument("--runs", help="report_runs.py's json")
     ap.add_argument("--control-dir", help="folder with pilot_items_narrow.jsonl and pilot_items_old.jsonl")
@@ -498,6 +499,22 @@ def main() -> None:
         o.put(f"RuleFresh{fn}", f"{100 * x[f]:.1f}" if done else r"\pending{}")
     o.put("RuleFreshLost", str(x["read"].get("lost", 0)) if done else r"\pending{}")
     o.put("RuleFreshEdits", str(x["edits"]) if done else r"\pending{}")
+    x = json.load(open(a.faults)) if a.faults else {}
+    u = x.get("unnoticed")
+    for w, wn in (("agents", "Agents"), ("maintainers", "Maint")):
+        o.rate(f"Fault{wn}", *(u[w] if u else (None, None)))  # faults caught before that go unnoticed
+        o.rate(f"FaultAny{wn}", *(x[w]["any"] if u else (None, None)))  # patches with such a fault
+        o.rate(f"FaultUsed{wn}", *(x["patches"][w] if u else (None, None)))
+        o.put(f"FaultAll{wn}", str(x[w]["all"]) if u else r"\pending{}")
+        for h, hn in (("overwritten", "Over"), ("replaced", "Replaced"), ("removed", "Removed"), ("kept", "Kept"), ("obsolete", "Obsolete")):
+            o.rate(f"Fault{hn}{wn}", *((x[w]["how"].get(h) or (None, None)) if u else (None, None)))
+        o.rate(f"FaultRest{wn}", *(x["unnoticed_rest"][w] if u else (None, None)))
+    for f, fn in (("diff", "Diff"), ("lo", "Lo"), ("hi", "Hi")):
+        for g, gn in (("unnoticed", ""), ("unnoticed_rest", "Rest")):
+            o.put(f"Fault{gn}{fn}", f"{100 * x[g][f]:.0f}" if u else r"\pending{}")
+    o.put("FaultNoTestLeft", str(len(x["no_test_left"])) if u else r"\pending{}")
+    o.put("FaultP", small(u["p_boot"]) if u else r"\pending{}")
+    o.put("FaultPlanted", f"{x['planted']:,}".replace(",", "{,}") if u else r"\pending{}")
     o.put("NatRanBoth", f"{first['ran'] + second['ran']:,}".replace(",", "{,}") if first and second else r"\pending{}")
     ru = json.load(open(a.runs)) if a.runs else {}
     for fam, fn in (("Gemini", "High"), ("GPT", "Gpt")):

@@ -400,11 +400,11 @@ def outcome(run: dict, test: str, known=None) -> str:
     if not run["tests"]:
         return "failed"
     for k, v in run["tests"].items():
-        if v["outcome"] == "collect_error" and (test.startswith(k.split("::")[0] + "::") or _covers(k, test)):
+        if v["outcome"] == "collect_error" and k and (test.startswith(k.split("::")[0] + "::") or _covers(k, test)):  # some plugins report errors without a name
             return "failed"
     if known is not None:
-        now = {"failed" if v["outcome"] in BAD else v["outcome"] for k, v in run["tests"].items() if k not in known and _module_and_name(k) == _module_and_name(test)}
-        errors = (re.match(r"^setUpClass \((.+)\)$", k) for k, v in run["tests"].items() if v["outcome"] == "collect_error")
+        now = {"failed" if v["outcome"] in BAD else v["outcome"] for k, v in run["tests"].items() if k and k not in known and _module_and_name(k) == _module_and_name(test)}
+        errors = (re.match(r"^setUpClass \((.+)\)$", k or "") for k, v in run["tests"].items() if v["outcome"] == "collect_error")
         new = [m.group(1) for m in errors if m and m.group(1).rpartition(".")[0] == _module_and_name(test)[0] and not any(t.startswith(m.group(1) + ".") for t in known)]
         return next((o for o in ("failed", "passed", "skipped") if o in now), "failed" if new else "gone")
     return "gone"

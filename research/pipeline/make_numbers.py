@@ -503,6 +503,8 @@ def main() -> None:
     u = x.get("unnoticed")
     for w, wn in (("agents", "Agents"), ("maintainers", "Maint")):
         o.rate(f"Fault{wn}", *(u[w] if u else (None, None)))  # faults caught before that go unnoticed
+        for f, fn in (("lo", "Lo"), ("hi", "Hi")):
+            o.put(f"Fault{wn}{fn}", f"{100 * x['share'][w][f]:.0f}" if u else r"\pending{}")
         o.rate(f"FaultAny{wn}", *(x[w]["any"] if u else (None, None)))  # patches with such a fault
         o.rate(f"FaultUsed{wn}", *(x["patches"][w] if u else (None, None)))
         o.put(f"FaultAll{wn}", str(x[w]["all"]) if u else r"\pending{}")

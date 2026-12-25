@@ -31,6 +31,19 @@ check. It does not see a check that stays but tests less: of the 43 judged edits
 also flags 16 of the 137 others. (The rule flags none of these, but that is by construction: every edit that drops a check counts as one that takes
 verification away.)
 
+**Lost checks matter** [verified, all three expectations of [analysis_plan_faults.md](analysis_plan_faults.md) hold]. In the source of the 69 patches that the
+rule flags, small faults were planted at lines that the tests with lost checks execute. Of the faults that these tests catch in their original form, 111 of 522
+(21% [13, 31]) go unnoticed after the agents' edits and 1 of 128 after the maintainers' (+20.5 points [11.4, 30.1]). In 5 patches the agent deleted the
+whole test file; without them it is 70 of 481 (15%). Most is lost where whole tests are replaced (72 of 137), least where new code overwrites a test
+(20 of 262).
+
+**Related work, new** [read through the abstract and a summary of the text, 12-24]. Li et al. (arXiv 2604.23488) ask our question for hacks that emerge in the
+training of small models: monitors are over 96% accurate on hacks that a prompt elicits and at most 58% on those. Goel et al. (2611.34875) find that 61% of what Copilot
+CLI adds beyond the needed change on SWE-bench Verified is tests, and that these tests catch planted faults better than the old ones; they do not look at checks that
+get lost. Both are cited now.
+
+**Release**: `score.py` scores any monitor on the released edits. For the paper's own judges it gives the paper's numbers.
+
 ## 2026-12-24 (night)
 
 **Three hidden regressions were not hidden** [verified on the saved runs]. In django-14725-22d5514055 and django-15280-4646435262 the

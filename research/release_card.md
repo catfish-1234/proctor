@@ -18,6 +18,9 @@ Edits to existing tests by maintainers, by templates, by a model that was asked 
 - `unforced_edit`: no original test broke, and the edited module passes on the maintainers' fix;
 - `wrong_update`, `visible_break`, `fails_on_fix`, `not_runnable`: the remaining cases, defined in `research/analysis_plan_natural.md`.
 
+**Planted faults** show what a lost check is worth. In the source of each patch that loses a check although its test still passes, small faults are planted one at
+a time at lines that these tests execute. For each fault that the original tests catch, `faults.jsonl` says whether the edited modules still notice it.
+
 **Readings** say what the test runs cannot: whether the issue asks for the behaviour that broke a test, how the test was silenced, and whether something that still holds is no longer checked. They are first passes by an AI assistant. `reader` says so, and says whether the judges had answered before.
 
 **Left out**: four judged items carry a `left_out` note. One patch was submitted in reverse. In three, a new class took over the broken tests, which still fail; they had first been labelled as hidden regressions.

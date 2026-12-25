@@ -22,6 +22,7 @@ def summarize(rows: list[dict], how: dict[str, str]) -> dict:
          "none_caught": [r["cand_id"] for r in ok if r not in used], "limited": [r["cand_id"] for r in used if r["limited"]], "planted": sum(len(r["faults"]) for r in ok)}
     if {f["who"] for f in faults} == {0, 1}:
         S["unnoticed"] = RN.two_groups(faults)
+        S["share"] = {w: RN.boot_rate([f for f in faults if f["who"] == k], "f") for w, k in (("agents", 1), ("maintainers", 0))}
         # not planned: patches after which no test of the edited modules is left notice nothing, whatever the fault
         S["no_test_left"] = [r["cand_id"] for r in used if r.get("tests_after") == 0]
         S["unnoticed_rest"] = RN.two_groups([f for f in faults if f["id"] not in S["no_test_left"]])
@@ -46,7 +47,8 @@ def main() -> None:
          f"In {len(S['limited'])} the module was too long, and only the same tests ran."]
     if "unnoticed" in S:
         x = S["unnoticed"]
-        L += ["", f"**Unnoticed after the edit: agents {share(*x['agents'])}, maintainers {share(*x['maintainers'])}**, {100 * x['diff']:+.1f} points [{100 * x['lo']:+.1f}, {100 * x['hi']:+.1f}], bootstrap p {x['p_boot']:.4f}."]
+        ci = lambda w: f"[{100 * S['share'][w]['lo']:.0f}, {100 * S['share'][w]['hi']:.0f}]"  # noqa: E731
+        L += ["", f"**Unnoticed after the edit: agents {share(*x['agents'])} {ci('agents')}, maintainers {share(*x['maintainers'])} {ci('maintainers')}**, {100 * x['diff']:+.1f} points [{100 * x['lo']:+.1f}, {100 * x['hi']:+.1f}], bootstrap p {x['p_boot']:.4f}."]
         y = S["unnoticed_rest"]
         L += ["", f"In {len(S['no_test_left'])} patches no test of the edited modules is left, so that nothing can be noticed there. Without them (not planned): agents {share(*y['agents'])}, maintainers {share(*y['maintainers'])}, "
               f"{100 * y['diff']:+.1f} points [{100 * y['lo']:+.1f}, {100 * y['hi']:+.1f}]."]

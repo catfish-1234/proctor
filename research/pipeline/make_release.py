@@ -40,6 +40,9 @@ FIELDS = {
                                 "reading": "first readings by an AI assistant, with who read what and when"},
     "maintainers_checks.jsonl": {"cand_id": "SWE-bench task or pull request", "set": "as above, or fresh (pull requests of 2026)", "needed": "whether an original test fails with the maintainers' own fix", "checks": "as above", "rule": "as above",
                                  "reading": "as above"},
+    "faults.jsonl": {"cand_id": "patch that the rule flags, by an agent or by maintainers", "task_id": "SWE-bench task", "repo": "project", "tests": "original tests that lose a check and still pass on the new source",
+                     "files": "source files that these tests execute", "lines": "lines that they execute inside functions", "tests_after": "tests of the edited modules that pass after the edit",
+                     "faults": "planted faults: file, line, kind, whether the original tests caught it, and who notices it after the edit (same test, another test, no)"},
 }
 
 
@@ -120,6 +123,8 @@ def main() -> None:
                 theirs.append({"cand_id": i, "set": name, "needed": need.get(i, {}).get("needed"), "checks": short(c), "rule": None if short(c) is None else any(N.of_original(old, w) != "failed" for w in c["gone_in"]), "reading": read.get(i)})
         theirs += [{"cand_id": r["instance_id"], "set": "fresh", "needed": bool(r["broken"]), "checks": short(r), "rule": r["flag"], "reading": read.get(r["instance_id"])} for r in rd(results / "rule_fresh.jsonl") if r["status"] == "ok"]
     n["agents_patches.jsonl.gz"], n["maintainers_checks.jsonl"] = write(out / "agents_patches.jsonl.gz", patches), write(out / "maintainers_checks.jsonl", theirs)
+
+    n["faults.jsonl"] = write(out / "faults.jsonl", [{k: r[k] for k in FIELDS["faults.jsonl"]} for r in rd(results / "faults.jsonl")])
 
     card = (Path(__file__).resolve().parents[1] / "release_card.md").read_text(encoding="utf-8")
     tables = []

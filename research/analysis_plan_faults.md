@@ -38,3 +38,26 @@ Patches whose tests do not pass here under the tracer, or in which no fault is c
 
 Random small faults are not the mistakes that people and agents make. Tests in other modules of the project could notice some of them; only the edited modules
 run.
+
+## Result (2026-12-24, 18:48)
+
+All 69 patches ran, 56 by agents and 13 by maintainers, and in each at least one fault was caught. 1,116 faults were planted, and the tests with lost checks caught
+650 of them in their original form.
+
+| | caught before | unnoticed after | 95% interval | patches with one |
+|---|---:|---:|---|---:|
+| Agents | 522 | 111 (21%) | [13, 31] | 25 of 56 |
+| Maintainers | 128 | 1 (1%) | [0, 2] | 1 of 13 |
+
+The difference is 20.5 points [11.4, 30.1]. **All three expectations hold.** Of the faults that are noticed after the agents' edits, 246 are noticed by a test that lost a
+check and 165 by another test.
+
+By how the checks were lost, 72 of 137 faults go unnoticed where whole tests were replaced or deleted, 17 of 101 where checks were removed or weakened inside a test, and 20
+of 262 where new code overwrote a test.
+
+Not planned: 5 of the agents' patches delete the whole test file, one of them because the issue asks to remove the template tag that it tests. There every
+fault goes unnoticed. Without these 5 it is 70 of 481 (15%) against 1 of 128, 13.8 points [6.6, 21.6].
+
+A planted fault can make a test use up the machine's memory. Such a run was stopped by the system and counts as a failure, like one that takes too long. The machine restarted once during
+the runs; the patches that were not finished ran again from the start, with the same random draw. One change to the label code came out of the runs: a collection error without a name no
+longer stops the script (`351e0ef`).

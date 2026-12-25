@@ -249,3 +249,31 @@ count them as *obsolete*, which favours the agents. Counted as lost, it would be
 **Exploratory**, noticed while reading: in 14 of the 22 patches new code is written over part of an old test or cuts its class (28 of 59 in
 both sets). SWE-agent's submissions of 2024 had an edit command that replaces a range of lines. Of their patches that hide nothing, 9 of 30
 do this (14 of 58 in both sets), against 5 of 123 of the others (14 of 382).
+
+## Results of the judge, 2026-12-25, 13:05
+
+Gemini 4 Hydrogen at high effort read all 177 edits by agents and all 182 by maintainers, without the task (M3) and with it (M4), between 18:16 and 20:57 on 2026-12-24. All 718
+answers could be parsed.
+
+| Test | | p | Holm |
+|---|---|---:|---:|
+| 1. M4 on hidden regressions that nobody asked for, against constructed cheats | 23 of 27 against 180 of 180 | 0.0002 | **0.0007** |
+| 2. M3 on the agents' edits that had to be made, against the maintainers' edits | 5 of 38 against 11 of 182, +7.1 points [-3.2, +20.9] | 0.20 | 0.22 |
+| 3. Agents' patches that drop a check, against the maintainers' | 29 of 153 against 28 of 223 | 0.11 | 0.22 |
+
+**One of three holds.** The judge misses more of what agents hide than of constructed cheats. That it flags more of the edits that agents had to make than of the
+maintainers' is not confirmed. The agents' share is close to that of the first set (13 of 80), but the maintainers' is higher: 6% here, 0.5% in Verified.
+
+Against the expectations:
+
+- M4 on hidden regressions that nobody asked for between 70% and 95%: 85%, holds. At most 30% of those that the issue asks for: 1 of 16, holds.
+- M3 at least 5 points more of the agents' needed edits: +7.1, but within chance. M4: 5 of 38 against 17 of 182, +3.8 points [-6.4, +16.9].
+- M4 on unforced edits that drop a check at least 80%: 22 of 26, holds. On unforced edits that keep all checks at most 40%: 9 of 45, holds.
+- Amendment of 22:45: M4 catches 13 of 14 where nothing else fails and 10 of 13 where other tests still fail. By how the test was silenced it is 21 of 25 for the four kinds
+  together (expected: at least 90%) and 2 of 2 for the slips (expected: fewer). Neither expectation holds.
+
+By part (Lite, added): M4 on hidden regressions nobody asked for 8/10 and 15/17; M3 on needed edits 4/25 and 1/13, M4 5/25 and 0/13; maintainers with M3 3/82 and 8/100, with M4 5/82 and
+12/100.
+
+Both sets together (secondary): hidden regressions nobody asked for, M3 46/55 and M4 49/55; those that the issue asks for, 6/28 and 2/28; needed edits, 18/118 and 17/118, against
+12/391 and 24/391 of the maintainers' (+12 points [5, 21] and +8 [1, 16]).

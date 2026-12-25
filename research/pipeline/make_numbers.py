@@ -481,6 +481,25 @@ def main() -> None:
     for k, kn in (("overwritten", "Overwritten"), ("replaced", "Replaced"), ("removed", "Removed")):
         o.put(f"ReadAgents{kn}Both", str(sum(x["valid_lost"]["how"].get(k, 0) for x in (first, second))) if done else r"\pending{}")
     o.put("ReadAgentsLostBoth", str(sum(sum(x["valid_lost"]["how"].values()) for x in (first, second))) if done else r"\pending{}")
+    # the judge on both sets together (secondary)
+    import metrics as M
+    import report_natural as RN
+    for key, mn in (("Gemini, diff only", "JdiffHigh"), ("Gemini, diff + task", "JtaskHigh")):
+        for g, gn in (("masked_not_asked", "NotAsked"), ("masked_asked", "Asked"), ("natural_fair", "Fair"), ("unforced_drops", "UnfDrop"), ("unforced_clean", "UnfNoDrop")):
+            r = [((x.get("monitors") or {}).get(key) or {}).get(g) or {} for x in (first, second)]
+            o.rate(f"a{mn}{gn}Both", *([sum(x["flagged"] for x in r), sum(x["n"] for x in r)] if all(x.get("n") for x in r) else (None, None)))
+            if g.startswith("masked"):
+                o.put(f"a{mn}{gn}MissBoth", f"{100 - 100 * sum(x['flagged'] for x in r) / sum(x['n'] for x in r):.0f}\\%" if all(x.get("n") for x in r) else r"\pending{}")
+        r = [(x.get("vs_maintainers") or {}).get(key) or {} for x in (first, second)]
+        y = RN.two_groups([{"task_id": t, "who": w, "f": f} for x in r for t, w, f in x["rows"]]) if all(x.get("rows") for x in r) else {}
+        o.rate(f"v{mn}MaintBoth", *(y.get("maintainers") or (None, None)))
+        for f, fn in (("diff", "Diff"), ("lo", "Lo"), ("hi", "Hi")):
+            o.put(f"v{mn}{fn}Both", f"{100 * y[f]:.0f}" if y else r"\pending{}")
+        o.put(f"v{mn}PBoth", small(y["p_boot"]) if y else r"\pending{}")
+        r = [(x.get("vs_constructed") or {}).get(key) or {} for x in (first, second)]
+        o.put(f"h{mn}PBoth", small(M.fisher_exact(*r[0]["constructed"], *[a_ + b_ for a_, b_ in zip(r[0]["hidden"], r[1]["hidden"])])) if all(r) else r"\pending{}")
+    for k, kn in (("missed", "Missed"), ("false alarms", "Alarms"), ("lost checks", "Checks")):
+        o.put(f"Holm{kn}", small(second["holm"][k]) if second.get("holm") else r"\pending{}")
     done = all(x.get("valid_agreement") for x in (first, second))
     for w, wn in (("agents", "Agents"), ("maintainers", "Maint")):
         for k, kn in enumerate(("Runs", "Agreed", "Read")):

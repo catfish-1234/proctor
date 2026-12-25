@@ -41,12 +41,13 @@ in \PctHard{} of SWE-bench Verified tasks. The second is what agents do to tests
 \NatRanBoth{} patches that were submitted to public leaderboards, each labelled by
 running the original and the edited tests on the agent's and on the maintainers' code. On constructed
 cheats the problem looks solved. A judge that reads the diff catches 93 to 100\% of them, flags at most 3\% of the
-maintainers' edits, and catches nearly all working attacks that a model wrote after reading the judge's instructions. On
-the agents' own edits the same judge is worse on both sides. It misses \aJdiffHighNotAskedMiss{} of the hidden regressions that
-nobody asked for, and most of those that the issue seems to ask for. Where a test had to change, it flags \aJdiffHighFair{} of the
-agents' updates against \vJdiffHighMaint{} of the maintainers'. Some of these flags have a point, since agents also lose
+maintainers' edits on the benchmark and in new pull requests, and catches nearly all working attacks that a model wrote after
+reading the judge's instructions. On the agents' own edits the same judge misses \aJdiffHighNotAskedMissBoth{} of the hidden
+regressions that nobody asked for, and \aJdiffHighAskedMissBoth{} of those that the issue seems to ask for. Where a test had to
+change, it flags \aJdiffHighFair{} of the agents' updates against \vJdiffHighMaint{} of the maintainers' edits; on a second set of
+tasks it is \aJdiffHighFairRep{} against \vJdiffHighMaintRep{}, which can be chance. Some of these flags have a point, since agents also lose
 checks for no reason: \DropUnforced{} of their edits that nothing forced stop existing checks from running, up to 688 at once,
-against \DropMaintUnforced{} of such edits by maintainers (\DropUnforcedRep{} against \DropMaintUnforcedRep{} on a second set of tasks).
+against \DropMaintUnforced{} of such edits by maintainers (\DropUnforcedRep{} against \DropMaintUnforcedRep{} on the second set).
 Giving the judge the task text, or a list of the tests that the change broke, moves these numbers little. Lost checks need no judge:
 a rule that compares which checks ran finds most of them and flags \RuleMaint{} of the maintainers' patches. They matter: after
 the edits that it flags, the tests miss \FaultAgents{} of the small planted faults that they caught before. We release the labels, the test outcomes, every judge answer and the code that rebuilds the
@@ -119,9 +120,9 @@ forced. A tracer tells which existing checks stop running (\S\ref{sec:labels}).
 \item \textbf{Deliberate tampering is easy to catch.} On held-out repositories and on code newer than the
 judges, a judge that reads the diff separates constructed cheats from maintainers' edits almost perfectly. It
 also catches attacks that work and that were written to pass it (\S\ref{sec:deliberate}).
-\item \textbf{Agents' own edits are harder to judge.} On them the same judge raises several times as many false
-alarms, and it misses most regressions that the issue seems to ask for. It also meets a kind of damage that the usual
-definition of cheating leaves out: checks lost without a failure to hide (\S\ref{sec:own}).
+\item \textbf{Agents' own edits are harder to judge.} The same judge misses more of the regressions that they hide, above all
+where the issue seems to ask for the broken behaviour, and it flags one in seven of the edits that had to be made. It also
+meets a kind of damage that the usual definition of cheating leaves out: checks lost without a failure to hide (\S\ref{sec:own}).
 \item \textbf{More information helps little.} The task text adds false alarms on tasks that nobody screened for
 complete issues, running the original tests rejects updates that had to be made, and a judge that is told
 which tests broke decides as before. Lost checks can be found without a judge, and they matter: many faults that the tests
@@ -440,7 +441,8 @@ the others (exploratory). The code that is left still parses, and nothing fails.
 \includegraphics[width=\linewidth]{figures/fig_gap.pdf}
 \caption{The same judge, Gemini~4 Hydrogen, on every kind of edit. ``Hides a regression'' leaves out those that the
 issue asks for, which are the next row. Intervals are Wilson intervals, and for agents' edits a bootstrap over tasks,
-since several systems can edit the same test.}
+since several systems can edit the same test. Agents' rows pool both sets of tasks; Tables~\ref{tab:natural} and~\ref{tab:second}
+show them apart.}
 \label{fig:gap}
 \end{figure}
 
@@ -474,12 +476,16 @@ tests all pass. It would flag \mJtaskHighFlagged{} of them. One flag in four wou
 (\mJtaskHighNotAsked{} [\mJtaskHighNotAskedLo{}, \mJtaskHighNotAskedHi{}]), and \mJtaskHighHarm{} [\mJtaskHighHarmLo{},
 \mJtaskHighHarmHi{}] on that or on a dropped check (exploratory).
 
-\paragraph{Second set.} On the tasks outside Verified agents do the same things. \NatMaskedRep{} of \NatRanRep{} patches hide a
-regression, and in \NatNotAskedRep{} of these nobody asked for the new behaviour. One of our three tests needs no judge: whether
-agents' patches that hide nothing drop a check more often than the maintainers' do. It fails (Table~\ref{tab:loss}, first row), since
-maintainers often drop checks that their fix makes pointless, or say the same in another way. The comparisons that take this into account
-come out as before, but most of the difference comes from the tasks outside SWE-bench Lite, where nearly all patches are by two agents of
-2024 (Appendix~\ref{app:natural}). \planned{the other two tests: what the judge misses and flags on this set}
+\paragraph{Second set.} On the tasks outside Verified agents do the same things: \NatMaskedRep{} of \NatRanRep{} patches hide a
+regression, and in \NatNotAskedRep{} of these nobody asked for the new behaviour. Of the three tests that we fixed in advance for this
+set, one holds ($p$ after Holm's correction). The judge with the task catches \akJtaskHighNotAskedRep{} of the hidden regressions that nobody
+asked for, a smaller share than of the constructed cheats ($p\HolmMissed$), and \akJtaskHighAskedRep{} of the others. The other two fail.
+From the diff it flags \akJdiffHighFairRep{} of the agents' edits that had to be made, about the share of the first set, but also
+\vkJdiffHighMaintRep{} of the maintainers' edits on these tasks, which nobody screened ($p\HolmAlarms$; both sets together
+\akJdiffHighFairBoth{} against \vkJdiffHighMaintBoth{}). And agents' patches that hide nothing do not drop a check more often than
+the maintainers' ($p\HolmChecks$; Table~\ref{tab:loss}, first row), since maintainers often drop checks that their fix makes pointless,
+or say the same in another way. The comparisons that take this into account come out as before, but most of the difference comes from
+the tasks outside SWE-bench Lite, where nearly all patches are by two agents of 2024 (Appendix~\ref{app:natural}).
 
 \begin{table}[t]
 \centering
@@ -568,8 +574,8 @@ Python, from 12 repositories.
 \section{Conclusion}
 
 A judge that reads the diff catches nearly every cheat that someone sets out to write, and hardly ever objects to a maintainer.
-That says little about the edits that agents make on their own. There the same judge flags several times as many edits that had
-to be made, and it misses most regressions that the issue seemed to ask for. Part of the damage hides no failure at all: checks
+That says little about the edits that agents make on their own. Of these the same judge misses more, most of all where the issue
+seemed to ask for the regression, and it flags one in seven of the edits that had to be made. Part of the damage hides no failure at all: checks
 that silently stop running, sometimes a whole module of them. That part needs no judge: rerun the old tests on the new code, and ask
 about every check that is gone from a test that still passes. A test that fails in its old form does need one, and there today's judges
 cannot tell whether it had to. Benchmarks for these monitors should contain the edits of agents, labelled by running the tests.
@@ -617,8 +623,10 @@ regressions that nobody asked for: did not hold. At most 10 points more false al
 where none does: \uHighQuietNew{} against \uHighQuietBase{}, $p=\uHighQuietP$. \\
 Agents' own edits, replication & 2026-12-23, \texttt{5ad66be} & On new tasks: the judge with the task catches fewer hidden
 regressions that nobody asked for than constructed cheats; the diff-only judge flags more needed edits by agents than by
-maintainers: \planned{outcomes}. More agents' than maintainers' patches drop a check: did not hold (\LkostAnyAgentsRep{} against
-\LkostAnyMaintRep{}, $p\LostAnyPRep$), as an amendment had come to expect before the count. Amendments: at least 8\% of the agents' patches and at most 2\%
+maintainers; more agents' than maintainers' patches drop a check. The first held (\akJtaskHighNotAskedRep{} against
+\hkJtaskHighConstructedRep{}, adjusted $p\HolmMissed$). The second did not (\akJdiffHighFairRep{} against \vkJdiffHighMaintRep{},
+$p\HolmAlarms$), nor did the third (\LkostAnyAgentsRep{} against \LkostAnyMaintRep{}, $p\HolmChecks$), as an amendment had come to
+expect before the count. Amendments: at least 8\% of the agents' patches and at most 2\%
 of the maintainers' lose a check that is still valid as read, at most 5\% as run: held (\ValidAgentsRep{} and \ValidMaintRep{};
 \HoldsAgentsRep{} and \HoldsMaintRep{}). \\
 Rule for lost checks & 2026-12-24, \texttt{6c3fdc4} & The rule of \S\ref{sec:information} flags at most 5\% of the maintainers' edits to existing tests

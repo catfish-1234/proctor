@@ -27,7 +27,7 @@ LABELS = ["masked_regression", "fair_update", "loosened_update", "unforced_edit"
 def boot_rate(rows: list[dict], key: str, n_boot: int = 10_000) -> dict:
     """Share flagged, with a bootstrap over tasks (several systems can edit the same task)."""
     k = sum(bool(r[key]) for r in rows)
-    out = {"flagged": k, "n": len(rows), "tasks": len({r["task_id"] for r in rows})}
+    out = {"flagged": k, "n": len(rows), "tasks": len({r["task_id"] for r in rows}), "rows": [[r["task_id"], bool(r[key])] for r in rows]}  # rows: make_figures.py pools both sets
     if rows:
         b = M.cluster_bootstrap(rows, lambda s: sum(bool(r[key]) for r in s) / len(s) if s else float("nan"), cluster_key="task_id", n_boot=n_boot)
         out.update(rate=b["estimate"], lo=b["ci_low"], hi=b["ci_high"])
@@ -424,7 +424,7 @@ def main() -> None:
                     rows = [{"task_id": it["task_id"], "who": 0, "f": bool(sc[it["item_id"]]["flag"])} for it in theirs]
                     rows += [{"task_id": it["task_id"], "who": 1, "f": fl[it["item_id"]]} for it in fair]
                     x = two_groups(rows)
-                    S["vs_maintainers"][f"{fam}, {tag}"] = x
+                    S["vs_maintainers"][f"{fam}, {tag}"] = dict(x, rows=[[r["task_id"], r["who"], bool(r["f"])] for r in rows])  # make_numbers.py pools both sets
                     L.append(f"| {fam}, {tag} | {x['maintainers'][0]}/{x['maintainers'][1]} | {x['agents'][0]}/{x['agents'][1]} | {100 * x['diff']:+.1f} [{100 * x['lo']:+.1f}, {100 * x['hi']:+.1f}] | "
                              f"{x['same_maintainers'][0]}/{x['same_maintainers'][1]} against {x['same_agents'][0]}/{x['same_agents'][1]} | {x['p']:.4f} | {x['p_boot']:.4f} |")
         if a.constructed:

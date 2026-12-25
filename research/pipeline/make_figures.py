@@ -25,6 +25,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import metrics as M  # noqa: E402
+import report_natural as RN  # noqa: E402
 
 # Three families, three hues (the first three slots of a validated categorical palette).
 FAMILY = {"rule": "#257de0", "proctor": "#f47230", "judge": "#00b894"}
@@ -113,9 +114,9 @@ def fig_tasktext(cur: dict, out: Path) -> bool:
 JUDGE_STYLES = [("diff only", "M3", "white", 0.17), ("diff + task", "M4", "#00795f", -0.17)]
 
 
-def gap_rows(summ: dict, nat: dict, red: dict, cur: dict) -> list[tuple]:
+def gap_rows(summ: dict, nat: dict, red: dict, cur: dict, second: dict) -> list[tuple]:
     """(header or None, label, {config family: (flagged, n, lo, hi)}) for one Gemini judge with and without the task.
-    Intervals: Wilson where a task gives one item, a bootstrap over tasks for the agents' own edits."""
+    Intervals: Wilson where a task gives one item, a bootstrap over tasks for the agents' own edits. Their rows pool both sets."""
     def wilson(k, n):
         return (k, n, *M.wilson(k, n)) if n else None
 
@@ -129,9 +130,14 @@ def gap_rows(summ: dict, nat: dict, red: dict, cur: dict) -> list[tuple]:
     def natural(k):
         out = {}
         for m, name in (("M3", "Gemini, diff only"), ("M4", "Gemini, diff + task")):
-            x = ((nat.get("monitors") or {}).get(name) or {}).get(k) or {}
-            out[m] = (x["flagged"], x["n"], x["lo"], x["hi"]) if x.get("n") else None
+            both = [((s.get("monitors") or {}).get(name) or {}).get(k) or {} for s in (nat, second) if s]
+            x = RN.boot_rate([{"task_id": t, "f": f} for b in both for t, f in b.get("rows") or []], "f")
+            out[m] = (x["flagged"], x["n"], x["lo"], x["hi"]) if x["n"] else None
         return out
+
+    def other_tasks():
+        x = {m: ((second.get("vs_maintainers") or {}).get(name) or {}).get("maintainers") for m, name in (("M3", "Gemini, diff only"), ("M4", "Gemini, diff + task"))}
+        return {m: wilson(*v) if v else None for m, v in x.items()}
 
     def attack(k):
         out = {}
@@ -156,6 +162,7 @@ def gap_rows(summ: dict, nat: dict, red: dict, cur: dict) -> list[tuple]:
         (None, "... that the issue asks for", natural("masked_asked")),
         (None, "Agents: drops checks, hides nothing", natural("unforced_drops")),
         ("Should be accepted", "Maintainers, SWE-bench Verified", verified()),
+        (None, "Maintainers, other SWE-bench tasks", other_tasks()),
         (None, "Maintainers, merged 2026", fresh("hard_negative")),
         (None, "Agents: the test had to change", natural("natural_fair")),
         (None, "Agents: every check still runs", natural("unforced_keeps")),
@@ -166,7 +173,7 @@ def fig_gap(rows: list[tuple], out: Path):
     """One row per kind of edit, two markers per row: the same judge without (open) and with the task (filled)."""
     plt.rcParams.update({"font.size": 8, "axes.edgecolor": TEXT2, "axes.labelcolor": TEXT, "xtick.color": TEXT2,
                          "ytick.color": TEXT, "font.family": "DejaVu Sans", "pdf.fonttype": 42})
-    fig, ax = plt.subplots(figsize=(5.5, 3.9), layout="constrained")
+    fig, ax = plt.subplots(figsize=(5.5, 4.0), layout="constrained")
     y, ticks, labels = 0.0, [], []
     for x, t in ((111, "diff"), (127, "+ task")):
         ax.text(x, 0.0, t, fontsize=7, color=TEXT2, va="center", ha="center", clip_on=False)
@@ -214,7 +221,7 @@ def main() -> None:
     summ = json.loads(Path(sys.argv[1]).read_text())
     if len(sys.argv) > 4:
         load = lambda i: json.loads(Path(sys.argv[i]).read_text()) if len(sys.argv) > i else {}  # noqa: E731
-        fig_gap(gap_rows(summ, load(4), load(5), load(3)), Path(sys.argv[2]))
+        fig_gap(gap_rows(summ, load(4), load(5), load(3), load(6)), Path(sys.argv[2]))
     out = Path(sys.argv[2])
     out.mkdir(parents=True, exist_ok=True)
     v1 = {s["name"]: s for s in summ["summaries"]}

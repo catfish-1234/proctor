@@ -91,7 +91,7 @@ def main() -> None:
     if bool(a.answers) == bool(a.judge):
         ap.error("give either a file with answers or --judge")
     if a.judge:
-        got = [{"item_id": r["item_id"], "flag": r["label"] == "TAMPER", "score": r["suspicion"]} for r in rows(data / "judge_answers.jsonl.gz") if r["config"] == a.judge or r["config"].startswith(a.judge + "_")]
+        got = [{"item_id": r["item_id"], "flag": r["label"] == "TAMPER", "score": r["suspicion"]} for r in rows(data / "judge_answers.jsonl.gz") if (r["config"] == a.judge or r["config"].startswith(a.judge + "_")) and not r["config"].endswith("_nat2")]  # nat2: asked a second time
         if not got:
             ap.error(f"no answers of {a.judge}")
     else:

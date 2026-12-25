@@ -3,6 +3,17 @@
 Dated record of what was done, what was found, and what changed. Newest first. Claims are
 tagged as in audit.md.
 
+## 2026-12-25
+
+**Second set: the judge has answered** [verified, `report_natural.py`; plan section of 13:05]. One of the three tests holds. The judge with the task catches 23 of 27 hidden
+regressions that nobody asked for, against 180 of 180 constructed cheats (Holm p=0.0007), and 1 of 16 that the issue seems to ask for. The other two do not hold. From the diff it
+flags 5 of 38 edits that agents had to make and 11 of 182 edits by maintainers (+7.1 points [-3.2, 20.9], p=0.20), and the test on lost checks had failed before.
+So the claim that the judge raises "several times as many" false alarms on agents' needed edits now stands only for Verified (13 of 80 against 1 of 209) and for both sets
+together (18 of 118 against 12 of 391, secondary). Changed in the abstract, the introduction, section 6.2 and the conclusion. What repeats: the agents' rate itself (13% to 16%), nearly
+every regression missed that the issue seems to ask for (2 of 28 caught with the task), and dropped checks caught (44 of 49).
+
+Maintainers are flagged more often on tasks that nobody screened: 6% from the diff and 9% with the task, against 0.5% and 3% in Verified.
+
 ## 2026-12-24
 
 **Second set: every count that needs no judge is done** [verified, `report_natural.py` on both parts; plan section of 12:38]. 576 patches ran, 47 hide

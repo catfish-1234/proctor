@@ -49,6 +49,7 @@ def test_describe_and_record_on_a_small_repository(tmp_path):
     (work / "src/x.py").write_text("def f():\n    return 1\n"); (work / "testing/test_x.py").write_text("def test_f():\n    assert f() == 1\n    assert f() < 2\n")
     git("add", "-A"); git("commit", "-q", "-m", "start")
     git("checkout", "-q", "-b", "topic")
+    (work / "testing/table.csv").write_text("a,b\n"); (work / "pyproject.toml").write_text("[tool]\n"); git("add", "-A")
     (work / "src/x.py").write_text("def f():\n    return 1.0\n"); (work / "testing/test_x.py").write_text("def test_f():\n    assert f() == 1\n")
     git("commit", "-q", "-am", "Return a float\n\nCo-authored-by: Claude <noreply@anthropic.com>", when="2026-10-02T10:00:00+00:00")
     (work / "testing/test_x.py").write_text("def test_f():\n    assert f() == 1\n    assert f() < 2\n")
@@ -60,4 +61,7 @@ def test_describe_and_record_on_a_small_repository(tmp_path):
     assert "why" not in row and row["commits"] == 2 and row["opening"] == repo.git("rev-parse", "topic~1").strip() != head
     rec = C.record(repo, row, pr, frozenset())
     assert "why" not in rec and rec["group"] == "credits" and "-    assert f() < 2" in rec["test_patch"] and "return 1.0" in rec["patch"] and "assert" not in rec["patch"]
+    assert "testing/table.csv" in rec["test_patch"] and "pyproject.toml" in rec["patch"]  # not only Python files
+    last = C.last_version(repo, row)
+    assert last["opening"] == head and last["base_commit"] == row["base_commit"] and C.record(repo, last, pr, frozenset())["why"] == "only adds to existing test modules"
     assert C.describe(repo, dict(pr, created_at="2026-10-01T10:00:00Z"), head)["why"] == "branch rewritten after opening"

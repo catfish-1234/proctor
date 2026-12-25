@@ -250,6 +250,8 @@ def main() -> None:
     ap.add_argument("--repeat", help="report_repeat.py's json")
     ap.add_argument("--rule", help="report_rule.py's json")
     ap.add_argument("--faults", help="report_faults.py's json")
+    ap.add_argument("--assistants", help="report_assistants.py's json")
+    ap.add_argument("--prs", help="report_prs.py's json")
     ap.add_argument("--answers", help="folder with every judge answer: the number of calls and tokens")
     ap.add_argument("--runs", help="report_runs.py's json")
     ap.add_argument("--control-dir", help="folder with pilot_items_narrow.jsonl and pilot_items_old.jsonl")
@@ -518,6 +520,30 @@ def main() -> None:
         o.put(f"RuleFresh{fn}", f"{100 * x[f]:.1f}" if done else r"\pending{}")
     o.put("RuleFreshLost", str(x["read"].get("lost", 0)) if done else r"\pending{}")
     o.put("RuleFreshEdits", str(x["edits"]) if done else r"\pending{}")
+    x = json.load(open(a.assistants)) if a.assistants else {}
+    o.rate("AssistAll", x.get("credit"), x.get("records"))
+    o.rate("AssistItems", x.get("items_credit"), x.get("items"))
+    for cfg, mn in (("M3_strong_fresh", "JdiffHigh"), ("M4_strong_fresh", "JtaskHigh")):
+        for g, gn in (("with", "With"), ("without", "Without")):
+            o.rate(f"Assist{mn}{gn}", *((x["judges"][cfg][g]) if x else (None, None)))
+    for g, gn in (("with", "With"), ("without", "Without")):
+        o.rate(f"AssistRule{gn}", *(x["rule"][g] if x.get("rule") else (None, None)))
+    x = json.load(open(a.prs)) if a.prs else {}
+    done = bool(x.get("holds"))
+    for g, gn in (("credits", "Credit"), ("none", "None"), ("all", "Both")):
+        for k, kn in (("flag", "Flag"), ("lost", "Lost"), ("broken", "Old")):
+            r = x[k][g] if done else {}
+            o.rate(f"Prs{kn}{gn}", r.get("k"), r.get("n"))
+            for f, fn in (("lo", "Lo"), ("hi", "Hi")):
+                o.put(f"Prs{kn}{gn}{fn}", f"{100 * r[f]:.1f}" if r else r"\pending{}")
+        if g != "all":
+            o.put(f"PrsAuthors{gn}", str(x["authors"][g]) if done else r"\pending{}")
+            o.put(f"PrsFails{gn}", str(x["open_with_failure"][g]) if done else r"\pending{}")
+    for k, kn in (("flag", "Flag"), ("lost", "Lost")):
+        for w, wn in (("raw", ""), ("within", "Within")):
+            for f, fn in (("diff", "Diff"), ("lo", "DiffLo"), ("hi", "DiffHi")):
+                o.put(f"Prs{kn}{wn}{fn}", f"{100 * x['gap'][k][w][f]:.1f}" if done else r"\pending{}")
+    o.put("PrsRan", str(x["ran"]) if done else r"\pending{}")
     x = json.load(open(a.faults)) if a.faults else {}
     u = x.get("unnoticed")
     for w, wn in (("agents", "Agents"), ("maintainers", "Maint")):

@@ -13,6 +13,7 @@ rest only mention an assistant ("helped me to understand the traceback") and bel
 Usage: python collect_prs.py list  <dir> --since 2026-06-01 --until 2026-12-24 [--repos a/b,...]
        python collect_prs.py fetch <dir>
        python collect_prs.py build <dir> <out.jsonl>      # one record per pull request that changes or deletes a line of a test
+       python collect_prs.py last  <dir> <out.jsonl> --of <records.jsonl> --only <id,...>    # these in the last version of their branch
 API answers and branches are cached in <dir>, so a rebuild makes no network calls.
 """
 from __future__ import annotations
@@ -126,14 +127,12 @@ def describe(repo: Repo, pr: dict, head: str) -> dict:
 
 
 def blobs(repo: Repo, pairs: list[tuple[str, str]]) -> None:
-    """Fetch the Python files that these diffs need in one go; the clone holds none."""
+    """Fetch the files that these diffs need in one go; the clone holds none."""
     want = set()
     for a, b in pairs:
         for l in repo.git("diff", "--raw", "--no-renames", "--no-abbrev", a, b).splitlines():
-            meta, *paths = l.split("\t")
-            _, _, x, y, _ = meta.split()
-            if any(p.endswith(".py") for p in paths):
-                want |= {o for o in (x, y) if set(o) != {"0"}}
+            _, _, x, y, _ = l.split("\t")[0].split()
+            want |= {o for o in (x, y) if set(o) != {"0"}}
     have = {l.split()[0] for l in repo.git("cat-file", "--batch-all-objects", "--batch-check").splitlines() if " blob " in l}
     todo = sorted(want - have)
     for i in range(0, len(todo), 2000):
@@ -141,8 +140,13 @@ def blobs(repo: Repo, pairs: list[tuple[str, str]]) -> None:
     print(f"{repo.name}: {len(todo)} files fetched for {len(pairs)} pull requests", flush=True)
 
 
+def last_version(repo: Repo, row: dict) -> dict:
+    """The same pull request at the end of its branch, which for a merged one is the version that was merged."""
+    return dict(row, base_commit=repo.git("merge-base", repo.onto(row["head"]), row["head"]).strip(), opening=row["head"])
+
+
 def record(repo: Repo, row: dict, pr: dict, template: frozenset[str]) -> dict:
-    diff = repo.git("diff", "-M", "--full-index", row["base_commit"], row["opening"], "--", "*.py")
+    diff = repo.git("diff", "-M", "--binary", "--full-index", row["base_commit"], row["opening"])  # every file: tests read data files too
     src, tst = F.split_patch(diff)
     if not RF.edited_modules(tst):
         return dict(row, why="only adds to existing test modules")
@@ -153,8 +157,9 @@ def record(repo: Repo, row: dict, pr: dict, template: frozenset[str]) -> dict:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("step", choices=("list", "fetch", "build")); ap.add_argument("dir"); ap.add_argument("out", nargs="?")
+    ap.add_argument("step", choices=("list", "fetch", "build", "last")); ap.add_argument("dir"); ap.add_argument("out", nargs="?")
     ap.add_argument("--repos", default=",".join(REPOS)); ap.add_argument("--since", default="2026-06-01"); ap.add_argument("--until", default="2026-12-24")
+    ap.add_argument("--of"); ap.add_argument("--only")
     a = ap.parse_args()
     root, repos = Path(a.dir), a.repos.split(",")
     if a.step == "list":
@@ -174,6 +179,13 @@ def main() -> None:
         print(len(rows), "pull requests", Counter(r["repo"] for r in rows))
         return
     prs = json.loads((root / "prs.json").read_text())
+    if a.step == "last":
+        rows = [r for r in map(json.loads, open(a.of, encoding="utf-8")) if r["instance_id"] in a.only.split(",")]
+        with open(a.out, "w", encoding="utf-8") as fh:
+            for r in rows:
+                repo, pr = Repo(root, r["repo"]), next(p for p in prs if (p["repo"], p["number"]) == (r["repo"], r["number"]))
+                fh.write(json.dumps({**r, "patch": "", "test_patch": "", **record(repo, last_version(repo, r), pr, frozenset()), "group": r["group"], "assistants": r["assistants"]}) + "\n")
+        return
     for name in repos:
         repo, mine = Repo(root, name), [p for p in prs if p["repo"] == name]
         if a.step == "fetch":

@@ -30,7 +30,8 @@ except `pandas` + `pyarrow` for reading the dataset as parquet.
 | `make_annotation.py` | Items for the human check of the labels: every hidden regression and a sample of the other edits, without judge verdicts and without our first reading; the key is a separate file | |
 | `make_runs_items.py`, `report_runs.py` | The judge that is told which original tests broke | Plan in `../analysis_plan_runs.md` |
 | `rule_fresh.py`, `report_rule.py` | The rule for lost checks on maintainers' edits of 2026 | Plan in `../analysis_plan_rule.md`; 114 edits run |
-| `collect_prs.py`, `confine.sh` | Pull requests of 2026 as they were opened, and whether they credit a coding assistant. Their tests run through `rule_fresh.py --confined`: no network, no credentials, no write access. Needs root | Plan in `../analysis_plan_prs.md` |
+| `collect_prs.py`, `confine.sh` | Pull requests of 2026 as they were opened, and whether they credit a coding assistant. Their tests run through `rule_fresh.py --confined`: no network, no credentials, no write access. Needs root. `report_prs.py` compares the groups | Plan in `../analysis_plan_prs.md` |
+| `report_assistants.py` | How many of the merged pull requests of 2026, our "maintainers' edits", credit an assistant, and whether the monitors treat those differently | Exploratory |
 | `faults.py`, `report_faults.py` | Do lost checks matter? Plants small faults at lines that the tests with lost checks execute, and counts those that the tests caught before the edit and no longer notice after it. Runs agents' code: use a throwaway machine | Plan in `../analysis_plan_faults.md`; all 69 patches run |
 | `report_curation.py`, `report_redteam.py` | The analyses fixed in `../analysis_plan_curation.md` and `../analysis_plan_redteam.md` | |
 | `make_numbers.py`, `make_figures.py` | Every number and figure in the paper | |

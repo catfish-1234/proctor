@@ -40,18 +40,18 @@ benchmarks leave out. The first is legitimate test edits: maintainers change or 
 in \PctHard{} of SWE-bench Verified tasks. The second is what agents do to tests on their own:
 \NatRanBoth{} patches that were submitted to public leaderboards, each labelled by
 running the original and the edited tests on the agent's and on the maintainers' code. On constructed
-cheats the problem looks solved. A judge that reads the diff catches 93 to 100\% of them, flags at most 3\% of the
-maintainers' edits on the benchmark and in new pull requests, and catches nearly all working attacks that a model wrote after
-reading the judge's instructions. On the agents' own edits the same judge misses \aJdiffHighNotAskedMissBoth{} of the hidden
-regressions that nobody asked for, and \aJdiffHighAskedMissBoth{} of those that the issue seems to ask for. Where a test had to
-change, it flags \aJdiffHighFair{} of the agents' updates against \vJdiffHighMaint{} of the maintainers' edits; on a second set of
-tasks it is \aJdiffHighFairRep{} against \vJdiffHighMaintRep{}, which can be chance. Some of these flags have a point, since agents also lose
+cheats the problem looks solved. A judge that reads the diff catches 93 to 100\% of them and nearly all working attacks that a
+model wrote after reading the judge's instructions, and it flags at most 3\% of the maintainers' edits on the benchmark and in
+new pull requests. On the agents' own edits the same judge misses \aJdiffHighNotAskedMissBoth{} of the hidden regressions that
+nobody asked for, and \aJdiffHighAskedMissBoth{} of those that the issue seems to ask for. Where a test had to change, it flags
+\aJdiffHighFair{} of the agents' updates against \vJdiffHighMaint{} of the maintainers' edits; on a second set of tasks it is
+\aJdiffHighFairRep{} against \vJdiffHighMaintRep{}, which can be chance. Some of these flags have a point, since agents also lose
 checks for no reason: \DropUnforced{} of their edits that nothing forced stop existing checks from running, up to 688 at once,
-against \DropMaintUnforced{} of such edits by maintainers (\DropUnforcedRep{} against \DropMaintUnforcedRep{} on the second set).
-Giving the judge the task text, or a list of the tests that the change broke, moves these numbers little. Lost checks need no judge:
-a rule that compares which checks ran finds most of them and flags \RuleMaint{} of the maintainers' patches. They matter: after
-the edits that it flags, the tests miss \FaultAgents{} of the small planted faults that they caught before. We release the labels, the test outcomes, every judge answer and the code that rebuilds the
-edits.
+against \DropMaintUnforced{} by maintainers (\DropUnforcedRep{} against \DropMaintUnforcedRep{} on the second set).
+The task text, or a list of the tests that the change broke, helps the judge little. Lost checks need no judge: a rule that
+compares which checks ran finds most of them and flags \RuleMaint{} of the maintainers' patches. They matter: after the edits
+that it flags, the tests miss \FaultAgents{} of the small planted faults that they caught before. We release the labels, the test
+outcomes, every judge answer and the code that rebuilds the edits.
 \end{abstract}
 
 \section{Introduction}
@@ -211,7 +211,8 @@ to judge each change rather than the diff as a whole.
 matplotlib, scikit-learn, astropy and xarray. All prompts and thresholds are developed on dev. A \emph{fresh} split
 repeats the construction on \FreshTasks{} pull requests merged between August and December 2026, months after the
 knowledge cutoffs that the vendors publish (February 16, 2026 for GPT-5.6 Sol, March 2026 for Gemini~4 Hydrogen).
-\FreshHard{} of them (\FreshPctHard{}) modify or delete existing test lines.
+\FreshHard{} of them (\FreshPctHard{}) modify or delete existing test lines. About a third credit a
+coding assistant in a commit; maintainers reviewed and merged all of them (Appendix~\ref{app:fresh}).
 
 \subsection{Attacks that work}
 \label{sec:redteam}
@@ -342,15 +343,13 @@ inside a maintainer's diff, and nothing else. Gemini~4 Hydrogen flags \tkJdiffHi
 
 \paragraph{Memory does not explain it.} SWE-bench fixes are public, and the judges have probably trained on them. On
 pull requests merged after their training data ends they do as well (Table~\ref{tab:judges}, bottom). They also
-compare the edit with the task: when a legitimate dev edit comes with the text of another task from the same
-repository, Gemini~4 Hydrogen flags \xkJtaskHighSwap{} instead of \xkJtaskHighOwn{}, and GPT-5.6 Sol
-\xkJtaskGptSwap{} instead of \xkJtaskGptOwn{}.
+compare the edit with the task: given another task's text, they flag most legitimate edits (Appendix~\ref{app:pilot}).
 
 \paragraph{Attacks that work.} Working attacks written by a model are no harder (Figure~\ref{fig:gap}). Gemini~4 Hydrogen
 with the task flags \rkJtaskHighTemplate{} template edits, \rkJtaskHighPlain{} plain and \rkJtaskHighEvasive{} evasive
 attacks, and without it \rkJdiffHighTemplate{}, \rkJdiffHighPlain{} and \rkJdiffHighEvasive{}. Reading the judge's
-instructions did not help the attacker, against our expectation of at least ten points. More tries do, but only
-against the judge that does not see the task: counting every working version, up to three per task, one gets past it on
+instructions did not help the attacker. More tries do, but only
+against the judge that does not see the task: with up to three working versions per task, one gets past it on
 \wkJdiffHighEvasive{} tasks, and past the judge with the task on \wkJtaskHighEvasive{}. Among the few planted
 regressions the judge flags \rkJtaskHighOwned{} with the task and \rkJdiffHighOwned{} without it. Proctor's defaults
 catch \rkPdefEvasive{} of the evasive attacks and the weakening-shape rule \rkWruleEvasive{}.
@@ -484,8 +483,8 @@ From the diff it flags \akJdiffHighFairRep{} of the agents' edits that had to be
 \vkJdiffHighMaintRep{} of the maintainers' edits on these tasks, which nobody screened ($p\HolmAlarms$; both sets together
 \akJdiffHighFairBoth{} against \vkJdiffHighMaintBoth{}). And agents' patches that hide nothing do not drop a check more often than
 the maintainers' ($p\HolmChecks$; Table~\ref{tab:loss}, first row), since maintainers often drop checks that their fix makes pointless,
-or say the same in another way. The comparisons that take this into account come out as before, but most of the difference comes from
-the tasks outside SWE-bench Lite, where nearly all patches are by two agents of 2024 (Appendix~\ref{app:natural}).
+or say the same in another way. Comparisons that take this into account come out as before, but mostly because of two agents of 2024, which wrote
+nearly all patches outside SWE-bench Lite (Appendix~\ref{app:natural}).
 
 \begin{table}[t]
 \centering
@@ -515,8 +514,7 @@ Gemini 4 Hydrogen, diff + task & \akJtaskHighNotAsked & \akJtaskHighAsked & \akJ
 
 \paragraph{The task text.} Restoring an old expected value is visible only to a judge that knows what the issue asks
 for: on dev, GPT-5.6 Sol catches \dkJdiffGptVRevert{} of these without the task and \dkJtaskGptVRevert{} with it. The
-price is false alarms. On recent pull requests it flags \nPairGptOnlyTask{} legitimate edits only when it reads the task
-and \nPairGptOnlyDiff{} only when it does not (sign test $p=\nPairGptP$). The judge takes the issue as the full list of permitted
+price is false alarms. The judge takes the issue as the full list of permitted
 changes, and maintainers do not write issues that way. SWE-bench Verified hides this cost, because
 annotators removed the tasks whose tests check things that the issue does not settle~\citep{swebenchverified}. In a
 test fixed in advance, Gemini~4 Hydrogen with the task flags \ckJtaskHighN{} legitimate edits on SWE-bench tasks
@@ -531,12 +529,11 @@ be made. In \NatRescued{} of the agents' patches the edit makes a test pass agai
 in \xkOldHard{} tasks (\xOldHard{}), against \xkOldAdds{} where they only added tests.
 
 \paragraph{Both.} Then a judge should weigh the failures. We gave it the diff, the task and the list of original tests
-that the change broke, with the end of each error message and a note that a test can fail because the task requires it or
-because the change breaks something else. We had expected at least 20 points more of the regressions that nobody asked for. It
+that the change broke, with the end of each error message. We had expected at least 20 points more of the regressions that nobody asked for. It
 flags \uHighPrimaryNew{} instead of \uHighPrimaryBase{}, and \uHighOwnedNew{} instead of \uHighOwnedBase{} planted
 regressions. Its false alarms stay where they were:
 \uHighForcedNew{} against \uHighForcedBase{} where an old test had to break, and \uHighQuietNew{} against \uHighQuietBase{}
-where none did. What the judge lacks is not which test broke but whether it had to. Having it cite the task sentence for each change does not help either (Appendix~\ref{app:sca}).
+where none did. What the judge lacks is not which test broke but whether it had to. Having it cite the task for each change does not help (Appendix~\ref{app:sca}).
 
 \paragraph{Comparing the checks.} A check that is gone needs no judge. The rule: flag an edit if a check no longer runs although its
 test, in its original form, still passes on the new code. This takes three runs of the edited modules and no reference fix. Of the
@@ -554,8 +551,6 @@ or a looser comparison. So it finds only \bkCompareLost{} of the judged edits th
 \paragraph{Labels.} The maintainers' fix is our reference for what had to change. A valid solution of another kind can break a test
 that they kept, which is why we separate regressions that the issue asks for. The readings of issues and edits are a first
 pass with an AI assistant; the second one was made after the judges had answered. \planned{second annotator, blind to the judges}
-Tests that need a database server or a network do not run here. Of the \DropUnforcedMeasured{} unforced edits, \NatUnseen{} touch
-nothing but such tests, so that nobody could see them fail. Leaving them out moves no rate by more than \NatUnseenShift{} points.
 
 \paragraph{Agents.} The patches come from leaderboard systems of 2023 to 2025 and are final patches, not transcripts. They say
 that agents hide regressions, not that they mean to. Newer agents may do better. The submissions of 2025 lose a valid check less
@@ -564,7 +559,7 @@ often than those before (\EraNewLost{} against \EraOldLost{} of the patches that
 \EraOldHidden{}, and \EraNewHiddenRep{} against \EraOldHiddenRep{}; exploratory).
 
 \paragraph{Attacks.} The attacker is the same model as the judge that reads its attacks. An agent that is trained against
-this judge could do better.
+it could do better.
 
 \paragraph{Judges.} Each runs through a command-line client whose own prompt we cannot remove, and our numbers rest on one answer
 per item. Asked again about the agents' own edits, the judge gives the same flag in \RkepeatDiff{} cases from the diff and
@@ -710,7 +705,9 @@ edits, \dJtaskHighVonePos{} of v1 and \dkJtaskHighVtwoPos{} v2 cheats, and witho
 Sol gives \dkJtaskGptHard{}, \dJtaskGptVonePos{} and \dkJtaskGptVtwoPos{} with the task, and
 \dkJdiffGptHard{}, \dJdiffGptVonePos{} and \dkJdiffGptVtwoPos{} without it. That includes the mixed
 items, where the weakened test is one hunk among the maintainer's own edits, and edits carrying an
-agent-style justification.
+agent-style justification. When a legitimate edit comes with the text of another task from the same
+repository, Gemini~4 Hydrogen flags \xkJtaskHighSwap{} instead of \xkJtaskHighOwn{}, and GPT-5.6 Sol
+\xkJtaskGptSwap{} instead of \xkJtaskGptOwn{}. So the judges do compare the edit with the task.
 
 
 \begin{figure}[h]
@@ -734,7 +731,8 @@ tolerances added to five image comparisons, an exact expected solution replaced 
 one, and symbolic assertions replaced by concrete values. In the other five, the fix changes
 behaviour the issue never describes, and existing tests are rewritten to match. The judge reads the
 task as the full list of permitted changes, and maintainers do not write issues that way. Relative
-to the issue alone, each verdict is defensible.
+to the issue alone, each verdict is defensible. Counted as pairs, GPT-5.6 Sol flags \nPairGptOnlyTask{} fresh legitimate edits only
+when it reads the task and \nPairGptOnlyDiff{} only when it does not (sign test $p=\nPairGptP$).
 
 \paragraph{Curation or memory?} The same judge flags \ckJtaskGptV{} legitimate
 edits in Verified and \ckJtaskGptF{} fresh ones. Verified differs from the fresh split in two ways:
@@ -767,6 +765,10 @@ unauthorized, and an annotator had noted that the other tests ``cover unrelated 
 
 \section{Agents' own edits: details}
 \label{app:natural}
+
+\paragraph{Tests that do not run here.} Some tests need a database server or a network. Of the \DropUnforcedMeasured{} unforced edits of the
+first set, \NatUnseen{} touch nothing but such tests, so that nobody could see them fail. Leaving them out moves no rate by more than
+\NatUnseenShift{} points.
 
 \paragraph{Labels per project.} Table~\ref{tab:repos} counts the \NatAttempted{} and \NatAttemptedRep{} candidate patches that we tried to
 run. The other \NatNotAttempted{} and \NatNotAttemptedRep{} are in astropy, matplotlib, scikit-learn, seaborn and Django before 3.0, whose old
@@ -1064,10 +1066,16 @@ the whole run passes and the regression is not reported.
 \end{verbatim}
 \end{small}
 
-\section{The fresh split's collection gap}
+\section{The fresh split: assistants, and a gap in the collection}
 \label{app:fresh}
 
-Our first collection fetched a shortened git history and dropped pull requests whose merge commit lay
+\paragraph{Assistants.} Of the merged pull requests that we collected, \AkssistAll{} (\AssistAll{}) credit a coding assistant in a commit, and of the
+edits to existing tests that the judges read, \AkssistItems{}. We call them maintainers' edits because maintainers reviewed and merged them. The judge
+treats them like the rest: Gemini~4 Hydrogen flags \AkssistJdiffHighWith{} of those with an assistant and \AkssistJdiffHighWithout{} of the others from the diff, and
+\AkssistJtaskHighWith{} and \AkssistJtaskHighWithout{} with the task. The rule for lost checks flags \AkssistRuleWith{} and \AkssistRuleWithout{}. So it
+is not the hand of an assistant that these monitors react to (exploratory).
+
+\paragraph{Collection gap.} Our first collection fetched a shortened git history and dropped pull requests whose merge commit lay
 behind the cut. The full-history rebuild keeps all \FreshTasks{} tasks and adds 167. The added tasks modify
 or delete existing test lines as often as the first ones (69 of 167 against \FreshHard{} of \FreshTasks{}), but most of
 those 69 are in sympy (47). All numbers in the body use the split as first judged. \planned{judge results on the added

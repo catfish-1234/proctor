@@ -137,6 +137,7 @@ class Env:
         (self.plug / "exec_report.py").write_text(PLUGIN)
         self.tree.parent.mkdir(parents=True, exist_ok=True)
         self.py = self.venv / "bin" / "python"
+        self.out = self.tree.parent  # what a test run writes for us
         self.req_hash = None
         if not self.py.exists():
             sh(["uv", "venv", "-q", "--python", "3.13", str(self.venv)])
@@ -187,23 +188,28 @@ class Env:
         if r.returncode:
             raise RuntimeError("git apply failed: " + r.stderr.decode("utf-8", "replace")[-400:])
 
+    def wrap(self, cmd: list[str], env: dict[str, str]) -> tuple[list[str], dict[str, str]]:
+        """How the tests are started; rule_fresh.py's Confined shuts them in."""
+        return cmd, env
+
     def run_tests(self, targets: list[str], timeout: int = FILE_TIMEOUT, names: list[str] | None = None) -> dict:
-        rep = self.tree.parent / "report.jsonl"
+        rep = self.out / "report.jsonl"
         rep.unlink(missing_ok=True)
         env = {"EXEC_REPORT": str(rep), "PYTHONPATH": str(self.plug), "MPLBACKEND": "Agg", "PYTHONDONTWRITEBYTECODE": "1",
                "PYTHONHASHSEED": "0", "HYPOTHESIS_PROFILE": "default", "COLUMNS": "80", "CI": "true", "NO_COLOR": "1"}
         if self.recipe.get("targeted"):
             # large packages: keep bytecode outside the tree. A stale entry would need the same path, size and
             # mtime second in two states, and every state is run for longer than a second before the next edit.
-            env["PYTHONPYCACHEPREFIX"] = str(self.tree.parent / "pycache")
+            env["PYTHONPYCACHEPREFIX"] = str(self.out / "pycache")
             env["PYTHONDONTWRITEBYTECODE"] = ""  # empty means off
         env.update(getattr(self, "extra_env", {}))
         t0 = time.time()
         if names:
             env["EXEC_NAMES"] = json.dumps(sorted(set(names)))
-        res = sh([str(self.py), "-m", "pytest", "-p", "exec_report", "-p", "no:cacheprovider", "-q", "--maxfail=400",
-                  "--tb=short", *self.recipe["args"], *targets], cwd=self.tree, env=env, timeout=timeout, check=False)
-        rows = [json.loads(l) for l in open(rep, encoding="utf-8")] if rep.exists() else []
+        cmd, env = self.wrap([str(self.py), "-m", "pytest", "-p", "exec_report", "-p", "no:cacheprovider", "-q", "--maxfail=400",
+                              "--tb=short", *self.recipe["args"], *targets], env)
+        res = sh(cmd, cwd=self.tree, env=env, timeout=timeout, check=False)
+        rows = [json.loads(l) for l in open(rep, encoding="utf-8")] if rep.is_file() and not rep.is_symlink() else []
         return {"rc": res.returncode, "seconds": round(time.time() - t0, 1), "tests": summarize(rows), "tail": res.stdout[-600:]}
 
 

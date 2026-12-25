@@ -47,6 +47,10 @@ developer who read it, or not.
 with the old tests. Pull requests that open with a new failure in an edited module are counted apart: a test that fails stops at the failing check, so the ones after it do not run
 either, and the failure is there for everyone to see.
 
+Nobody has reviewed some of this code, so the tests are shut in (`pipeline/confine.sh`): no network, no credentials, no write access outside a folder of their own, and nothing but the
+base commit is installed. A test that needs the network fails in all three runs and drops out. On eight merged pull requests that had run before, two each of pytest, pylint, sympy and
+xarray, every count is the same as without the walls.
+
 ## Measures
 
 1. **Flagged by the rule:** a check no longer runs although its test, in its original form, still passes on the new source.

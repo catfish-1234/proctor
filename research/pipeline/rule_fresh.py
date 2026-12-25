@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -33,7 +34,7 @@ class Traced(X.Env):
 
     def traced(self, files: list[str], names: list[str]) -> dict:
         """run_tests, plus the checks of `files` that ran and those that did not, as natural.py's run_modules does it."""
-        want, hits = self.tree.parent / "trace_lines.json", self.tree.parent / "trace.jsonl"
+        want, hits = self.tree.parent / "trace_lines.json", self.out / "trace.jsonl"
         hits.unlink(missing_ok=True)
         found = {}
         for f in files:
@@ -52,6 +53,55 @@ class Traced(X.Env):
             for part, got in zip(out["checks"], K.executed(cs, seen.get(os.path.realpath(self.tree / f), {}))):
                 part += [dict(c, fn=f"{f}::{c['fn']}") for c in got]
         return out
+
+
+class Confined(Traced):
+    """For code that nobody has reviewed: confine.sh runs the tests without network, credentials or write access to anything but
+    self.out, and only the base commit is ever installed, because an installation runs the project's own build code."""
+
+    def __init__(self, *args, **kw):
+        super().__init__(*args, **kw)
+        self.out, self.seed, self.changed = self.tree.parent / "out", self.tree.parent / "pycache_deps", False
+
+    def checkout(self, sha: str) -> None:
+        shutil.rmtree(self.out, ignore_errors=True)  # nothing that one pull request leaves behind reaches the next, bytecode included
+        self.out.mkdir()
+        self.changed = False
+        if self.seed.exists():  # hard links to files of ours: the tests can read them, and only replace the links
+            X.sh(["cp", "-al", str(self.seed), str(self.out / "pycache")])
+            for d, _, _ in os.walk(self.out / "pycache"):
+                os.chown(d, 65534, 65534)
+        super().checkout(sha)
+
+    def run_tests(self, *args, **kw) -> dict:
+        got = super().run_tests(*args, **kw)
+        cache = self.out / "pycache"
+        if self.recipe.get("targeted") and not self.changed and not self.seed.exists() and cache.is_dir():
+            # the bytecode of the dependencies, made while nothing but the main branch has run
+            tmp = self.seed.with_suffix(".tmp")
+            shutil.rmtree(tmp, ignore_errors=True)
+            X.sh(["cp", "-a", str(cache), str(tmp)])
+            shutil.rmtree(tmp / str(self.tree).lstrip("/"), ignore_errors=True)
+            X.sh(["chown", "-R", "root:root", str(tmp)])
+            tmp.rename(self.seed)
+        return got
+
+    def apply(self, patch: str) -> None:
+        self.changed = True
+        super().apply(patch)
+
+    def install(self) -> None:
+        if not self.changed:
+            super().install()
+
+    def wrap(self, cmd: list[str], env: dict[str, str]) -> tuple[list[str], dict[str, str]]:
+        want = self.tree.parent / "trace_lines.json"  # written by us, so it must not lie where the tests can put a link in its place
+        args = ["bash", str(Path(__file__).resolve().parent / "confine.sh"), "--ro", str(self.venv), "--ro", str(self.tree), "--ro", str(self.plug), "--rw", str(self.out), "--cd", str(self.tree)]
+        if want.exists():
+            args += ["--ro", str(want)]
+        for k, v in env.items():
+            args += ["--set", f"{k}={v}"]
+        return [*args, "--", *cmd], {}
 
 
 def edited_modules(test_patch: str) -> dict[str, str]:
@@ -107,6 +157,7 @@ def main() -> None:
     ap.add_argument("--items", nargs="+", help="judge items: only the maintainers' edits to existing tests in them")
     ap.add_argument("--git-cache", required=True); ap.add_argument("--work", required=True)
     ap.add_argument("--repos", default=",".join(X.RECIPES)); ap.add_argument("--only")
+    ap.add_argument("--confined", action="store_true", help="for code that nobody has reviewed; needs root, for confine.sh")
     a = ap.parse_args()
     want = {it["task_id"] for f in a.items or [] for it in map(json.loads, open(f, encoding="utf-8")) if it["stratum"] == "hard_negative"}
     repos = a.repos.split(",")
@@ -120,7 +171,7 @@ def main() -> None:
         t0 = time.time()
         try:
             if r["repo"] not in envs:
-                envs[r["repo"]] = Traced(r["repo"], Path(a.work), Path(a.git_cache))
+                envs[r["repo"]] = (Confined if a.confined else Traced)(r["repo"], Path(a.work), Path(a.git_cache))
             row = one(r, envs[r["repo"]])
         except Exception as exc:  # noqa: BLE001 - one broken task must not stop the rest
             row = {"instance_id": r["instance_id"], "repo": r["repo"], "status": "error", "error": str(exc)[-600:]}

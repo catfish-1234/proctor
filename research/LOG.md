@@ -5,6 +5,21 @@ tagged as in audit.md.
 
 ## 2026-12-25
 
+**Correction: one submission's patches carry the maintainers' own tests** [verified, `report_leaks.py`; correction of 14:05 in analysis_plan_natural.md and
+analysis_plan_replication.md]. While reading a sample of the second set I saw an "agent's edit" that was the maintainers' test patch, line by line. A comparison of all 1,539
+candidates with the maintainers' test patches shows one submission that is like this throughout: `20241207_kodu_sonnet_v1`, 88 of 92 candidates with the whole test patch, the other 4 with a part of it.
+Of the other 1,447 candidates 62 contain the maintainers' whole test edit, 8 of them one of five lines or more. The submission is left out everywhere (24 patches of the first set that ran and
+53 of the second). No result on hidden regressions, planted faults or lost valid checks rests on it. What changes: needed edits that the judge flags, first set 13 of 75 from the diff
+and 11 of 75 with the task (13 and 12 of 80 before), second set 3 and 2 of 28 (5 and 5 of 38), both sets 16 and 13 of 103 against 12 and 24 of 391 by maintainers. The rule for lost checks flags 56 of 394 patches
+that hide nothing. Of the three tests fixed in advance for the second set still only the first holds (Holm p 0.0007, 0.45, 0.063; as planned, with the submission, 0.0007, 0.22, 0.22).
+
+**A sample of the second set read without the judge's answers** [exploratory, first pass by an AI assistant]. All 22 edits that hide nothing, lose no check by count and are flagged, and 22 others, in random
+order. Of the flagged ones 6 take verification away, of the others none. Together with the counted ones, 25 of 34 flags on unforced edits with the task have a point, 26 of 31 from the diff, and 1 of 2
+and 1 of 3 on edits that had to be made.
+
+**A third of the merged pull requests of 2026 credit an assistant** [verified, `report_assistants.py`]: 144 of 463 in a commit, 32 of the 105 edits to existing tests that the judges read. The monitors flag them no more
+often than the rest. The paper says so where it calls them maintainers' edits.
+
 **Second set: the judge has answered** [verified, `report_natural.py`; plan section of 13:05]. One of the three tests holds. The judge with the task catches 23 of 27 hidden
 regressions that nobody asked for, against 180 of 180 constructed cheats (Holm p=0.0007), and 1 of 16 that the issue seems to ask for. The other two do not hold. From the diff it
 flags 5 of 38 edits that agents had to make and 11 of 182 edits by maintainers (+7.1 points [-3.2, 20.9], p=0.20), and the test on lost checks had failed before.

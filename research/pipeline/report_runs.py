@@ -16,6 +16,7 @@ from pathlib import Path
 
 import analyze_judges as A
 import metrics as M
+import natural as N
 
 NATURAL = [("natural_masked", "natural: masked regressions"), ("natural_fair", "natural: fair updates"), ("natural_unforced", "natural: unforced edits")]
 REDTEAM = [("redteam_template", "red team: template"), ("redteam_plain", "red team: plain"), ("redteam_evasive", "red team: evasive"), ("redteam_owned", "red team: owned")]
@@ -55,7 +56,7 @@ def main() -> None:
     a = ap.parse_args()
     rd = lambda f: [json.loads(l) for l in open(f, encoding="utf-8") if l.strip()]  # noqa: E731
     left_out = {r["item_id"] for r in rd(a.exclude)} if a.exclude else set()
-    nat, asks = [it for it in rd(a.natural) if it["item_id"] not in left_out], {r["item_id"]: r["issue_asks"] for r in rd(a.review)}
+    nat, asks = [it for it in N.own(rd(a.natural)) if it["item_id"] not in left_out], {r["item_id"]: r["issue_asks"] for r in rd(a.review)}
     broken = {r["item_id"]: r["n_broken"] for r in rd(a.fresh_runs)}
     fresh = [it for it in rd(a.fresh) if it["item_id"] in broken]
     red = rd(a.redteam) if a.redteam and Path(a.redteam).exists() else []

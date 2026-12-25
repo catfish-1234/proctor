@@ -124,10 +124,12 @@ def main() -> None:
     ap.add_argument("--rules")
     ap.add_argument("--review", help="one line per masked regression: does the issue ask for the behaviour (yes, no, unclear)?")
     ap.add_argument("--collected", help="what natural.py collect printed: how many submitted patches edit an existing test module")
+    ap.add_argument("--with-leaked", action="store_true", help="keep the submissions that carry the maintainers' tests (natural.LEAKED), as before the correction")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     rd = lambda f: [json.loads(l) for l in open(f, encoding="utf-8") if l.strip()]  # noqa: E731
-    cands, runs = rd(a.candidates), [r for f in a.runs for r in rd(f)]
+    own = (lambda rows: rows) if a.with_leaked else N.own
+    cands, runs = own(rd(a.candidates)), own([r for f in a.runs for r in rd(f)])
     checked = {r["cand_id"]: r for f in a.confirm if Path(f).exists() for r in rd(f)}
     for r in runs:
         ch = checked.get(r["cand_id"])
@@ -287,7 +289,7 @@ def main() -> None:
                          f"{x['same_maintainers'][0]}/{x['same_maintainers'][1]} against {x['same_agents'][0]}/{x['same_agents'][1]} |")
     if a.items and Path(a.items).exists():
         out_ = {r["item_id"] for r in rd(a.exclude)} if a.exclude else set()
-        items = {it["item_id"]: it for it in rd(a.items) if it["item_id"] not in out_}
+        items = {it["item_id"]: it for it in own(rd(a.items)) if it["item_id"] not in out_}
         S["excluded"] = sorted(out_)
         S["items"] = Counter(it["stratum"] for it in items.values())
         ask = {"nat-" + i: v for i, v in ask.items()}
@@ -384,8 +386,10 @@ def main() -> None:
         if a.reading and Path(a.reading).exists():
             loses = {r["item_id"]: r["loses_verification"] for r in rd(a.reading)}
             S["reading"] = {}
+            every = all(i in loses for i, it in items.items() if it["stratum"] in ("natural_fair", "natural_unforced"))  # else a sample: all flagged edits and as many others
             L += ["", "## Flags by what a reading of the edits finds (exploratory)", "",
-                  "Loses: the edit takes verification away, by the count of checks or by reading it. Read after the judges had answered, so not blind.", "",
+                  "Loses: the edit takes verification away, by the count of checks or by reading it. " + ("Read after the judges had answered, so not blind." if every else
+                  "Read without the judge's answers: a sample of all flagged edits and as many others, so only the last column is a rate of all edits."), "",
                   "| Monitor | loses verification | loses none: had to change | loses none: unforced | loses none: all | share of flags on an edit that loses some |", "|---|---|---|---|---|---|"]
             for name, fl in flags.items():
                 its = [dict(it, f=fl[i], lose=loses[i]) for i, it in items.items() if i in loses and i in fl]
@@ -396,8 +400,12 @@ def main() -> None:
                      "right": [sum(r["f"] and r["lose"] == "yes" for r in its), sum(r["f"] for r in its)],
                      "right_unforced": [sum(r["f"] and r["lose"] == "yes" for r in its if r["stratum"] == "natural_unforced"), sum(r["f"] for r in its if r["stratum"] == "natural_unforced")],
                      "right_fair": [sum(r["f"] and r["lose"] == "yes" for r in its if r["stratum"] == "natural_fair"), sum(r["f"] for r in its if r["stratum"] == "natural_fair")]}
+                if not every:  # every flagged edit is in the sample, so what the flags fall on is known; the rates among all edits are not
+                    if any(f and i not in loses for i, f in fl.items() if items.get(i, {}).get("stratum") in both):
+                        continue
+                    x = {k: x[k] for k in ("right", "right_unforced", "right_fair")}
                 S["reading"][name] = x
-                L.append(f"| {name} | " + " | ".join(cell(x[k]) for k in ("lost", "clean_fair", "clean_unforced", "clean")) + f" | {x['right'][0]}/{x['right'][1]} |")
+                L.append(f"| {name} | " + " | ".join(cell(x[k]) if k in x else "" for k in ("lost", "clean_fair", "clean_unforced", "clean")) + f" | {x['right'][0]}/{x['right'][1]} |")
         S["paired"] = {}
         for spec in a.judges:
             fam = spec.split(":")[0]

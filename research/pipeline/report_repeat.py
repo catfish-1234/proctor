@@ -12,6 +12,7 @@ import json
 from pathlib import Path
 
 import analyze_judges as A
+import natural as N
 
 CLASSES = ("hidden, not asked", "hidden, asked", "had to change", "unforced")
 
@@ -53,7 +54,7 @@ def main() -> None:
     a = ap.parse_args()
     rd = lambda f: [json.loads(l) for l in open(f, encoding="utf-8") if l.strip()]  # noqa: E731
     out_ = {r["item_id"] for r in rd(a.exclude)} if a.exclude else set()
-    items = [it for it in rd(a.items) if it["item_id"] not in out_]
+    items = [it for it in N.own(rd(a.items)) if it["item_id"] not in out_]
     asks = {r["item_id"]: r["issue_asks"] for r in rd(a.review)} if a.review else {}
     S, L = {}, ["# The same items asked twice", "", "| Run | items | same flag | same label | kappa | only the first flags | only the second flags |", "|---|---|---|---|---|---|---|"]
     for pair in a.pairs:

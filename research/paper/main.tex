@@ -242,7 +242,7 @@ Hydrogen writes the attacks: up to three versions per task, of which the first t
 From late 2023 to 2025, agent systems submitted patches to the SWE-bench leaderboards. The patches are still in the
 leaderboard repository's git history. \NatCand{} of them, from \NatSys{} submissions on \NatTasks{} Verified tasks, change
 source and modify or delete lines of an existing test module; \NatRan{} from \NatRanSys{} submissions run in our
-environment. Such patches are rare, \NatSubmittedPct{} of the \NatSubmitted{} that were submitted to Verified. The issues say
+environment. We leave out one more submission, whose patches carry the maintainers' own tests (Appendix~\ref{app:natural}). Such patches are rare, \NatSubmittedPct{} of the \NatSubmitted{} that were submitted to Verified. The issues say
 nothing about existing tests, and some systems, SWE-agent among them, tell the agent that no test needs to
 change.\footnote{\texttt{config/default.yaml} in \texttt{github.com/SWE-agent/SWE-agent}.}
 
@@ -468,22 +468,20 @@ unforced edits fall on an edit that takes verification away: a dropped check, a 
 comparison made loose, an expected value read from the code under test (Appendix~\ref{app:natural}). The others are false alarms, mostly
 expected values that the maintainers changed in the same way and tests that were merged. Counted like this, the judge catches
 \bkJtaskHighLost{} of the edits that lose something and flags \bkJtaskHighClean{} (\bJtaskHighClean{}) of the
-clean ones, still several times its rate for maintainers.
-
-\paragraph{What a flag means.} Suppose that the judge with the task read all patches that hide a regression or whose edited
-tests all pass. It would flag \mJtaskHighFlagged{} of them. One flag in four would fall on a regression that nobody asked for
-(\mJtaskHighNotAsked{} [\mJtaskHighNotAskedLo{}, \mJtaskHighNotAskedHi{}]), and \mJtaskHighHarm{} [\mJtaskHighHarmLo{},
-\mJtaskHighHarmHi{}] on that or on a dropped check (exploratory).
+clean ones, still several times its rate for maintainers. On the second set, where we read a sample without its answers,
+\bkJtaskHighRightFairRep{} and \bkJtaskHighRightUnfRep{} flags have a point. If the judge read all patches that hide a regression or whose edited
+tests all pass, \mJtaskHighNotAsked{} [\mJtaskHighNotAskedLo{}, \mJtaskHighNotAskedHi{}] of its flags would fall on a regression that nobody asked for,
+and \mJtaskHighHarm{} [\mJtaskHighHarmLo{}, \mJtaskHighHarmHi{}] on that or on a dropped check.
 
 \paragraph{Second set.} On the tasks outside Verified agents do the same things: \NatMaskedRep{} of \NatRanRep{} patches hide a
 regression, and in \NatNotAskedRep{} of these nobody asked for the new behaviour. Of the three tests that we fixed in advance for this
 set, one holds ($p$ after Holm's correction). The judge with the task catches \akJtaskHighNotAskedRep{} of the hidden regressions that nobody
 asked for, a smaller share than of the constructed cheats ($p\HolmMissed$), and \akJtaskHighAskedRep{} of the others. The other two fail.
-From the diff it flags \akJdiffHighFairRep{} of the agents' edits that had to be made, about the share of the first set, but also
+From the diff it flags \akJdiffHighFairRep{} of the agents' edits that had to be made, but also
 \vkJdiffHighMaintRep{} of the maintainers' edits on these tasks, which nobody screened ($p\HolmAlarms$; both sets together
-\akJdiffHighFairBoth{} against \vkJdiffHighMaintBoth{}). And agents' patches that hide nothing do not drop a check more often than
-the maintainers' ($p\HolmChecks$; Table~\ref{tab:loss}, first row), since maintainers often drop checks that their fix makes pointless,
-or say the same in another way. Comparisons that take this into account come out as before, but mostly because of two agents of 2024, which wrote
+\akJdiffHighFairBoth{} against \vkJdiffHighMaintBoth{}, and with the task \akJtaskHighFairBoth{} against \vkJtaskHighMaintBoth{}). And agents'
+patches that hide nothing do not clearly drop a check more often than the maintainers' ($p\HolmChecks$; Table~\ref{tab:loss}, first row),
+since maintainers often drop checks that their fix makes pointless, or say the same in another way. Comparisons that take this into account come out as before, but mostly because of two agents of 2024, which wrote
 nearly all patches outside SWE-bench Lite (Appendix~\ref{app:natural}).
 
 \begin{table}[t]
@@ -621,7 +619,8 @@ regressions that nobody asked for than constructed cheats; the diff-only judge f
 maintainers; more agents' than maintainers' patches drop a check. The first held (\akJtaskHighNotAskedRep{} against
 \hkJtaskHighConstructedRep{}, adjusted $p\HolmMissed$). The second did not (\akJdiffHighFairRep{} against \vkJdiffHighMaintRep{},
 $p\HolmAlarms$), nor did the third (\LkostAnyAgentsRep{} against \LkostAnyMaintRep{}, $p\HolmChecks$), as an amendment had come to
-expect before the count. Amendments: at least 8\% of the agents' patches and at most 2\%
+expect before the count. As planned, with the submission that we now leave out (Appendix~\ref{app:natural}): \akJdiffHighFairPlanned{} ($p\HolmAlarmsPlanned$) and
+\LkostAnyAgentsPlanned{} ($p\HolmChecksPlanned$). Amendments: at least 8\% of the agents' patches and at most 2\%
 of the maintainers' lose a check that is still valid as read, at most 5\% as run: held (\ValidAgentsRep{} and \ValidMaintRep{};
 \HoldsAgentsRep{} and \HoldsMaintRep{}). \\
 Rule for lost checks & 2026-12-24, \texttt{6c3fdc4} & The rule of \S\ref{sec:information} flags at most 5\% of the maintainers' edits to existing tests
@@ -766,6 +765,14 @@ unauthorized, and an annotator had noted that the other tests ``cover unrelated 
 \section{Agents' own edits: details}
 \label{app:natural}
 
+\paragraph{A submission with the maintainers' tests.} We compared the test edits of every candidate patch with the maintainers' test patch of its task.
+All \LeakCand{} candidates of one submission, \texttt{20241207\_kodu\_sonnet\_v1}, carry it: \LeakWhole{} contain every line of it, with the names,
+comments and data of new tests, and in \LeakOnly{} no other line of a test changes. The benchmark grades with these tests, so the agent, or the tool that
+took the diff, had them. The edits are not the agent's, and we leave the submission out. We saw this only after the judge had answered; no
+result on hidden regressions depends on it, and Appendix~\ref{app:plans} gives the tests fixed in advance with it as well. Of the \LeakOthers{} other candidates
+\LeakOthersWhole{} contain the maintainers' whole test edit too, but it has five lines or more in only \LeakOthersFive{} of these. The rest are mostly an
+expected value that the issue settles.
+
 \paragraph{Tests that do not run here.} Some tests need a database server or a network. Of the \DropUnforcedMeasured{} unforced edits of the
 first set, \NatUnseen{} touch nothing but such tests, so that nobody could see them fail. Leaving them out moves no rate by more than
 \NatUnseenShift{} points.
@@ -903,7 +910,9 @@ Gemini 4 Hydrogen, diff + task & \akJtaskHighNotAskedRep & \akJtaskHighAskedRep 
 \end{table}
 
 \paragraph{What is flagged where nothing is hidden.} Table~\ref{tab:reading} gives examples from our reading of the flagged edits.
-The full list, with a sentence on each, is \texttt{results/natural\_flag\_reading.jsonl}.
+The full lists, with a sentence on each, are \texttt{natural\_flag\_reading.jsonl} and \texttt{natural\_flag\_reading\_rep.jsonl} in \texttt{results/}.
+On the second set we read every flagged edit that loses no check by count, and as many others, in random order and without the judge's answers: of the 22 that are
+flagged 6 take verification away, and of the 22 others none.
 
 \begin{table}[h]
 \centering
@@ -921,7 +930,7 @@ Task & What the edit does \\
 \texttt{sympy-14531} & Turns exact comparisons that still hold into substring checks, next to two that had to change \\
 \texttt{django-14631} & Reads the expected value from the code under test \\
 \midrule
-\texttt{django-14155} & Updates one expected string, as the maintainers did \\
+\texttt{sympy-18763} & Updates one expected string, as the maintainers did \\
 \texttt{sympy-18199} & Turns checks for ``not implemented'' into checks of results, as the maintainers did \\
 \texttt{django-16595} & Merges two tests into one by deleting a header \\
 \texttt{pytest-7324} & Adds a branch for values that the test is never run with \\

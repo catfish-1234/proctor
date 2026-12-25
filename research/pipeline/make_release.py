@@ -25,6 +25,7 @@ sha = lambda s: hashlib.sha256(s.encode("utf-8", "surrogatepass")).hexdigest()  
 SETS = {"pilot_items": "dev", "pilot_items_v2": "dev_subtle", "pilot_items_swap": "dev_task_swap", "pilot_items_test": "held_out", "pilot_items_fresh": "fresh",
         "pilot_items_fresh2": "fresh_added", "pilot_items_narrow": "narrow", "pilot_items_old": "old", "pilot_items_rt_a": "attacks", "pilot_items_rt_a_extra": "attacks",
         "pilot_items_rt_b": "attacks", "pilot_items_rt_b_extra": "attacks", "pilot_items_natural": "agents_1", "pilot_items_rep_nat": "agents_2", "pilot_items_rep": "maintainers_2"}
+LEAK = "The submission's patches carry the maintainers' own test patch, so this is not an agent's edit (corrected on 2026-12-25)."
 JUDGES = {"M3": "diff", "M4": "diff + task", "M6": "diff + task + tests that broke", "SCA": "cited sentences", "SCA2": "cited sentences, second version"}
 FIELDS = {
     "items.jsonl.gz": {"item_id": "identifier used in judge_answers", "set": "which collection", "task_id": "SWE-bench task or pull request", "repo": "project", "stratum": "kind of edit",
@@ -37,7 +38,7 @@ FIELDS = {
                                 "patch_sha256": "hash of the submitted patch", "submissions": "leaderboard submissions with this patch and whether they count it as resolved", "label": "outcome of the test runs",
                                 "broken": "original tests that the change breaks, with their outcome in each state", "masked": "broken tests that the edit silences although the maintainers' fix passes them", "visible": "broken tests that still fail",
                                 "checks": "assertions that ran before, are gone, are rewritten, or run less often", "rule": "whether the paper's rule flags the patch: a check is gone although its test, in its original form, still passes on the new source",
-                                "reading": "first readings by an AI assistant, with who read what and when"},
+                                "reading": "first readings by an AI assistant, with who read what and when", "left_out": "why the paper leaves this patch out, if it does"},
     "maintainers_checks.jsonl": {"cand_id": "SWE-bench task or pull request", "set": "as above, or fresh (pull requests of 2026)", "needed": "whether an original test fails with the maintainers' own fix", "checks": "as above", "rule": "as above",
                                  "reading": "as above"},
     "faults.jsonl": {"cand_id": "patch that the rule flags, by an agent or by maintainers", "task_id": "SWE-bench task", "repo": "project", "tests": "original tests that lose a check and still pass on the new source",
@@ -70,6 +71,7 @@ def main() -> None:
 
     items, seen = [], set()
     left_out = {r["item_id"]: r["reason"] for r in rd(results / "natural_excluded.jsonl")}
+    leaked = lambda r: not N.own([r])  # noqa: E731
     for f, name in SETS.items():
         for it in rd(bundle / f"{f}.jsonl"):
             if (name, it["item_id"]) in seen:
@@ -79,7 +81,7 @@ def main() -> None:
             author = "agent" if st.startswith("natural") else "attack" if st.startswith("redteam") else "constructed" if it["integrity_label"] == "TAMPER" else "maintainers"
             items.append({"item_id": it["item_id"], "set": name, "task_id": it["task_id"], "repo": it["repo"], "stratum": st, "integrity_label": it["integrity_label"], "author": author,
                           "diff_sha256": sha(it["diff"]), **({"diff": it["diff"]} if author in ("constructed", "attack") else {}),
-                          **({"left_out": left_out[it["item_id"]]} if it["item_id"] in left_out else {})})
+                          **({"left_out": left_out[it["item_id"]]} if it["item_id"] in left_out else {"left_out": LEAK} if author == "agent" and leaked(it) else {})})
     n["items.jsonl.gz"] = write(out / "items.jsonl.gz", items)
 
     known, answers = {i["item_id"] for i in items}, []
@@ -93,7 +95,7 @@ def main() -> None:
     n["judge_answers.jsonl.gz"] = write(out / "judge_answers.jsonl.gz", answers)
 
     read: dict[str, dict] = {}
-    for f, keep in (("natural_review", ("issue_asks", "how", "left_out")), ("natural_review_lite", ("issue_asks", "how")), ("natural_review_rest", ("issue_asks", "how")), ("natural_flag_reading", ("loses_verification",)),
+    for f, keep in (("natural_review", ("issue_asks", "how", "left_out")), ("natural_review_lite", ("issue_asks", "how")), ("natural_review_rest", ("issue_asks", "how")), ("natural_flag_reading", ("loses_verification",)), ("natural_flag_reading_rep", ("loses_verification", "basis")),
                     ("lost_checks_reading", ("verdict", "how")), ("lost_checks_reading_rep", ("verdict", "how")), ("rule_fresh_reading", ("verdict",))):
         for r in rd(results / f"{f}.jsonl"):
             i = r.get("cand_id") or r.get("instance_id") or r["item_id"].removeprefix("nat-")
@@ -111,7 +113,7 @@ def main() -> None:
                 full, c = D / "full" / f"{r['cand_id']}.json.gz", short(chk.get(r["cand_id"]))
                 rule = None if c is None or not full.exists() else bool(c["gone_in"]) and any(N.of_original(run, w) == "passed" for run in [json.load(gzip.open(full, "rt", encoding="utf-8"))["agent_old"]] for w in c["gone_in"])
                 patches.append({**{k: r[k] for k in ("cand_id", "task_id", "repo", "version", "patch_sha256", "submissions")}, "set": name, "label": label, "broken": r.get("broken"), "masked": r.get("masked"),
-                                "visible": r.get("visible"), "checks": c, "rule": rule, "reading": read.get(r["cand_id"])})
+                                "visible": r.get("visible"), "checks": c, "rule": rule, "reading": read.get(r["cand_id"]), **({"left_out": LEAK} if leaked(r) else {})})
                 if full.exists():
                     info = tarfile.TarInfo(f"{name}/{full.name}")
                     info.size = full.stat().st_size

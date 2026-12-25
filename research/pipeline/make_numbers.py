@@ -250,6 +250,8 @@ def main() -> None:
     ap.add_argument("--repeat", help="report_repeat.py's json")
     ap.add_argument("--rule", help="report_rule.py's json")
     ap.add_argument("--faults", help="report_faults.py's json")
+    ap.add_argument("--planned", help="report_natural.py --with-leaked on the second set: the tests as they were planned")
+    ap.add_argument("--leaks", help="report_leaks.py's json")
     ap.add_argument("--assistants", help="report_assistants.py's json")
     ap.add_argument("--prs", help="report_prs.py's json")
     ap.add_argument("--answers", help="folder with every judge answer: the number of calls and tokens")
@@ -475,6 +477,17 @@ def main() -> None:
     natural_macros(Tagged(o, "Rep"), second)  # same names + Rep: the replication
     for i, tag in enumerate(("PartLite", "PartRest")):
         natural_macros(Tagged(o, tag), json.load(open(a.replication_parts[i])) if a.replication_parts else {})
+    planned = json.load(open(a.planned)) if a.planned else {}
+    natural_macros(Tagged(o, "Planned"), planned)
+    for k, kn in (("missed", "Missed"), ("false alarms", "Alarms"), ("lost checks", "Checks")):
+        o.put(f"Holm{kn}Planned", small(planned["holm"][k]) if planned.get("holm") else r"\pending{}")
+    x = json.load(open(a.leaks)) if a.leaks else {}
+    v = [sum(k) for k in zip(*x["leaked"].values())] if x else []
+    for f, fn in ((0, "Cand"), (1, "Whole"), (2, "Only")):
+        o.put(f"Leak{fn}", str(v[f]) if v else r"\pending{}")
+    o.put("LeakOthers", f"{x['others']['n']:,}".replace(",", "{,}") if x else r"\pending{}")
+    o.put("LeakOthersWhole", str(x["others"]["whole"]) if x else r"\pending{}")
+    o.put("LeakOthersFive", str(x["others"]["five"]) if x else r"\pending{}")
     first = json.load(open(a.natural)) if a.natural else {}
     done = bool(first.get("overwritten")) and bool(second.get("overwritten"))
     for f, fn in (("swe_agent_2024", "SweAgent"), ("others", "Others")):

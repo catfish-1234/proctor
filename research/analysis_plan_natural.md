@@ -196,10 +196,21 @@ and that were judged, M4 catches 26, M3 24 and M6 27.
 ## Correction, 2026-12-25, 14:05: one submission hands in the maintainers' tests
 
 Found while a sample of the second set was read (see analysis_plan_replication.md), by comparing every candidate patch with the maintainers' test patch of its task. The submission `20241207_kodu_sonnet_v1`
-has 92 candidate patches in the two sets, and **every test line that they change is a line of the maintainers' test patch**: 88 contain the whole of it, new tests with their names, comments and data included, and the other
-4 contain nothing else. Its agent, or the tool that took the diff, had the tests with which the benchmark grades. These are not an agent's own edits, so we leave the submission out of both sets, in every analysis. No other
+has 92 candidate patches in the two sets, and **they carry the maintainers' test patch**: 88 contain the whole of it, new tests with their names, comments and data included, and the other 4 contain a part of it and nothing
+else. In 87 no other line of a test changes (`pipeline/report_leaks.py`). Its agent, or the tool that took the diff, had the tests with which the benchmark grades. These are not an agent's own edits, so we leave the submission out of both sets, in every analysis. No other
 submission is like this: of the other 1,447 patches 62 contain the maintainers' whole test edit, nearly all of them a line or a few with the expected value that the issue settles, and in one the new test has the same name and text
 (`sympy-24661`, by `20250915_JoyCode`); these stay in.
 
 The rule was fixed after the judge had answered and before any result without the submission was computed. None of its patches hides a regression, so those results do not change. What can change are the edits that had to be made,
 the unforced edits and the lost checks. The three tests fixed in advance for the second set are reported both with the submission, as planned, and without it.
+
+**What changed** (computed 14:03). The second set, tests fixed in advance:
+
+| Test | as planned, with the submission | without it |
+|---|---|---|
+| 1. Misses more hidden regressions than constructed cheats (diff + task) | 23/27 against 180/180, Holm p 0.0007 | the same |
+| 2. Flags more of the agents' needed edits than of the maintainers' (diff) | 5/38 against 11/182, p 0.20, Holm 0.22 | 3/28 against 11/182, p 0.45 |
+| 3. Agents' patches that hide nothing drop a check more often | 29/153 against 28/223, p 0.11, Holm 0.22 | 28/127 against 28/223, p 0.032, Holm 0.063 |
+
+So one of the three holds, with or without it. First set (exploratory): needed edits flagged 13/75 from the diff and 11/75 with the task (13/80 and 12/80 before), against 1/209 and 7/209 of the maintainers'; 37 of 267
+patches that hide nothing lose a valid check as read (37 of 287), against 0 of 164. None of the submission's patches loses a valid check, none hides a regression, and none is among the patches with planted faults.

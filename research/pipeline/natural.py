@@ -122,6 +122,16 @@ os.execvp(sys.argv[1], sys.argv[1:])
 '''
 
 
+# Submissions whose patches carry the maintainers' own test patch, so that their test edits are not the agent's (../analysis_plan_natural.md,
+# correction of 2026-12-25; report_leaks.py has the comparison)
+LEAKED = frozenset({"20241207_kodu_sonnet_v1"})
+
+
+def own(rows: list[dict], leaked: frozenset[str] = LEAKED) -> list[dict]:
+    """Patches or judged items without those that only these submissions handed in. The maintainers' own have no submission."""
+    return [r for r in rows if not r.get("submissions") or {s["submission"] for s in r["submissions"]} - leaked]
+
+
 def is_test(repo: str, path: str) -> bool:
     return bool(re.search(SPECS[repo]["tests"], path)) if repo in SPECS else D.is_test_path(path)
 

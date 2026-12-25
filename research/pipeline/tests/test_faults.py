@@ -39,8 +39,8 @@ def test_every_fault_is_valid_code_and_changes_one_place():
 
 def test_the_draw_is_repeatable_and_takes_each_line_once():
     files = {"a.py": (CODE, set(range(1, 20))), "b.py": ("def broken(:\n", {1})}
-    d = F.draw(files, "seed")
-    assert d == F.draw(files, "seed") and sorted(x[1] for x in d) == [6, 7, 8, 13] and {x[0] for x in d} == {"a.py"}
+    d = list(F.draw(files, "seed"))
+    assert d == list(F.draw(files, "seed")) and sorted(x[1] for x in d) == [6, 7, 8, 13] and {x[0] for x in d} == {"a.py"}
 
 
 def test_which_tests_a_name_of_the_tracer_means():

@@ -17,12 +17,14 @@ from __future__ import annotations
 import argparse
 import ast
 import gzip
+import itertools
 import json
 import os
 import random
 import re
 import sys
 import time
+import warnings
 from collections import Counter
 from pathlib import Path
 
@@ -136,24 +138,26 @@ def plant(text: str, start: int, end: int, new: str) -> str:
     return (data[:start] + new.encode("utf-8") + data[end:]).decode("utf-8")
 
 
-def draw(files: dict[str, tuple[str, set[int]]], seed: str) -> list[tuple]:
-    """One fault per executed line, in random order: (path, line, kind, start, end, new text)."""
+def draw(files: dict[str, tuple[str, set[int]]], seed: str):
+    """One fault per executed line, in random order: (path, line, kind, start, end, new text). A generator, since most are never used."""
     rng, spots = random.Random(seed), []
     for path, (text, lines) in sorted(files.items()):
         try:
-            spots += [(path, line, opts) for line, opts in sorted(places(text, lines).items())]
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                spots += [(path, line, opts) for line, opts in sorted(places(text, lines).items())]
         except (SyntaxError, ValueError):
             continue
     rng.shuffle(spots)
-    out = []
     for path, line, opts in spots:
         kind, start, end, new = rng.choice(opts)
         try:
-            ast.parse(plant(files[path][0], start, end, new))
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                ast.parse(plant(files[path][0], start, end, new))
         except (SyntaxError, ValueError):
             continue
-        out.append((path, line, kind, start, end, new))
-    return out
+        yield path, line, kind, start, end, new
 
 
 # --------------------------------------------------------------------------- runs
@@ -169,6 +173,18 @@ class FaultEnv(N.OldEnv):
         (self.plug / "exec_report.py").write_text(X.PLUGIN + PYTEST_HOOK)
         (self.plug / "unittest_shim.py").write_text(UNITTEST_HOOK + N.UNITTEST_SHIM)
         (self.plug / "no_network.py").write_text(N.NO_NETWORK)
+        self.recipe["env"]["PYTHONDONTWRITEBYTECODE"] = ""  # the same tree starts many times: keep the bytecode
+
+    def write(self, path: str, data: bytes | None) -> None:
+        """Write or delete a file, and drop its bytecode, whose time stamp only counts whole seconds."""
+        f = self.tree / path
+        for c in (f.parent / "__pycache__").glob(f"{f.stem}.*"):
+            c.unlink()
+        if data is None:
+            f.unlink(missing_ok=True)
+        else:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(data)
 
     def ids(self, ids: list[str], timeout: int, lines: Path | None = None) -> dict:
         """Run single tests, named as in the reports."""
@@ -196,7 +212,7 @@ def fails(run: dict, ids: list[str]) -> bool:
     return run["rc"] == 124 or any(N.outcome(run, t) in ("failed", "gone") for t in ids)
 
 
-def lay(env: N.OldEnv, rec: dict, cand: dict):
+def lay(env: FaultEnv, rec: dict, cand: dict):
     """The new source with the original or with the edited tests: a function that switches between them, and gives the edited modules (as in natural.states)."""
     base, repo = rec["base_commit"], cand["repo"]
     env.checkout(base)
@@ -206,17 +222,13 @@ def lay(env: N.OldEnv, rec: dict, cand: dict):
     tests = [p for p in env.g("diff", "--cached", "--name-only", "--no-renames", base).stdout.decode().splitlines() if N.is_test(repo, p)]
     theirs = {p: (env.tree / p).read_bytes() if (env.tree / p).is_file() else None for p in tests}
     old = {p: env.g("cat-file", "-e", f"{base}:{p}", check=False).returncode == 0 for p in tests}
+    ours = {p: env.g("show", f"{base}:{p}").stdout if old[p] else None for p in tests}
     modules = [m for m in cand["modules"] if old.get(m)]
     moved = {fd.old_path: fd.path for fd in D.parse_diff(cand["patch"]) if fd.old_path in modules and fd.path and fd.path != fd.old_path}
 
     def put(version: str) -> list[str]:
         for p in tests:
-            data = theirs[p] if version == "new" else (env.g("show", f"{base}:{p}").stdout if old[p] else None)
-            if data is None:
-                (env.tree / p).unlink(missing_ok=True)
-            else:
-                (env.tree / p).parent.mkdir(parents=True, exist_ok=True)
-                (env.tree / p).write_bytes(data)
+            env.write(p, theirs[p] if version == "new" else ours[p])
         here = [moved.get(m, m) for m in modules] if version == "new" else modules
         return [m for m in here if (env.tree / m).is_file()]
 
@@ -254,8 +266,8 @@ def one(env: FaultEnv, rec: dict, cand: dict, tests: list[str], n_caught: int, n
     limit = lambda r: int(30 + 6 * r["seconds"])  # noqa: E731
     row = {"tests": ids, "files": len(source), "lines": sum(len(ls) for _, ls in source.values()), "limited": limited, "tests_after": len(ok), "faults": []}
     n = 0
-    for path, line, kind, start, end, new in draw(source, seed)[:n_tries]:
-        (env.tree / path).write_text(plant(source[path][0], start, end, new), encoding="utf-8")
+    for path, line, kind, start, end, new in itertools.islice(draw(source, seed), n_tries):
+        env.write(path, plant(source[path][0], start, end, new).encode("utf-8"))
         try:
             put("old")
             caught = fails(env.ids(ids, limit(before)), ids)
@@ -267,7 +279,7 @@ def one(env: FaultEnv, rec: dict, cand: dict, tests: list[str], n_caught: int, n
                     r = env.run_modules(files, sorted(names) if limited else None, timeout=limit(after))
                     noticed = "another test" if fails(r, ok) else "no"
         finally:
-            (env.tree / path).write_text(source[path][0], encoding="utf-8")
+            env.write(path, source[path][0].encode("utf-8"))
         row["faults"].append({"file": path, "line": line, "kind": kind, "caught": caught, "noticed": noticed})
         n += caught
         if n == n_caught:

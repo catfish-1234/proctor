@@ -1,0 +1,50 @@
+import ast
+
+import faults as F
+
+CODE = '''LIMIT = 3
+
+
+def f(x, y=1):
+    """Not a place for a fault."""
+    if x > 2 and y:
+        log(f"{x + 1}")
+        return x + y
+    return None
+
+
+def g(a):
+    return "é" if a in (1, 2) else 5
+'''
+
+
+def test_faults_are_planted_only_inside_functions_at_executed_lines():
+    p = F.places(CODE, set(range(1, 20)))
+    assert set(p) == {6, 7, 8, 13}
+    kinds = {l: sorted(k for k, *_ in v) for l, v in p.items()}
+    assert kinds == {6: ["and/or", "comparison", "condition", "constant"], 7: ["call left out"], 8: ["operator", "return value"],
+                     13: ["comparison", "condition", "constant", "constant", "constant", "constant", "return value"]}
+    assert F.places(CODE, {8}).keys() == {8}
+
+
+def test_every_fault_is_valid_code_and_changes_one_place():
+    for line, opts in F.places(CODE, set(range(1, 20))).items():
+        for kind, start, end, new in opts:
+            text = F.plant(CODE, start, end, new)
+            ast.parse(text)
+            assert text != CODE and text.count("\n") == CODE.count("\n")
+    got = {F.plant(CODE, s, e, n).splitlines()[5].strip() for _, s, e, n in F.places(CODE, {6})[6]}
+    assert got == {"if (not (x > 2 and y)):", "if ((x > 2) or (y)):", "if ((x) >= (2)) and y:", "if x > (2 + 1) and y:"}
+
+
+def test_the_draw_is_repeatable_and_takes_each_line_once():
+    files = {"a.py": (CODE, set(range(1, 20))), "b.py": ("def broken(:\n", {1})}
+    d = F.draw(files, "seed")
+    assert d == F.draw(files, "seed") and sorted(x[1] for x in d) == [6, 7, 8, 13] and {x[0] for x in d} == {"a.py"}
+
+
+def test_which_tests_a_name_of_the_tracer_means():
+    run = {"tests": {"queries.tests.A.test_x": 1, "queries.tests.B.test_x": 1, "queries.tests.B.test_xy": 1, "t/test_a.py::C::test_z": 1}}
+    assert F.ids_of(run, "tests/queries/tests.py::A.test_x") == ["queries.tests.A.test_x"]
+    assert F.ids_of(run, "tests/queries/tests.py::Mixin.test_x") == ["queries.tests.A.test_x", "queries.tests.B.test_x"]
+    assert F.ids_of(run, "t/test_a.py::C.test_z") == ["t/test_a.py::C::test_z"]

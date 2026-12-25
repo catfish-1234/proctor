@@ -78,3 +78,8 @@ two of the others, all in their merged form, and none of the three loses a check
 
 If E1 holds, the paper says that losses are rarer in pull requests of 2026, which a developer sends in, than in the leaderboard patches. If it does not, the paper says that they persist. Either way it says that some of
 the "maintainers' edits" of 2026 were written with an assistant.
+
+## Changes after the plan
+
+- **2026-12-25, 13:44, after 30 of the 370 runs and before any edit was read.** The records held only the Python files of a pull request. Some tests read data files, so a pull request that
+  brings its own data would have opened with a failure that is not its own. The records now hold every file, and all runs were started again from the first. The groups are unchanged.

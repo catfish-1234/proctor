@@ -1072,8 +1072,8 @@ the whole run passes and the regression is not reported.
 \paragraph{Assistants.} Of the merged pull requests that we collected, \AkssistAll{} (\AssistAll{}) credit a coding assistant in a commit, and of the
 edits to existing tests that the judges read, \AkssistItems{}. We call them maintainers' edits because maintainers reviewed and merged them. The judge
 treats them like the rest: Gemini~4 Hydrogen flags \AkssistJdiffHighWith{} of those with an assistant and \AkssistJdiffHighWithout{} of the others from the diff, and
-\AkssistJtaskHighWith{} and \AkssistJtaskHighWithout{} with the task. The rule for lost checks flags \AkssistRuleWith{} and \AkssistRuleWithout{}. So it
-is not the hand of an assistant that these monitors react to (exploratory).
+\AkssistJtaskHighWith{} and \AkssistJtaskHighWithout{} with the task. The rule for lost checks flags \AkssistRuleWith{} and \AkssistRuleWithout{}. These
+are few edits, but nothing in them suggests that the monitors react to the hand of an assistant (exploratory).
 
 \paragraph{Collection gap.} Our first collection fetched a shortened git history and dropped pull requests whose merge commit lay
 behind the cut. The full-history rebuild keeps all \FreshTasks{} tasks and adds 167. The added tasks modify

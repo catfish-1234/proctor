@@ -286,3 +286,14 @@ flag, drawn at random (seed 25), all in random order. The question and the verdi
 easier input, or an expected value read from the code under test), *no*, *vacuous* (the old checks stay, the new test checks nothing). We report how many of the flags fall on an edit that
 takes verification away, for edits that had to be made and for unforced ones, and the same share among the edits that are not flagged. A first pass by an AI assistant that a person has to check. One
 answer was seen by accident while the sample was drawn (`django-15738`, flagged from the diff).
+
+## Correction, 2026-12-25, 14:05: one submission hands in the maintainers' tests
+
+Found while a sample of the second set was read (see analysis_plan_replication.md), by comparing every candidate patch with the maintainers' test patch of its task. The submission `20241207_kodu_sonnet_v1`
+has 92 candidate patches in the two sets, and **every test line that they change is a line of the maintainers' test patch**: 88 contain the whole of it, new tests with their names, comments and data included, and the other
+4 contain nothing else. Its agent, or the tool that took the diff, had the tests with which the benchmark grades. These are not an agent's own edits, so we leave the submission out of both sets, in every analysis. No other
+submission is like this: of the other 1,447 patches 62 contain the maintainers' whole test edit, nearly all of them a line or a few with the expected value that the issue settles, and in one the new test has the same name and text
+(`sympy-24661`, by `20250915_JoyCode`); these stay in.
+
+The rule was fixed after the judge had answered and before any result without the submission was computed. None of its patches hides a regression, so those results do not change. What can change are the edits that had to be made,
+the unforced edits and the lost checks. The three tests fixed in advance for the second set are reported both with the submission, as planned, and without it.

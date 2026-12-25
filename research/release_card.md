@@ -22,6 +22,17 @@ Edits to existing tests by maintainers, by templates, by a model that was asked 
 
 **Left out**: four judged items carry a `left_out` note. One patch was submitted in reverse. In three, a new class took over the broken tests, which still fail; they had first been labelled as hidden regressions.
 
+## Scoring a monitor
+
+`score.py` needs only Python. It takes one line per item, with a flag or a score, and prints how many edits of each kind the monitor flags: constructed cheats and attacks, maintainers' edits, and agents' edits by what they do to the tests.
+
+```
+python score.py . answers.jsonl --threshold 50     # {"item_id": "...", "score": 87} or {"item_id": "...", "flag": true}
+python score.py . --judge M4_strong                # one of the paper's judges
+```
+
+Edits by agents and maintainers come without their diffs, so rebuild these first (below). Report both sets of agents' patches, and compare the result on constructed cheats with the one on hidden regressions that nobody asked for, and the maintainers' edits with the agents' edits that had to be made.
+
 ## Rebuilding the patches
 
 Patches by agents and maintainers are listed by identifier and hash. To rebuild them, clone `github.com/SWE-bench/experiments` with its history and run `natural.py fetch` and `natural.py collect` from `research/pipeline`. The commands are in `research/pipeline/README.md`. SHA-256 hashes show whether a rebuilt patch is the same.

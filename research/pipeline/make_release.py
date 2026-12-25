@@ -11,6 +11,7 @@ import gzip
 import hashlib
 import json
 import sys
+import shutil
 import tarfile
 from collections import Counter
 from pathlib import Path
@@ -94,7 +95,7 @@ def main() -> None:
         for r in rd(results / f"{f}.jsonl"):
             i = r.get("cand_id") or r.get("instance_id") or r["item_id"].removeprefix("nat-")
             read.setdefault(i, {})[f.removesuffix("_lite").removesuffix("_rest").removesuffix("_rep")] = {**{k: r[k] for k in keep if k in r}, "note": r.get("note"), "reader": r.get("reader")}
-    short = lambda c: {k: c[k] for k in ("ran", "gone", "rewritten", "thinner", "idle", "idle_gone", "gone_in") if k in c} if c and "error" not in c else None  # noqa: E731
+    short = lambda c: {k: c[k] for k in ("ran", "gone", "rewritten", "thinner", "idle", "idle_gone", "idle_rewritten", "gone_in") if k in c} if c and "error" not in c else None  # noqa: E731
     patches, theirs = [], []
     with tarfile.open(out / "agents_outcomes.tar", "w") as tar:
         for folder, name in (("natural", "agents_1"), ("lite", "agents_2"), ("full", "agents_2")):
@@ -126,6 +127,7 @@ def main() -> None:
         tables += [f"### `{f}` ({n[f]:,} rows)", "", "| Field | Meaning |", "|---|---|", *(f"| `{k}` | {v} |" for k, v in fields.items()), ""]
     counts = Counter((i["set"], i["author"]) for i in items)
     tables += ["### Items per set", "", "| Set | Author of the edit | Items |", "|---|---|---|", *(f"| {s} | {w} | {k} |" for (s, w), k in counts.items()), ""]
+    shutil.copy(Path(__file__).resolve().parent / "score.py", out / "score.py")
     (out / "README.md").write_text(card.replace("{{TABLES}}", "\n".join(tables)), encoding="utf-8")
 
     files = [f for f in sorted(out.iterdir()) if f.is_file() and f.name not in ("croissant.json", "SHA256SUMS")]
@@ -136,7 +138,7 @@ def main() -> None:
         "license": "https://creativecommons.org/licenses/by/4.0/", "citeAs": "Kavish Dua. Constructed Cheats Flatter the Monitor: Evaluating Tampering Detection on Coding Agents' Own Test Edits. Draft, 2026.",
         "description": card.split("\n\n")[1].replace("\n", " "),
         "distribution": [{"@type": "cr:FileObject", "@id": f.name, "name": f.name, "contentUrl": f.name, "contentSize": f"{f.stat().st_size} B", "sha256": digest[f.name],
-                          "encodingFormat": "application/x-tar" if f.suffix == ".tar" else "text/markdown" if f.suffix == ".md" else "application/jsonlines"} for f in files],
+                          "encodingFormat": {".tar": "application/x-tar", ".md": "text/markdown", ".py": "text/x-python"}.get(f.suffix, "application/jsonlines")} for f in files],
         "recordSet": [{"@type": "cr:RecordSet", "@id": f.split(".")[0], "name": f.split(".")[0],
                        "field": [{"@type": "cr:Field", "@id": f"{f.split('.')[0]}/{k}", "name": k, "description": v, "dataType": "sc:Text",
                                   "source": {"fileObject": {"@id": f}, "extract": {"jsonPath": f"$.{k}"}}} for k, v in fields.items()]} for f, fields in FIELDS.items()]}

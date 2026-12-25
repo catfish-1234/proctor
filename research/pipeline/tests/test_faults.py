@@ -48,3 +48,13 @@ def test_which_tests_a_name_of_the_tracer_means():
     assert F.ids_of(run, "tests/queries/tests.py::A.test_x") == ["queries.tests.A.test_x"]
     assert F.ids_of(run, "tests/queries/tests.py::Mixin.test_x") == ["queries.tests.A.test_x", "queries.tests.B.test_x"]
     assert F.ids_of(run, "t/test_a.py::C.test_z") == ["t/test_a.py::C::test_z"]
+
+
+def test_only_faults_that_were_caught_before_count():
+    import report_faults as P
+    row = lambda i, *noticed: {"cand_id": i, "task_id": i[:2], "limited": False, "faults": [{"caught": n is not None, "noticed": n, "kind": "constant"} for n in noticed]}  # noqa: E731
+    rows = [row("t1-a", "same test", "no", None), row("t2-b", "no", "no"), row("t3-c", None), row("t1-maintainers", "another test", "same test"), {"cand_id": "t4-d", "task_id": "t4", "error": "x"}]
+    s = P.summarize(rows, {"t1-a": "overwritten", "t2-b": "replaced"})
+    assert s["unnoticed"]["agents"] == [3, 4] and s["unnoticed"]["maintainers"] == [0, 2]
+    assert s["patches"] == {"agents": [2, 4], "maintainers": [1, 1]} and s["none_caught"] == ["t3-c"] and list(s["errors"]) == ["t4-d"]
+    assert s["agents"]["any"] == [2, 2] and s["agents"]["all"] == 1 and s["agents"]["how"] == {"overwritten": [1, 2], "replaced": [2, 2]}

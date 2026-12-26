@@ -62,6 +62,7 @@ def test_describe_and_record_on_a_small_repository(tmp_path):
     rec = C.record(repo, row, pr, frozenset())
     assert "why" not in rec and rec["group"] == "credits" and "-    assert f() < 2" in rec["test_patch"] and "return 1.0" in rec["patch"] and "assert" not in rec["patch"]
     assert "testing/table.csv" in rec["test_patch"] and "pyproject.toml" in rec["patch"]  # not only Python files
+    assert C.describe(repo, dict(pr, other_base=True), head)["why"] == "meant for another branch"
     last = C.last_version(repo, row)
     assert last["opening"] == head and last["base_commit"] == row["base_commit"] and C.record(repo, last, pr, frozenset())["why"] == "only adds to existing test modules"
     assert C.describe(repo, dict(pr, created_at="2026-10-01T10:00:00Z"), head)["why"] == "branch rewritten after opening"

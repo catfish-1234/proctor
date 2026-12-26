@@ -98,6 +98,8 @@ class Repo:
 def describe(repo: Repo, pr: dict, head: str) -> dict:
     row = {k: pr[k] for k in ("repo", "number", "state", "merged_at", "created_at")}
     row["author"] = hashlib.sha256(pr["login"].encode()).hexdigest()[:12]  # only to count pull requests of one author together
+    if pr.get("other_base"):
+        return dict(row, why="meant for another branch")
     onto = repo.onto(head)
     if onto is None:
         return dict(row, why="merged without a merge commit")
@@ -165,6 +167,14 @@ def main() -> None:
     if a.step == "list":
         api, rows = F.Api(root / "gh"), []
         for name in repos:
+            other = set()  # pull requests for a release branch: comparing them with the main branch would mix in that branch's own history
+            for page in range(1, 11):
+                r = api.get("search/issues", params={"q": f"repo:{name} is:pr -base:main -base:master created:{a.since}..{a.until}", "per_page": "100", "page": str(page), "sort": "created", "order": "asc"})
+                if r is None:
+                    raise SystemExit(f"search failed: {name} other branches")
+                other |= {x["number"] for x in r["items"]}
+                if len(r["items"]) < 100:
+                    break
             for lo, hi in WINDOWS:
                 lo, hi = max(f"{a.since[:4]}-{lo}", a.since), min(f"{a.since[:4]}-{hi}", a.until)
                 for page in range(1, 11):
@@ -172,7 +182,7 @@ def main() -> None:
                     if r is None:
                         raise SystemExit(f"search failed: {name} {lo} page {page}")
                     rows += [{"repo": name, "number": x["number"], "state": x["state"], "merged_at": (x.get("pull_request") or {}).get("merged_at"), "created_at": x["created_at"],
-                              "bot": x["user"]["type"] == "Bot", "login": x["user"]["login"], "title": x["title"], "body": x.get("body") or ""} for x in r["items"]]
+                              "bot": x["user"]["type"] == "Bot", "other_base": x["number"] in other, "login": x["user"]["login"], "title": x["title"], "body": x.get("body") or ""} for x in r["items"]]
                     if len(r["items"]) < 100:
                         break
         (root / "prs.json").write_text(json.dumps(rows))

@@ -83,3 +83,6 @@ the "maintainers' edits" of 2026 were written with an assistant.
 
 - **2026-12-25, 13:44, after 30 of the 370 runs and before any edit was read.** The records held only the Python files of a pull request. Some tests read data files, so a pull request that
   brings its own data would have opened with a failure that is not its own. The records now hold every file, and all runs were started again from the first. The groups are unchanged.
+- **2026-12-26, 13:55, after 110 runs, when the first two flagged edits had been read.** One of the two is meant for a release branch of pytest, not for the main one. Compared with the main branch it shows that
+  branch's own history as if it were the author's change. 67 of the 4,828 pull requests are meant for another branch, 10 of which would have been candidates or lacked a base; they are left out. The groups are now 227 that
+  credit an assistant (120 authors; 107 merged, 42 closed, 78 open; 160 name Claude), 139 that name none (105 authors) and 256 that only mention one: 366 to run.

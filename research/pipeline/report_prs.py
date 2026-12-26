@@ -53,6 +53,8 @@ def gap(rows: list[dict], key: str) -> dict:
 def summarize(records: dict[str, dict], runs: list[dict], reading: dict[str, dict], last: dict[str, dict]) -> dict:
     rows = []
     for r in runs:
+        if r["instance_id"] not in records:  # tried before the pull requests for release branches were left out
+            continue
         rec = records[r["instance_id"]]
         rows.append({**{k: rec[k] for k in ("repo", "group", "author")}, "id": r["instance_id"], "state": "merged" if rec["merged_at"] else rec["state"], "status": r["status"],
                      "fails": bool(r.get("new_failures")), "flag": bool(r.get("flag")), "lost": bool(r.get("flag")) and (reading.get(r["instance_id"]) or {}).get("verdict") == "lost",

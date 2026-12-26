@@ -571,6 +571,11 @@ def main() -> None:
             for f, fn in (("diff", "Diff"), ("lo", "DiffLo"), ("hi", "DiffHi")):
                 o.put(f"Prs{kn}{wn}{fn}", f"{100 * x['gap'][k][w][f]:.1f}" if done else r"\pending{}")
     o.put("PrsRan", str(x["ran"]) if done else r"\pending{}")
+    o.put("PrsTried", str(x["tried"]) if done else r"\pending{}")
+    for v, vn in (("lost", "Lost"), ("obsolete", "Obsolete"), ("kept", "Kept")):
+        o.put(f"PrsRead{vn}", str(sum(x["verdicts"][g].get(v, 0) for g in ("credits", "none"))) if done else r"\pending{}")
+    o.put("PrsLostMerged", str(x["after_review"]["lost_and_merged"]) if done else r"\pending{}")
+    o.put("PrsBack", str(x["after_review"]["back"]) if done and x["after_review"]["run"] == x["after_review"]["lost_and_merged"] else r"\pending{}")
     x = json.load(open(a.faults)) if a.faults else {}
     u = x.get("unnoticed")
     for w, wn in (("agents", "Agents"), ("maintainers", "Maint")):

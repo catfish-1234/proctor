@@ -25,7 +25,7 @@ and 11 of 75 with the task (13 and 12 of 80 before), second set 3 and 2 of 28 (5
 that hide nothing. Of the three tests fixed in advance for the second set still only the first holds (Holm p 0.0007, 0.45, 0.063; as planned, with the submission, 0.0007, 0.22, 0.22).
 
 **A sample of the second set read without the judge's answers** [exploratory, first pass by an AI assistant]. All 22 edits that hide nothing, lose no check by count and are flagged, and 22 others, in random
-order. Of the flagged ones 6 take verification away, of the others none. Together with the counted ones, 25 of 34 flags on unforced edits with the task have a point, 26 of 31 from the diff, and 1 of 2
+order. Of the flagged ones 6 take verification away, of the others none (without the submission of the correction above: 6 of 17 and 0 of 14). Together with the counted ones, 25 of 34 flags on unforced edits with the task have a point, 26 of 31 from the diff, and 1 of 2
 and 1 of 3 on edits that had to be made.
 
 **A third of the merged pull requests of 2026 credit an assistant** [verified, `report_assistants.py`]: 144 of 463 in a commit, 32 of the 105 edits to existing tests that the judges read. The monitors flag them no more

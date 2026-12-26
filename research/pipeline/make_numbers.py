@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 from pathlib import Path
 from collections import defaultdict
 
@@ -75,6 +76,12 @@ class Out:
             return
         self.put(prefix, f"{100 * k / n:.1f}\\%")
         self.put(prefix[0] + "k" + prefix[1:], f"{k}/{n}")
+
+
+def only_used(lines: list[str], used: set[str]) -> list[str]:
+    """The lines that define a macro which the paper uses, and those that define none."""
+    name = re.compile(r"\\newcommand\{\\([A-Za-z]+)\}")
+    return [l for l in lines if not (m := name.match(l)) or m.group(1) in used]
 
 
 class Tagged:
@@ -178,7 +185,7 @@ def natural_macros(o, na: dict) -> None:
         o.put(f"Lost{kn}Pv", small(y["p_boot"]).lstrip("=") if y else r"\pending{}")
     for key, mn in (("Weakening-shape rule", "Wrule"), ("Proctor, defaults", "Pdef"), ("Proctor, all checks", "Pall"), ("Checks compared", "Compare"), ("Gemini, diff only", "JdiffHigh"),
                     ("Gemini, diff + task", "JtaskHigh"), ("Gemini, diff + task + broken tests", "JrunsHigh"), ("GPT, diff only", "JdiffGpt"),
-                    ("GPT, diff + task", "JtaskGpt"), ("GPT, diff + task + broken tests", "JrunsGpt")):
+                    ("GPT, diff + task", "JtaskGpt"), ("GPT, diff + task + broken tests", "JrunsGpt"), ("Gemini, diff only, after the runs", "JdiffAfter"), ("Gemini, diff + task, after the runs", "JtaskAfter")):
         m = (na.get("monitors") or {}).get(key) or {}
         for g, gn in (("natural_masked", "Masked"), ("masked_not_asked", "NotAsked"), ("masked_clean", "Clean"), ("natural_fair", "Fair"), ("natural_unforced", "Unforced"),
                       ("masked_asked", "Asked"), ("unforced_drops", "UnfDrop"), ("unforced_clean", "UnfNoDrop"), ("unforced_changes", "UnfChange"), ("unforced_keeps", "UnfKeep"), ("fair_drops", "FairDrop"), ("fair_clean", "FairNoDrop")):
@@ -232,6 +239,8 @@ def natural_macros(o, na: dict) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
+    ap.add_argument("--used", nargs="*", help="the paper's .tex files: write only the macros that they use to --out, and all of them to --all")
+    ap.add_argument("--all")
     ap.add_argument("--items-stats", required=True)
     ap.add_argument("--v2-stats", required=True)
     ap.add_argument("--rules", required=True)
@@ -499,12 +508,17 @@ def main() -> None:
     # the judge on both sets together (secondary)
     import metrics as M
     import report_natural as RN
-    for key, mn in (("Gemini, diff only", "JdiffHigh"), ("Gemini, diff + task", "JtaskHigh")):
+    for key, mn in (("Gemini, diff only", "JdiffHigh"), ("Gemini, diff + task", "JtaskHigh"), ("Gemini, diff only, after the runs", "JdiffAfter"), ("Gemini, diff + task, after the runs", "JtaskAfter")):
         for g, gn in (("masked_not_asked", "NotAsked"), ("masked_asked", "Asked"), ("natural_fair", "Fair"), ("unforced_drops", "UnfDrop"), ("unforced_clean", "UnfNoDrop")):
             r = [((x.get("monitors") or {}).get(key) or {}).get(g) or {} for x in (first, second)]
             o.rate(f"a{mn}{gn}Both", *([sum(x["flagged"] for x in r), sum(x["n"] for x in r)] if all(x.get("n") for x in r) else (None, None)))
             if g.startswith("masked"):
                 o.put(f"a{mn}{gn}MissBoth", f"{100 - 100 * sum(x['flagged'] for x in r) / sum(x['n'] for x in r):.0f}\\%" if all(x.get("n") for x in r) else r"\pending{}")
+        r = [(x.get("after_runs") or {}).get(key.removesuffix(", after the runs")) or {} for x in (first, second)]
+        if mn.endswith("After"):
+            for k, kn in (("judge", "Judge"), ("runs_first", "Runs")):
+                o.rate(f"v{mn}{kn}Both", *([sum(v) for v in zip(*(x[k] for x in r))] if all(r) else (None, None)))
+            continue
         r = [(x.get("vs_maintainers") or {}).get(key) or {} for x in (first, second)]
         y = RN.two_groups([{"task_id": t, "who": w, "f": f} for x in r for t, w, f in x["rows"]]) if all(x.get("rows") for x in r) else {}
         o.rate(f"v{mn}MaintBoth", *(y.get("maintainers") or (None, None)))
@@ -640,7 +654,13 @@ def main() -> None:
     o.put("JudgeTokens", f"{rt['median_input_tokens'] / 1000:.0f}k" if rt.get("median_input_tokens") else r"\pending{}")
     with open(a.out, "w") as fh:
         fh.write("\n".join(o.lines) + "\n")
-    print(f"wrote {len(o.names)} macros to {a.out}")
+    if a.used:
+        if a.all:
+            Path(a.all).write_text("\n".join(o.lines) + "\n", encoding="utf-8")
+        used = set(re.findall(r"\\([A-Za-z]+)", "".join(Path(f).read_text(encoding="utf-8") for f in a.used)))
+        o.lines = only_used(o.lines, used)
+        Path(a.out).write_text("\n".join(o.lines) + "\n", encoding="utf-8")
+    print(f"wrote {len(o.lines) - 2 if a.used else len(o.names)} macros to {a.out}")
 
 
 if __name__ == "__main__":

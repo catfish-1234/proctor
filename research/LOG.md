@@ -3,6 +3,17 @@
 Dated record of what was done, what was found, and what changed. Newest first. Claims are
 tagged as in audit.md.
 
+## 2026-12-26
+
+**The judge is stable** [verified, `report_repeat.py`]. Asked again about the first set, it gives the same flag in 202 of 207 cases from the diff (kappa 0.95) and in 206 of 207 with the task (0.99).
+
+**Runs first, then the judge** [exploratory, `report_natural.py`, both sets]. The rule for lost checks decides where every original test still passes on the new source; the judge with the task is asked only where
+one fails. This catches 50 of 55 hidden regressions that nobody asked for and 44 of 46 unforced edits that drop a check (the judge alone 49 and 43), and flags none of the 123 unforced edits that drop none (the judge
+alone 36). Edits that had to be made stay as they were (13 of 103). On maintainers' patches it flags 27 of 328 instead of 22. It gives up the edits that only loosen a check. In the paper as a paragraph of section 6.4.
+
+**The paper is also in Overleaf now**, and the author edits it there. Taken over from there: the section on the use of AI assistants is deleted, and the checklist no longer points to it. The checklist still says that an AI
+assistant wrote code, drafted text and made the first readings; the policy of the venue may ask for more, in the author's words. `numbers.tex` now holds only the numbers that the text uses, so that Overleaf compiles faster.
+
 ## 2026-12-25
 
 **Correction: one submission's patches carry the maintainers' own tests** [verified, `report_leaks.py`; correction of 14:05 in analysis_plan_natural.md and

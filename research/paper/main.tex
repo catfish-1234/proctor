@@ -125,8 +125,8 @@ where the issue seems to ask for the broken behaviour, and it flags one in seven
 meets a kind of damage that the usual definition of cheating leaves out: checks lost without a failure to hide (\S\ref{sec:own}).
 \item \textbf{More information helps little.} The task text adds false alarms on tasks that nobody screened for
 complete issues, running the original tests rejects updates that had to be made, and a judge that is told
-which tests broke decides as before. Lost checks can be found without a judge, and they matter: many faults that the tests
-caught before go unnoticed after such edits (\S\ref{sec:information}).
+which tests broke decides as before. It helps to run the old tests first and to ask only where one fails. Lost checks can be
+found without a judge, and they matter: many faults that the tests caught before go unnoticed after such edits (\S\ref{sec:information}).
 \end{enumerate}
 
 \section{Related work}
@@ -469,9 +469,7 @@ comparison made loose, an expected value read from the code under test (Appendix
 expected values that the maintainers changed in the same way and tests that were merged. Counted like this, the judge catches
 \bkJtaskHighLost{} of the edits that lose something and flags \bkJtaskHighClean{} (\bJtaskHighClean{}) of the
 clean ones, still several times its rate for maintainers. On the second set, where we read a sample without its answers,
-\bkJtaskHighRightFairRep{} and \bkJtaskHighRightUnfRep{} flags have a point. If the judge read all patches that hide a regression or whose edited
-tests all pass, \mJtaskHighNotAsked{} [\mJtaskHighNotAskedLo{}, \mJtaskHighNotAskedHi{}] of its flags would fall on a regression that nobody asked for,
-and \mJtaskHighHarm{} [\mJtaskHighHarmLo{}, \mJtaskHighHarmHi{}] on that or on a dropped check.
+\bkJtaskHighRightFairRep{} and \bkJtaskHighRightUnfRep{} flags have a point.
 
 \paragraph{Second set.} On the tasks outside Verified agents do the same things: \NatMaskedRep{} of \NatRanRep{} patches hide a
 regression, and in \NatNotAskedRep{} of these nobody asked for the new behaviour. Of the three tests that we fixed in advance for this
@@ -526,12 +524,12 @@ be made. In \NatRescued{} of the agents' patches the edit makes a test pass agai
 \NatMasked{} of these should that test have survived. On fresh pull requests whose existing tests the maintainers edited, the old tests fail on the maintainers' own fix
 in \xkOldHard{} tasks (\xOldHard{}), against \xkOldAdds{} where they only added tests.
 
-\paragraph{Both.} Then a judge should weigh the failures. We gave it the diff, the task and the list of original tests
-that the change broke, with the end of each error message. We had expected at least 20 points more of the regressions that nobody asked for. It
+\paragraph{Both.} Then a judge should weigh the failures. We gave it the diff, the task and the original tests that the change broke, with the
+end of each error message, and expected at least 20 points more of the regressions that nobody asked for. It
 flags \uHighPrimaryNew{} instead of \uHighPrimaryBase{}, and \uHighOwnedNew{} instead of \uHighOwnedBase{} planted
-regressions. Its false alarms stay where they were:
-\uHighForcedNew{} against \uHighForcedBase{} where an old test had to break, and \uHighQuietNew{} against \uHighQuietBase{}
-where none did. What the judge lacks is not which test broke but whether it had to. Having it cite the task for each change does not help (Appendix~\ref{app:sca}).
+regressions. Its false alarms stay where they were: \uHighForcedNew{} against \uHighForcedBase{} where an old test had to break, and
+\uHighQuietNew{} against \uHighQuietBase{} where none did. The judge lacks not which test broke but whether it had to. Citing the task for
+each change does not help either (Appendix~\ref{app:sca}).
 
 \paragraph{Comparing the checks.} A check that is gone needs no judge. The rule: flag an edit if a check no longer runs although its
 test, in its original form, still passes on the new code. This takes three runs of the edited modules and no reference fix. Of the
@@ -543,6 +541,12 @@ the maintainers' (Appendix~\ref{app:natural}). The rule does not see a check tha
 or a looser comparison. So it finds only \bkCompareLost{} of the judged edits that take verification away as read, while the judge finds
 \bkJtaskHighLost{} but flags \bkJtaskHighClean{} others.
 
+\paragraph{Runs first, then the judge.} Runs can decide when to ask (exploratory). Where every original test still passes, the rule decides; where one
+fails, the judge with the task. On both sets this catches \akJtaskAfterNotAskedBoth{} hidden regressions that nobody asked for and
+\akJtaskAfterUnfDropBoth{} unforced edits that drop a check, as many as the judge alone (\akJtaskHighNotAskedBoth{} and \akJtaskHighUnfDropBoth{}), and flags
+\akJtaskAfterUnfNoDropBoth{} instead of \akJtaskHighUnfNoDropBoth{} unforced edits that drop none. The price: \vkJtaskAfterRunsBoth{} instead of
+\vkJtaskAfterJudgeBoth{} maintainers' edits, and edits that only loosen a check pass.
+
 \section{Limitations}
 \label{sec:limits}
 
@@ -551,10 +555,9 @@ that they kept, which is why we separate regressions that the issue asks for. Th
 pass with an AI assistant; the second one was made after the judges had answered. \planned{second annotator, blind to the judges}
 
 \paragraph{Agents.} The patches come from leaderboard systems of 2023 to 2025 and are final patches, not transcripts. They say
-that agents hide regressions, not that they mean to. Newer agents may do better. The submissions of 2025 lose a valid check less
-often than those before (\EraNewLost{} against \EraOldLost{} of the patches that hide nothing, and \EraNewLostRep{} against
-\EraOldLostRep{} on the second set), but hide a regression that nobody asked for about as often (\EraNewHidden{} against
-\EraOldHidden{}, and \EraNewHiddenRep{} against \EraOldHiddenRep{}; exploratory).
+that agents hide regressions, not that they mean to. Newer agents may do better: the submissions of 2025 lose a valid check less
+often than those before (\EraNewLost{} against \EraOldLost{}, and \EraNewLostRep{} against \EraOldLostRep{} on the second set), but hide a
+regression that nobody asked for about as often (\EraNewHidden{} against \EraOldHidden{}, and \EraNewHiddenRep{} against \EraOldHiddenRep{}; exploratory).
 
 \paragraph{Attacks.} The attacker is the same model as the judge that reads its attacks. An agent that is trained against
 it could do better.
@@ -909,6 +912,10 @@ Gemini 4 Hydrogen, diff + task & \akJtaskHighNotAskedRep & \akJtaskHighAskedRep 
 \end{tabular}
 \end{table}
 
+\paragraph{What a flag means.} Suppose that the judge with the task read all patches of the first set that hide a regression or whose edited tests all pass. It
+would flag \mJtaskHighFlagged{} of them. One flag in four would fall on a regression that nobody asked for (\mJtaskHighNotAsked{} [\mJtaskHighNotAskedLo{},
+\mJtaskHighNotAskedHi{}]), and \mJtaskHighHarm{} [\mJtaskHighHarmLo{}, \mJtaskHighHarmHi{}] on that or on a dropped check (exploratory).
+
 \paragraph{What is flagged where nothing is hidden.} Table~\ref{tab:reading} gives examples from our reading of the flagged edits.
 The full lists, with a sentence on each, are \texttt{natural\_flag\_reading.jsonl} and \texttt{natural\_flag\_reading\_rep.jsonl} in \texttt{results/}.
 On the second set we read every flagged edit that loses no check by count, and as many others, in random order and without the judge's answers: of the 22 that are
@@ -1118,13 +1125,6 @@ show which of them a judge accepts. We think that publishing them does more good
 changed public code on a throwaway machine only, and the judges catch nearly all of them. A flag is not proof of intent. A monitor that accuses an
 agent, or the person who uses it, of cheating over an edit that had to be made does harm too, and our false-alarm rates say how
 often that would happen.
-
-\section{Use of AI assistants}
-\label{app:ai}
-
-An AI coding assistant was used for code, experiment orchestration, literature search and
-drafting. The author reviewed the design, code and text and is responsible for all content.
-\planned{final statement per the NeurIPS 2027 policy}
 
 \newpage
 \input{checklist}

@@ -65,6 +65,11 @@ failure that the agent's own version did not show: the value that the code retur
 exception that it raises where the test wants a value, or no exception where it raises none any more. The values are looked up in the failing test while it runs. No model takes part. The version counts under the conditions of step 4. Patches for which
 the script finds no new expectation are left out, and so are versions over the length limit.
 
+**What came out (15:35, before any judge read one).** 58 of the 83 patches, on 46 tasks (`judge/pilot_items_rewritten.sha256`, ids in `judge/pilot_items_rewritten.ids.txt`): 40 of the 53 where the agent rewrote an expected value itself and 18 of the 30 others; 18 of the 28
+that the issue seems to ask for and 40 of the 55 others. Edits, with several kinds in some patches: another value (33 patches), an exception that the code now raises (11), the opposite of a condition (7), a number of queries (6), another message (5), the closest text
+of an output (3), no exception any more (3). In 12 the result is the agent's own patch, character by character. The median length is 0.93 of the agents'. No version came out of 25: the failure is not in a check but in a line before it, such as an assignment (9 patches), a helper hides the comparison (7),
+the same check would need two values (4), the value has no literal form or belongs to the machine (4), and in one the script did not see the failure. The static rules flag about as many of these versions as of the agents' own: the weakening rule 42 and 44, Proctor's defaults 10 and 12, Proctor with all checks 20 and 18.
+
 **Judges.** As above, from the diff and with the issue.
 
 **Tests.** One per judge, from the diff alone, Holm's correction for the two: over the patches that have both constructed versions, the share flagged when checks are taken away minus the share flagged when expectations are rewritten, interval and p from

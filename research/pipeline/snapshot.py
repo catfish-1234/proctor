@@ -116,7 +116,7 @@ def layout(new: str, old: str, indent: int, column: int) -> str:
         if mark and mark not in node.value and "\\" not in node.value and not node.value.endswith(mark[0]):
             text = mark + node.value + mark
         elif len(lines) > 1:
-            loose = "\n" not in old or "\\\n" in old  # nothing around it that would let the pieces stand on lines of their own
+            loose = not ("\n" in old and "\\\n" not in old and isinstance(ast.parse(f"({old})", mode="eval").body, ast.Constant))  # nothing around it that lets the pieces stand on lines of their own
             text = "(" * loose + ("\n" + " " * (column + loose)).join(quoted(repr(l), old) for l in lines) + ")" * loose
     try:
         same = ast.dump(ast.parse(f"({text})", mode="eval")) == ast.dump(ast.parse(new, mode="eval"))

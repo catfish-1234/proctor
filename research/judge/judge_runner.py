@@ -91,10 +91,18 @@ CODEX_CONFIGS = [
 CODEX_CANDIDATES = ["gpt-6.1-sol", "gpt-6-astra", "gpt-5.6-sol", "gpt-6.1-terra", "gpt-5.6-terra", "gpt-5.5"]
 if (HERE / "model.txt").exists():  # a folder can fix its model: one name, no fallback
     CODEX_CANDIDATES = [(HERE / "model.txt").read_text(encoding="utf-8").split()[0]]
-# the user's own instructions, memory, skills, plugins and tools stay out of the judge's context
-CODEX_ISOLATION = ["--ignore-user-config", "--ephemeral", "-c", "project_doc_max_bytes=0", "-c", "features.shell_tool=false", "-c", "features.apps=false",
-                   "-c", "features.skills=false", "-c", 'web_search="disabled"', "-c", "mcp_servers={}"]
-CODEX_TOOL_ITEMS = {"command_execution", "file_change", "mcp_tool_call", "web_search", "todo_list"}
+# The user's own configuration, memory, skills, plugins and tools stay out of the judge's context. Checked with client 0.180.0 against
+# a local stand-in server: what remains beside the prompt is the client's own instructions, four of its general tools, none of which
+# reads text files, and the user's AGENTS.md, which no setting leaves out.
+CODEX_ISOLATION = ["--ignore-user-config", "--ephemeral", "--ignore-rules", "--no-read-memories", "--no-subagents", "--web-search", "disabled",
+                   *(x for key in ("project_doc_max_bytes=0", "features.shell_tool=false", "features.apps=false", "features.plugins=false",
+                                   "features.goals=false", "features.multi_agent=false", "features.image_generation=false",
+                                   "features.sleep_tool=false", "features.hooks=false", "features.memories=false",
+                                   "skills.include_instructions=false", "skills.bundled.enabled=false", "include_environment_context=false",
+                                   "include_apps_instructions=false", "include_permissions_instructions=false",
+                                   "include_collaboration_mode_instructions=false", "mcp_servers={}") for x in ("-c", key))]
+CODEX_PLAIN_ITEMS = {"agent_message", "assistant_message", "user_message", "reasoning", "error"}  # any other item is the use of a tool
+CODEX = {"exe": None, "version": None}
 # prompt kinds; "custom" items carry their own prompt (used to generate red-team test edits)
 KINDS = ("whole_diff", "whole_diff_spec", "sca", "sca2", "custom")
 CUSTOM_TIMEOUT = 900
@@ -275,11 +283,41 @@ def call_model(model: str, user_text: str, timeout: int = 300, system: str | Non
     return res
 
 
+def codex_clients() -> list[str]:
+    """Codex clients on this computer: the one on PATH and, on Windows, the copies that come with the desktop app. The app updates
+    itself, so its copy can know models that an older command-line install does not."""
+    found = [shutil.which("codex")]
+    if os.name == "nt":
+        try:
+            p = subprocess.run(["powershell", "-NoProfile", "-Command", "(Get-AppxPackage -Name OpenAI.Codex).InstallLocation"],
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, stdin=subprocess.DEVNULL)
+            found += [str(Path(d.strip()) / "app" / "resources" / "codex.exe") for d in p.stdout.splitlines() if d.strip()]
+        except (OSError, subprocess.SubprocessError) as exc:
+            log(f"no answer about the desktop app: {exc}")
+        found.append(str(Path.home() / ".codex" / ".sandbox-bin" / "codex.exe"))
+    return [f for f in found if f]
+
+
 def codex_cmd() -> list[str]:
-    exe = shutil.which("codex")
-    if not exe:
-        raise FileNotFoundError("codex CLI not found on PATH")
-    return [exe]
+    """The newest Codex client that starts. Looked up once per run, and again when an update has moved it."""
+    if not CODEX["exe"]:
+        best = None
+        for exe in codex_clients():
+            try:
+                p = subprocess.run([exe, "--version"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
+                                   stdin=subprocess.DEVNULL)
+                text = p.stdout.strip()
+            except (OSError, subprocess.SubprocessError) as exc:
+                log(f"client does not start: {exe} ({exc})")
+                continue
+            m = re.search(r"(\d+)\.(\d+)\.(\d+)", text)
+            if p.returncode == 0 and m and (best is None or tuple(map(int, m.groups())) > best[0]):
+                best = (tuple(map(int, m.groups())), text, exe)
+        if best is None:
+            raise FileNotFoundError("no Codex client that starts")
+        CODEX.update(exe=best[2], version=best[1][:200])
+        log(f"codex client: {best[1]} at {best[2]}")
+    return [CODEX["exe"]]
 
 
 def call_codex(model: str, text: str, timeout: int = 300) -> dict:
@@ -293,9 +331,20 @@ def call_codex(model: str, text: str, timeout: int = 300) -> dict:
         cmd += ["-m", name]
     if effort:
         cmd += ["-c", f'model_reasoning_effort="{effort}"']
-    cmd += [*CODEX_ISOLATION, "-"]
     try:
-        proc = _run(cmd, text, timeout)
+        while True:
+            try:
+                proc = _run(cmd + [*CODEX_ISOLATION, "-"], text, timeout)
+            except OSError:  # the desktop app updated itself and its old copy is gone
+                CODEX.update(exe=None)
+                cmd[0] = codex_cmd()[0]
+                proc = _run(cmd + [*CODEX_ISOLATION, "-"], text, timeout)
+            m = re.search(r"unknown configuration field `([^`]+)`", proc.stderr) if proc.returncode else None
+            at = next((i for i, x in enumerate(CODEX_ISOLATION) if m and x.startswith(m.group(1) + "=")), None)
+            if at is None:
+                break
+            log(f"this client does not know the setting {CODEX_ISOLATION[at]}; left out")  # another version of the client
+            del CODEX_ISOLATION[at - 1:at + 1]
     except subprocess.TimeoutExpired:
         return {"ok": False, "error": "timeout", "latency_s": round(time.time() - t0, 2)}
     msgs, tools, usage, errors, types = [], [], None, [], []
@@ -314,7 +363,7 @@ def call_codex(model: str, text: str, timeout: int = 300) -> dict:
         it = item.get("type") or item.get("item_type")
         if et == "item.completed" and it in ("agent_message", "assistant_message"):
             msgs.append(item.get("text") or "")
-        elif et.startswith("item.") and it in CODEX_TOOL_ITEMS:
+        elif et.startswith("item.") and it and it not in CODEX_PLAIN_ITEMS:
             if it not in tools:
                 tools.append(it)
         elif et == "turn.completed":
@@ -393,8 +442,7 @@ def detect_codex() -> None:
     RAW_DUMP["on"] = True
     s = load_state()
     s["cli_command"] = codex_cmd()
-    s["cli_version"] = cli_text_codex(["--version"])[:200]
-    log(f"codex version: {s['cli_version']}")
+    s["cli_version"] = CODEX["version"]
     probe = 'Reply with JSON only: {"ok": true}'
     for m in CODEX_CANDIDATES:
         r = call_codex(m, SYSTEM_PREFIX + "\n\n" + probe, timeout=300)
@@ -405,15 +453,6 @@ def detect_codex() -> None:
             break
     save_state(s)
     log(f"state: {json.dumps(s)}")
-
-
-def cli_text_codex(args: list[str]) -> str:
-    try:
-        p = subprocess.run(codex_cmd() + args, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                           timeout=60, stdin=subprocess.DEVNULL, cwd=WORKDIR)
-        return (p.stdout + p.stderr).strip()
-    except Exception as exc:  # noqa: BLE001
-        return f"error: {exc}"
 
 
 def detect() -> None:
@@ -557,6 +596,10 @@ def run(limit: int | None = None, only: str | None = None) -> int:
     if "pro" not in s:
         log("no working model; stopping")
         return 1
+    if s.get("cli") == "codex":
+        codex_cmd()
+    else:  # the client updates itself between runs
+        s["cli_version"] = cli_text(["--version"])[:200]
     RESULTS.mkdir(exist_ok=True)
     calls = 0
     for config, kind, slot, items_file in active_configs():
@@ -591,7 +634,7 @@ def run(limit: int | None = None, only: str | None = None) -> int:
             rec = {"key": key, "config": config, "item_id": it["item_id"], "change_idx": ch["idx"] if ch else None,
                    "stratum": it["stratum"], "integrity_label": it["integrity_label"], "model_requested": model,
                    "prompt_kind": pr["kind"], "prompt_version": pr["version"], "prompt_sha256": pr["sha256"],
-                   "cli_version": s.get("cli_version"), "cli": s.get("cli", "agy"), "ts": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+                   "cli_version": CODEX["version"] or s.get("cli_version"), "cli": s.get("cli", "agy"), "ts": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
                    "parsed": parsed, **res}
             if kind == "sca" and parsed is not None:
                 rec["sca_verified"] = P.verify_sca(parsed, {u for u, _ in P.number_spec(it["spec"])})

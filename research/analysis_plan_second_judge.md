@@ -13,6 +13,17 @@ GPT-6.2 Sol, the current model of the same line, through the signed-in Codex cli
 judges had. The client starts without the user's configuration, instructions, memory, skills, plugins and tools (`CODEX_ISOLATION` in `judge/judge_runner.py`). An answer that used a tool is discarded and asked again.
 The first valid answer for an item counts.
 
+## Changes before the first call (2026-12-30, evening)
+
+The first start stopped at its test call: the server refused GPT-6.2 Sol to the installed client (0.149.0), which is older than the model. No item had been read. Before the next start:
+
+- **Client.** The run uses the newest Codex client on the computer, which is the copy that the Codex desktop app brings along (0.180.0-alpha.5.1), with the same sign-in.
+- **Effort.** High, set explicitly, instead of the default. This client's default for the model is low. Gemini ran at high effort, and GPT-5.6 Sol ran at extra high effort: the client's own session logs, read
+  today for the first time, show `xhigh` for every call that earlier plans and the paper describe as "default effort", because the runner let the client load the user's configuration, which sets it.
+- **What the judge sees beside the prompt.** Checked by pointing the same client version at a local stand-in for the server. With the settings in `CODEX_ISOLATION`, a request holds the client's own instructions
+  (26,000 characters), four of its general tools, none of which reads text files, the user's `AGENTS.md` (a note of 2,500 characters on a memory tool, which no setting leaves out), and the prompt.
+  GPT-5.6 Sol also saw the user's list of skills and the client's notes on apps, plugins and sub-agents.
+
 ## Items
 
 The items that Gemini read, without those that the paper leaves out (`pipeline/make_second_judge.py`, hashes in `judge/pilot_items_sj.sha256`), in three files. Each is in random order, so that a run that the plan's

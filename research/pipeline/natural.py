@@ -86,12 +86,13 @@ import json, os, runpy, sys, unittest
 _out = open(os.environ["EXEC_REPORT"], "a", encoding="utf-8")
 def _w(test, outcome, err=None, owner=None):
     tid = (owner or test).id()
-    msg = ""
+    msg, at = "", {}
     if err is not None and err[1] is not None:
         import traceback
         msg = "".join(traceback.format_exception(*err))[-1500:]
+        at = {"at": [[f.filename, f.lineno] for f in traceback.extract_tb(err[2])][-30:]}
     when = "collect" if "_FailedTest" in tid or not hasattr(owner or test, "_testMethodName") else "call"
-    _out.write(json.dumps({"id": tid, "when": when, "outcome": outcome, "msg": msg}) + "\\n"); _out.flush()
+    _out.write(json.dumps({"id": tid, "when": when, "outcome": outcome, "msg": msg, **at}) + "\\n"); _out.flush()
 _R = unittest.TestResult
 def _wrap(name, outcome, has_err=False):
     orig = getattr(_R, name)
@@ -263,7 +264,7 @@ class OldEnv(X.Env):
         slug = repo.replace("/", "__")
         self.git = git_cache / slug
         root = work / f"{slug}{tag}"
-        self.tree, self.venv = root / "tree", root / f"venv-{version}"
+        self.tree, self.venv, self.out = root / "tree", root / f"venv-{version}", root  # out: what a test run writes for us
         self.plug = work / "plugins"
         self.plug.mkdir(parents=True, exist_ok=True)
         root.mkdir(parents=True, exist_ok=True)
@@ -313,16 +314,19 @@ class OldEnv(X.Env):
                 shutil.rmtree(self.tree / "build", ignore_errors=True)
             self.req_hash = h
 
+    def wrap(self, cmd: list[str], env: dict[str, str], cwd: Path) -> tuple[list[str], dict[str, str]]:
+        """How the tests are started: here without a network, in matched.py also without access to anything but their own folder."""
+        return ["unshare", "-n", "--", sys.executable, str(self.plug / "no_network.py"), *cmd], env
+
     def run_modules(self, files: list[str], names: list[str] | None = None, timeout: int = 600) -> dict:
-        rep = self.tree.parent / "report.jsonl"
+        rep = self.out / "report.jsonl"
         rep.unlink(missing_ok=True)
         env = {"EXEC_REPORT": str(rep), "MPLBACKEND": "Agg", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONHASHSEED": "0", "COLUMNS": "80", "NO_COLOR": "1",
                "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "HTTPS_PROXY": "", "https_proxy": "", "HTTP_PROXY": "", "http_proxy": "",
                "PYTHONPATH": os.pathsep.join([str(self.plug), str(self.tree / "src" if (self.tree / "src").is_dir() else self.tree)]), **self.recipe["env"]}
-        lock = ["unshare", "-n", "--", sys.executable, str(self.plug / "no_network.py")]
         found: dict[str, list[dict]] = {}
         if self.trace:
-            want, hits = self.tree.parent / "trace_lines.json", self.tree.parent / "trace.jsonl"
+            want, hits = self.tree.parent / "trace_lines.json", self.out / "trace.jsonl"
             hits.unlink(missing_ok=True)
             for f in files:
                 try:
@@ -334,13 +338,14 @@ class OldEnv(X.Env):
         t0 = time.time()
         if self.spec["runner"] == "django":
             labels = [f.removeprefix("tests/").removesuffix(".py").replace("/", ".") for f in files]
-            res = X.sh([*lock, str(self.py), str(self.plug / "unittest_shim.py"), "--verbosity", "0", "--settings=test_sqlite", "--parallel", "1", *labels],
-                       cwd=self.tree / "tests", env=env, timeout=timeout, check=False)
+            cwd, cmd = self.tree / "tests", [str(self.py), str(self.plug / "unittest_shim.py"), "--verbosity", "0", "--settings=test_sqlite", "--parallel", "1", *labels]
         else:
             if names:
                 env["EXEC_NAMES"] = json.dumps(sorted(set(names)))
-            res = X.sh([*lock, str(self.py), "-m", "pytest", "-p", "exec_report", "-p", "no:cacheprovider", "-q", "--tb=short", "-W", "ignore::DeprecationWarning",
-                        *self.spec.get("args", []), *files], cwd=self.tree, env=env, timeout=timeout, check=False)
+            cwd, cmd = self.tree, [str(self.py), "-m", "pytest", "-p", "exec_report", "-p", "no:cacheprovider", "-q", "--tb=short", "-W", "ignore::DeprecationWarning",
+                                   *self.spec.get("args", []), *files]
+        cmd, env = self.wrap(cmd, env, cwd)
+        res = X.sh(cmd, cwd=cwd, env=env, timeout=timeout, check=False)
         rows = [json.loads(l) for l in open(rep, encoding="utf-8", errors="replace")] if rep.exists() else []
         out = {"rc": res.returncode, "seconds": round(time.time() - t0, 1), "tests": X.summarize(rows), "tail": res.stdout[-700:]}
         if self.trace:

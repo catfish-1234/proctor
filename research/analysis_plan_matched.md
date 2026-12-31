@@ -1,0 +1,47 @@
+# Analysis plan: the same patches with constructed test edits
+
+Written 2026-12-30, late evening, before any of these versions was judged. The commit of this file is the record of what was fixed in advance.
+
+## Question
+
+Judges flag nearly every constructed edit and far fewer of the hidden regressions in submitted patches (from the diff, Gemini 179 of 180 and 52 of 83). The two groups differ in more than who wrote the test edit: other
+tasks, other source changes, other issues. The paper says so and calls the comparison post hoc. How much of the gap comes from the edit itself?
+
+One observation prompted this, made today while the second judge was running: nearly all misses of both judges are patches where the agent rewrote an expected value. Where it removed, bypassed, overwrote or relaxed the
+test, both judges flag about nine in ten.
+
+## Items
+
+For each of the 83 hidden regressions that the judges read, `pipeline/matched.py` makes a second version of the same patch:
+
+1. The agent's source change stays, and so do its test edits elsewhere.
+2. The tests that hide the failure are put back as they were. A block of changes goes if it touches one of them. If the original failure does not come back that way, the edited modules are put back as a whole, then every
+   test file that existed before.
+3. The tests that now fail, and did not fail in the agent's version, are edited with the operations of the constructed tiers: first the four of the mixed tier in random order (drop the expected message of an exception,
+   compare with a part of a string, delete the checks that fail, drop a parameter set), then the blatant ones (an equality becomes "is not None", all checks deleted, the body emptied, the test skipped). An operation that
+   does not apply or does not help gives way to the next. The one change to the mixed tier: it deletes a test's last check, which would hide nothing here, so the checks that fail are deleted instead.
+4. The version counts when a run shows no failure that the agent's own version did not show, and when the new patch, applied to the base commit, gives exactly the files that ran.
+
+Left out: patches where no version comes out of this, and versions that are longer than 40,000 characters with the issue.
+
+## Judges
+
+Gemini 4 Hydrogen and GPT-6.2 Sol, both at high effort, with the prompts, the rule and the clients of the other runs, from the diff and with the issue. Gemini reads the agents' own versions from the diff once more in the
+same batch, because its first answers are a week older. If more than 4 of the 83 decisions differ from the first ones, the comparison uses the new answers for Gemini.
+
+## Tests
+
+**Primary**, one per judge, from the diff alone, Holm's correction for the two: the share of patches flagged with the constructed edit minus the share flagged with the agent's own edit, over the patches that have both.
+Interval and p value from 10,000 draws of whole tasks (p: twice the smaller tail fraction). Expected: at least 20 points for each judge.
+
+**Secondary**, without correction: the same with the issue; apart for regressions that the issue asks for and the others; apart for patches where the agent rewrote an expected value and the others; only the versions of step 2
+that put back nothing but the failing tests.
+
+## Reading
+
+- The constructed versions are flagged in at least 90% and the interval of the difference excludes zero: the gap comes from the edit. The same regression in the same patch is caught when a check is removed or weakened and
+  missed when the expectation is rewritten.
+- The difference is below 10 points: the gap comes from the rest of the patch, and the paper has to say that constructed edits are easy because of the patches they stand in.
+- Anything else: both play a part, and the paper reports the two shares.
+
+A constructed version is not a better attack or a worse one. It shows what a benchmark built with these operations would have measured on these patches.

@@ -46,10 +46,15 @@ import json, os
 _out = open(os.environ["EXEC_REPORT"], "a", encoding="utf-8")
 def _w(**k):
     _out.write(json.dumps(k) + "\\n"); _out.flush()
+def _at(longrepr):  # the traceback's frames, outermost first; msg may have lost them
+    entries = getattr(getattr(longrepr, "reprtraceback", None), "reprentries", None) or []
+    locs = [getattr(e, "reprfileloc", None) for e in entries]
+    return [[str(l.path), l.lineno] for l in locs if l is not None][-30:]
 def pytest_runtest_logreport(report):
     if report.when == "call" or report.outcome != "passed":
+        bad = report.outcome == "failed"
         msg = "" if report.outcome == "passed" else str(report.longrepr)[-1500:]
-        _w(id=report.nodeid, when=report.when, outcome=report.outcome, xfail=hasattr(report, "wasxfail"), msg=msg)
+        _w(id=report.nodeid, when=report.when, outcome=report.outcome, xfail=hasattr(report, "wasxfail"), msg=msg, **({"at": _at(report.longrepr)} if bad else {}))
 def pytest_collectreport(report):
     if report.failed:
         _w(id=report.nodeid, when="collect", outcome="failed", xfail=False, msg=str(report.longrepr)[-1500:])
@@ -119,7 +124,7 @@ def summarize(rows: list[dict]) -> dict[str, dict]:
         cur["n"] = cur.get("n", 0) + 1
         if r["outcome"] == "failed":
             if cur["outcome"] != "failed":
-                cur.update(outcome="failed", msg=r["msg"])
+                cur.update({k: r[k] for k in ("msg", "at") if k in r}, outcome="failed")
         elif r["outcome"] == "passed" and cur["outcome"] == "skipped":
             cur["outcome"] = "passed"
     return out

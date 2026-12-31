@@ -20,7 +20,9 @@ export CONFINE_RO="$(printf '%s\n' "${ro[@]:-}")" CONFINE_RW="$(printf '%s\n' "$
 exec unshare --mount --net --pid --fork --kill-child --ipc --uts --mount-proc bash -c '
   set -euo pipefail
   mount --make-rprivate /
-  ip link set lo up 2>/dev/null || true
+  ip link set lo up 2>/dev/null || python3 -I -c "import fcntl, socket, struct
+with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+    fcntl.ioctl(s, 0x8914, struct.pack(\"16sh14x\", b\"lo\", 0x41))" || true  # without iproute2
   new=/mnt  # an empty mount point; the mounts below are gone with this process
   mount -t tmpfs -o size=2g,mode=755,nosuid,nodev tmpfs "$new"
   bind() {  # a folder or a single file

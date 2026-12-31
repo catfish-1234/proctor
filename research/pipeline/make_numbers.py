@@ -110,7 +110,7 @@ WITHDRAWN = {"M4_gpt_test"}  # the client stopped offering the model before ever
 
 
 SECOND_GROUPS = (("hidden", "Hidden"), ("not_asked", "NotAsked"), ("asked", "Asked"), ("constructed", "Constr"), ("required", "Req"), ("maintainers", "Maint"), ("unforced_drops", "UnfDrop"),
-                 ("unforced_no_drop", "UnfNoDrop"), ("fresh_maintainers", "Fresh"))
+                 ("unforced_no_drop", "UnfNoDrop"), ("fresh_maintainers", "Fresh"), ("expects", "Expects"), ("other_ways", "OtherWays"))
 
 
 def second_macros(o, x: dict) -> None:

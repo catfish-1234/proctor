@@ -32,6 +32,11 @@ too: these patches carry the maintainers' own test patch, so they are not edits 
 
 In `judge_answers.jsonl.gz`, `config` names the run. `M3` read the diff, `M4` the diff and the task, `M6` also the tests that broke. `strong` is Gemini 4 Hydrogen at high effort through the Antigravity client; `gpt` is GPT-5.6 Sol at extra high
 effort and `gptlow` the same model at low effort, both through the Codex client. That client took the extra high effort from the user's own settings, which also put a list of skills and a note on a memory tool into every prompt.
+`gpt62` is GPT-6.2 Sol at high effort through a newer Codex client that kept those settings out, except for the note. It read the submitted patches of both sets, the maintainers' edits of the same tasks and the pull requests of the fresh split.
+A name that ends in `_nat2` or `_own` is a second reading of patches that the same judge had read before.
+
+The set `matched` holds the agents' patches that hide a regression once more, with a constructed edit in place of the agent's edit of the failing tests (`plans/analysis_plan_matched.md`). Like the agents' patches, these come as hashes, with what
+was put back and which operations it took. `code/pipeline/matched.py` builds them again.
 
 ## Code and plans
 

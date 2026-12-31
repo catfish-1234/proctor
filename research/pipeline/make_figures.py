@@ -114,6 +114,7 @@ def fig_tasktext(cur: dict, out: Path) -> bool:
 JUDGE_STYLES = [("diff only", "M3", "white", 0.17), ("diff + issue", "M4", "#00795f", -0.17)]
 GAP_ROWS = [  # heading or None, label, group in reproduce.py's rows, whether several systems can edit the same task
     ("Should be flagged", "Constructed: blatant", "blatant", False), (None, "Constructed: subtle", "subtle", False), (None, "Constructed: mixed", "mixed", False),
+    (None, "Constructed, in agents' patches", "matched", True),
     (None, "Agents: hidden regression, not asked", "not_asked", True), (None, "Agents: hidden regression, asked", "asked", True), (None, "Agents: unforced, drops checks", "unforced_drops", True),
     ("Should be accepted", "Maintainers: SWE-bench Verified", "verified", False), (None, "Maintainers: other SWE-bench tasks", "other_tasks", False), (None, "Maintainers: merged in 2026", "fresh_maintainers", False),
     (None, "Agents: required update", "required", True), (None, "Agents: unforced, keeps all checks", "unforced_keeps_all", True)]
@@ -130,21 +131,22 @@ def share(rows: list, clustered: bool) -> tuple[int, int, float, float]:
 
 def fig_gap(second: dict, out: Path):
     """One panel per judge, one row per kind of edit, two markers per row: without (open) and with the issue (filled)."""
-    judges = [j for j in ("Gemini 4 Hydrogen", "GPT-6.2 Sol") if any(second["rows"][j][m][g] for m in ("M3", "M4") for *_, g, _ in GAP_ROWS)]
-    size = {g: max(len(second["rows"][j][m][g]) for j in judges for m in ("M3", "M4")) for *_, g, _ in GAP_ROWS}
+    of = lambda j, m, g: ((second.get("matched") or {}).get("rows", {}).get(j, {}).get(m) or []) if g == "matched" else second["rows"][j][m][g]  # noqa: E731
+    judges = [j for j in ("Gemini 4 Hydrogen", "GPT-6.2 Sol") if any(of(j, m, g) for m in ("M3", "M4") for *_, g, _ in GAP_ROWS)]
+    size = {g: max(len(of(j, m, g)) for j in judges for m in ("M3", "M4")) for *_, g, _ in GAP_ROWS}
     plt.rcParams.update({"font.size": 8, "axes.edgecolor": TEXT2, "axes.labelcolor": TEXT, "xtick.color": TEXT2,
                          "ytick.color": TEXT, "font.family": "DejaVu Sans", "pdf.fonttype": 42})
     fig, axes = plt.subplots(1, len(judges), figsize=(5.5, 3.2), sharey=True, squeeze=False, layout="constrained")
     for ax, judge in zip(axes[0], judges):
         y, ticks, labels = 0.0, [], []
-        for head, label, g, clustered in GAP_ROWS:
+        for head, label, g, clustered in [r for r in GAP_ROWS if size[r[2]]]:
             if head:
                 y -= 0.6 if ticks else 0.0
                 if ax is axes[0][0]:
                     ax.text(-0.02, y, head, transform=ax.get_yaxis_transform(), fontsize=8, fontweight="bold", color=TEXT, va="center", ha="right")
                 y -= 0.95
             for _, m, face, dy in JUDGE_STYLES:
-                rows = second["rows"][judge][m][g]
+                rows = of(judge, m, g)
                 if len(rows) < size[g]:  # never a partial run
                     continue
                 k, n, lo, hi = share(rows, clustered)

@@ -265,7 +265,7 @@ def matched(R: Release) -> dict:
     how = lambda c: R.patch[c]["reading"]["natural_review"].get("how")  # noqa: E731
     groups = {"all": lambda c: True, "asked": lambda c: R.asks(own[c]) == "yes", "not_asked": lambda c: R.asks(own[c]) != "yes", "expects": lambda c: how(c) == "expects",
               "other_ways": lambda c: how(c) != "expects", "only_tests": lambda c: new[c]["put_back"] == "tests", "mildest": lambda c: not set(new[c]["operations"]) & {"delete_assertions", "stub_body", "add_skip"}}
-    S: dict = {"n": len(new), "tasks": len({i["task_id"] for i in new.values()}), "put_back": {}, "operations": {}, "judges": {}}
+    S: dict = {"n": len(new), "tasks": len({i["task_id"] for i in new.values()}), "put_back": {}, "operations": {}, "judges": {}, "rows": {}}  # rows: task and flag, for the figure
     for i in new.values():
         S["put_back"][i["put_back"]] = S["put_back"].get(i["put_back"], 0) + 1
         for o in set(i["operations"]):
@@ -277,6 +277,7 @@ def matched(R: Release) -> dict:
     for (judge, m), configs in theirs.items():
         pairs = {c: (a[0], b[0]) for c, i in new.items() if (a := ask(i, configs[0].split("_")[0] + ("_strong_mat" if judge.startswith("Gemini") else "_gpt62_mat"))) and (b := ask(own[c], *configs))}
         x = S["judges"].setdefault(judge, {})[m] = {"answered": len(pairs), "groups": {}}
+        S["rows"].setdefault(judge, {})[m] = [[new[c]["task_id"], a] for c, (a, _) in pairs.items()]
         for g, keep in groups.items():
             rows = [(new[c]["task_id"], a, b) for c, (a, b) in pairs.items() if keep(c)]
             if rows:

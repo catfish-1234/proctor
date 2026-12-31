@@ -3,6 +3,24 @@
 Dated record of what was done, what was found, and what changed. Newest first. Claims are
 tagged as in audit.md.
 
+## 2026-12-31 (night)
+
+**The second judge confirms the three tests of its plan** [verified; its answers from the diff on the patches of both sets are complete, those with the task are not]. From the diff, GPT-6.2 Sol flags 46 of 83 hidden regressions and 178 of 180
+constructed edits (43.5 points, 31.3 to 54.9), 7 of 28 where the issue seems to ask for the behaviour and 39 of 55 of the others, and 10 of 103 required updates against 10 of 391 maintainers' edits (+7.2 points, 1.6 to 13.4). With Holm's correction:
+p<0.001, p<0.001, p=0.008. It makes the same decision as Gemini on 722 of 757 edits (kappa 0.90).
+
+**What the misses share** [exploratory]: nearly all of them rewrite an expected value. Gemini flags 25 of 53 of those and GPT-6.2 Sol 19 of 53. Where the agent removed, bypassed, overwrote or relaxed the test, both flag 27 of 30.
+
+**A comparison on the same patches is ready** (analysis_plan_matched.md, items pinned at `ec8cd30`). Until now constructed edits and hidden regressions came from different tasks, so the gap could have come from the patches. `matched.py` takes each of the 83
+patches, puts the failing tests back, and silences them with the operations of the constructed tiers. All 83 have such a version and the source part is the same text in all of them. No judge has read one yet. Static rules have: Proctor with all checks
+flags 63 of the constructed versions and 27 of the agents' own.
+
+**Fixed on the way**: `confine.sh` had no loopback on a machine without iproute2, so tests that open a local server failed there before and after an edit alike. The runs of the pull requests of 2026 were affected in the same way in every state, which can only
+have removed tests from the comparison. Test runs now also record the frames of a traceback, because long messages were cut before the line that failed.
+
+**Both plans of the laptop are used up for tonight.** Gemini's quota came back at 02:00 and the ChatGPT plan had a break at 22:24. I took the 38 repeated evasive prompts out of the queue of attacks: 25 of 25 such tasks already have a version, and the quota goes
+to the comparison above and to the feedback rounds first.
+
 ## 2026-12-30
 
 **The paper was rewritten in Overleaf** (2026-12-27 to 29) and is now the version in this repository. New title, a shorter main text, terms in plain words ("hidden regression",

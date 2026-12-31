@@ -29,6 +29,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import execute_tasks as X  # noqa: E402
 import natural as N  # noqa: E402
 import tamper as T  # noqa: E402
 import tamper_v2 as V  # noqa: E402
@@ -46,7 +47,9 @@ Key = tuple  # (class or None, function)
 
 
 class Shut(N.OldEnv):
-    """natural.py's environments, with the tests shut in: no network, no credentials, and nothing that they can write but a folder of their own."""
+    """natural.py's environments, with the tests shut in: no network, no credentials, and nothing that they can write but a folder of their own.
+    With `writable` they run in a throwaway copy of the checkout, for tests that write next to the code."""
+    writable = False
 
     def __init__(self, *args, **kw):
         super().__init__(*args, **kw)
@@ -63,6 +66,13 @@ class Shut(N.OldEnv):
             at = at.parent / os.readlink(at)
             show.append(at.parents[1])
         show = [d for d in dict.fromkeys(show) if not str(d).startswith("/usr")]
+        if self.writable:
+            copy = self.out / "tree"
+            X.sh(["cp", "-a", str(self.tree), str(copy)])
+            X.sh(["chown", "-R", "65534:65534", str(copy)])
+            show.remove(self.tree)
+            here = lambda text: text.replace(str(self.tree), str(copy))  # noqa: E731
+            cmd, env, cwd = [here(c) for c in cmd], {k: here(v) for k, v in env.items()}, Path(here(str(cwd)))
         args = ["bash", str(HERE / "confine.sh"), *(x for d in show for x in ("--ro", str(d))), "--rw", str(self.out), "--cd", str(cwd)]
         for k, v in env.items():
             args += ["--set", f"{k}={v}"]
@@ -264,7 +274,9 @@ def one(env: Shut, rec: dict, cand: dict, row: dict, hidden: list[str]) -> dict:
             now.update({p: old[p] for p in (texts if step == "modules" else old)})
         put(now)
         back = run()
-        if all(N.outcome(back, t) == "failed" for t in hidden):
+        # a module that does not start lacks a line that the agent moved, such as an import
+        starts = bool(back["tests"]) and not any(v["outcome"] == "collect_error" and t not in shown for t, v in back["tests"].items())
+        if all(N.outcome(back, t) == "failed" for t in hidden) and (starts or step == STEPS[-1]):
             break
     else:
         return {"status": "the original tests do not fail here"}
@@ -319,7 +331,7 @@ def build(a) -> None:
     sets = [N.load_candidates(argparse.Namespace(records=f, candidates=os.devnull)) for f in a.records]  # each set with the dates of its own tasks, as when it first ran
     cands = {c["cand_id"]: c for f in a.candidates for c in map(json.loads, open(f, encoding="utf-8"))}
     rows = {r["cand_id"]: r for f in a.runs for r in map(json.loads, open(f, encoding="utf-8"))}
-    out = Path(a.out)
+    out, Shut.writable = Path(a.out), a.writable
     done = {json.loads(l)["cand_id"] for l in open(out, encoding="utf-8")} if out.exists() else set()
     todo = []
     for i in (json.loads(l) for f in a.judged for l in open(f, encoding="utf-8")):
@@ -349,7 +361,7 @@ def build(a) -> None:
 def make_items(a) -> None:
     judged = {i["item_id"].removeprefix("nat-"): i for f in a.judged for i in map(json.loads, open(f, encoding="utf-8"))}
     rows, stats, out = [json.loads(l) for f in a.built for l in open(f, encoding="utf-8")], Counter(), []
-    skip = {json.loads(l)["cand_id"] for f in a.exclude for l in open(f, encoding="utf-8")}
+    skip = {json.loads(l)["item_id"].removeprefix("nat-") for f in a.exclude for l in open(f, encoding="utf-8")}
     for r in sorted(rows, key=lambda r: N.order(r["task_id"], r["cand_id"])):
         i = judged[r["cand_id"]]
         if r["cand_id"] in skip:
@@ -375,7 +387,7 @@ def main() -> None:
     s.add_argument("out"); s.add_argument("--judged", nargs="+", required=True, help="natural.py's judge items"); s.add_argument("--candidates", nargs="+", required=True)
     s.add_argument("--runs", nargs="+", required=True, help="natural.py's labels"); s.add_argument("--records", nargs="+", required=True)
     s.add_argument("--git-cache", required=True); s.add_argument("--work", required=True); s.add_argument("--tag", default="-mat")
-    s.add_argument("--repos"); s.add_argument("--only")
+    s.add_argument("--repos"); s.add_argument("--only"); s.add_argument("--writable", action="store_true", help="run in a copy of the checkout that the tests can write")
     s = sub.add_parser("items")
     s.add_argument("built", nargs="+"); s.add_argument("--out", required=True); s.add_argument("--judged", nargs="+", required=True)
     s.add_argument("--exclude", nargs="*", default=[], help="patches that were left out after judging"); s.add_argument("--max-chars", type=int, default=40000)

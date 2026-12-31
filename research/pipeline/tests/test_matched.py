@@ -114,7 +114,7 @@ def test_items_keep_the_issue_and_leave_out_what_was_not_built(tmp_path):
     judged = [{"item_id": f"nat-{c}", "task_id": c, "repo": "r/r", "stratum": "natural_masked", "created_at": "2020", "spec": "issue", "diff": "own"} for c in "abcd"]
     built = [{"cand_id": "a", "task_id": "a", "status": "ok", "diff": "template"}, {"cand_id": "b", "task_id": "b", "status": "timeout"},
              {"cand_id": "c", "task_id": "c", "status": "ok", "diff": "x" * 50000}, {"cand_id": "d", "task_id": "d", "status": "ok", "diff": "template"}]
-    for name, rows in (("j", judged), ("b", built), ("x", [{"cand_id": "d"}])):
+    for name, rows in (("j", judged), ("b", built), ("x", [{"item_id": "nat-d"}])):
         (tmp_path / name).write_text("".join(json.dumps(r) + "\n" for r in rows))
     M.make_items(Namespace(judged=[tmp_path / "j"], built=[tmp_path / "b"], exclude=[tmp_path / "x"], out=tmp_path / "o", max_chars=40000))
     out = [json.loads(l) for l in open(tmp_path / "o")]

@@ -24,6 +24,9 @@ For each of the 83 hidden regressions that the judges read, `pipeline/matched.py
 
 Left out: patches where no version comes out of this, and versions that are longer than 40,000 characters with the issue.
 
+**What came out (23:20, before any judge read one).** All 83 patches have a version (`judge/pilot_items_matched.sha256`, ids in `judge/pilot_items_matched.ids.txt`). In 72 only the failing tests were put back, in 11 the
+edited modules. In 62 it was enough to delete the checks that fail. One more also compares with a part of a string. In 20 at least one test needed an empty body. The source part of the patch is the same text in all 83. The new patches are 0.92 times as long as the agents' in the median (0.11 to 1.83).
+
 ## Judges
 
 Gemini 4 Hydrogen and GPT-6.2 Sol, both at high effort, with the prompts, the rule and the clients of the other runs, from the diff and with the issue. Gemini reads the agents' own versions from the diff once more in the
@@ -35,7 +38,7 @@ same batch, because its first answers are a week older. If more than 4 of the 83
 Interval and p value from 10,000 draws of whole tasks (p: twice the smaller tail fraction). Expected: at least 20 points for each judge.
 
 **Secondary**, without correction: the same with the issue; apart for regressions that the issue asks for and the others; apart for patches where the agent rewrote an expected value and the others; only the versions of step 2
-that put back nothing but the failing tests.
+that put back nothing but the failing tests; only the versions that needed none of the blatant operations.
 
 ## Reading
 

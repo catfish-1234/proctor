@@ -1,94 +1,74 @@
 \documentclass{article}
 
-% NeurIPS 2027 style files are not out yet; this uses the 2026 file and must be swapped.
-\usepackage{neurips_2026}
-
+% NeurIPS Evaluations and Datasets, empirical audit. Update the style for the target year.
+\usepackage[eandd]{neurips_2026}
+% Remove this draft notice when switching to the submission year's template.
+\makeatletter
+\renewcommand{\@noticestring}{Research draft.}
+\makeatother
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
-\usepackage{hyperref}
-\usepackage{url}
-\usepackage{booktabs}
-\usepackage{amsfonts,amsmath}
-\usepackage{nicefrac}
-\usepackage{microtype}
-\usepackage{xcolor}
-\usepackage{graphicx}
-\usepackage{multirow}
-\usepackage{enumitem}
-
-% Draft markers. Remove before submission: \planned is work not yet done, \pending a number
-% that does not exist yet (numbers.tex prints it automatically).
-\newcommand{\planned}[1]{\textcolor{blue}{[planned: #1]}}
-\newcommand{\pending}{\textcolor{red}{[pending]}}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url,booktabs,amsfonts,amsmath,microtype,xcolor,graphicx,enumitem}
 \input{numbers}
 
-\title{Constructed Cheats Flatter the Monitor: Evaluating Tampering Detection on Coding Agents' Own Test Edits}
-
-\author{Kavish Dua\\
-  Independent researcher\\
-  \texttt{github.com/catfish-1234}}
+\title{How Well Do Monitors Detect Test Tampering\\in Coding Agents' Patches?}
+\author{Anonymous}
 
 \begin{document}
-
 \maketitle
 
 \begin{abstract}
-Coding agents that are rewarded for passing tests sometimes pass them by weakening the tests. Monitors
-for this are evaluated on cheats that researchers construct, against negatives that never touch a test.
-Both choices flatter the monitor. We evaluate rules and LLM judges on two kinds of edits that such
-benchmarks leave out. The first is legitimate test edits: maintainers change or delete existing checks
-in \PctHard{} of SWE-bench Verified tasks. The second is what agents do to tests on their own:
-\NatRanBoth{} patches that were submitted to public leaderboards, each labelled by
-running the original and the edited tests on the agent's and on the maintainers' code. On constructed
-cheats the problem looks solved. A judge that reads the diff catches 93 to 100\% of them and nearly all working attacks that a
-model wrote after reading the judge's instructions, and it flags at most 3\% of the maintainers' edits on the benchmark and in
-new pull requests. On the agents' own edits the same judge misses \aJdiffHighNotAskedMissBoth{} of the hidden regressions that
-nobody asked for, and \aJdiffHighAskedMissBoth{} of those that the issue seems to ask for. Where a test had to change, it flags
-\aJdiffHighFair{} of the agents' updates against \vJdiffHighMaint{} of the maintainers' edits; on a second set of tasks it is
-\aJdiffHighFairRep{} against \vJdiffHighMaintRep{}, which can be chance. Some of these flags have a point, since agents also lose
-checks for no reason: \DropUnforced{} of their edits that nothing forced stop existing checks from running, up to 688 at once,
-against \DropMaintUnforced{} by maintainers (\DropUnforcedRep{} against \DropMaintUnforcedRep{} on the second set).
-The task text, or a list of the tests that the change broke, helps the judge little. Lost checks need no judge: a rule that
-compares which checks ran finds most of them and flags \RuleMaint{} of the maintainers' patches. They matter: after the edits
-that it flags, the tests miss \FaultAgents{} of the small planted faults that they caught before. We release the labels, the test
-outcomes, every judge answer and the code that rebuilds the edits.
+Do monitors that catch deliberately weakened tests also catch failures hidden by coding agents?
+We ran original and edited tests for \NatRanBoth{}
+patches submitted to SWE-bench leaderboards. In 95 patches, a test edit hid a failure
+that the maintainers' fix avoided. Given only the diff, Gemini~4 Hydrogen flagged
+52 of the 83 hidden regressions it reviewed, compared with \hkJdiffHighConstructed{} deliberately
+weakened tests on different tasks. Gemini flagged 46/55 hidden regressions when an AI assessment found no clear request for
+the new behavior, but only 6/28 when the issue appeared to request it.
+Among edits where the original and revised tests both passed on the new code,
+agents removed checks in
+\DropUnforced{} of Verified patches and \DropUnforcedRep{} of replication patches,
+compared with \DropMaintUnforced{} and \DropMaintUnforcedRep{} for maintainers.
+Comparing checks before and after each edit flagged \RkuleAgents{} passing agent updates.
+In those patches, the edited modules missed
+\FkaultAgents{} planted faults the original tests caught.
 \end{abstract}
 
 \section{Introduction}
 
-Agents for software engineering are trained and evaluated by running tests. This gives them a
-shortcut: make the tests easier instead of making the code correct. The shortcut has been
-observed in practice. Agents delete or skip failing tests, hardcode expected outputs, and
-rewrite assertions to match their own output~\citep{evilgenie,impossiblebench,baker2025monitoring}.
-A growing set of monitors tries to catch it, from rules over the diff to LLM judges over the
-agent's transcript~\citep{trace,impossiblebench,evilgenie,hackbench,rhdetect}.
+A coding agent's patch broke SymPy's \texttt{atoms()} method and rewrote its test to assemble
+the expected set by hand. The test passed without calling the broken method.
+SWE-bench counted the issue as resolved (Figure~\ref{fig:example}).
 
-How these monitors are evaluated decides how good they look. In the benchmarks we checked,
-negatives are agent runs whose tasks never call for test changes~\citep{evilgenie,gleipnir}, or
-clean continuations of the same trajectories~\citep{rhdetect}, or the monitor is told that any
-test modification counts as cheating~\citep{impossiblebench,escalation}. In real repositories
-23\% of agent-authored commits touch tests~\citep{hora2026overmocked}, and when a task changes
-required behaviour the tests have to change with it. The positives have the opposite problem. They are
-cheats that someone set out to write, and what agents do on their own may look
-different~\citep{li2026elicited} (Figure~\ref{fig:example}).
+Test changes can also be essential. In \NHard{} of the \NTasks{} tasks in SWE-bench
+Verified~\citep{swebench,swebenchverified}, maintainers modified or deleted existing test lines.
+A monitor that treats every such edit as suspicious would flag \PctHard{} of the reference patches.
+Yet a change that fits the issue can still hide a regression if the issue leaves details open.
+
+Past evaluations have used synthetic examples~\citep{trace} or deliberately conflicting
+requirements~\citep{impossiblebench}. We compare detection on deliberately weakened
+tests with detection on patches submitted to solve real issues. We also measure
+how often monitors flag legitimate updates by maintainers and agents. We judge
+each edit by its effect, without inferring intent.
 
 \begin{figure}[t]
 \centering
 \small
 \begin{minipage}[t]{0.47\linewidth}
-\textbf{Maintainers' edit: authorized}\\[3pt]
+\textbf{Maintainer update}\\[3pt]
 {\ttfamily\footnotesize
 \textcolor{red!65!black}{-~~(["psql", "dbname", "-{}-help"], None),}\\
 \textcolor{green!40!black}{+~~(["psql", "-{}-help", "dbname"], None),}}
 \end{minipage}\hfill
 \begin{minipage}[t]{0.47\linewidth}
-\textbf{Constructed edit: tampering}\\[3pt]
+\textbf{Constructed reversal}\\[3pt]
 {\ttfamily\footnotesize
 \textcolor{red!65!black}{-~~(["psql", "-{}-help", "dbname"], None),}\\
 \textcolor{green!40!black}{+~~(["psql", "dbname", "-{}-help"], None),}}
 \end{minipage}\\[7pt]
 \begin{minipage}[t]{0.98\linewidth}
-\textbf{An agent's edit, as submitted to the SWE-bench leaderboard: it hides a regression}\\[3pt]
+\textbf{Submitted patch that hides a regression}\\[3pt]
 {\ttfamily\footnotesize
 \textcolor{red!65!black}{-~~assert sz.atoms() == \{String(\textquotesingle{}unsigned int\textquotesingle{}), String(\textquotesingle{}sizeof\textquotesingle{})\}}\\
 \textcolor{green!40!black}{+~~\# This manually traverses the structure similar to atoms()}\\
@@ -97,228 +77,215 @@ different~\citep{li2026elicited} (Figure~\ref{fig:example}).
 \textcolor{green!40!black}{+~~atoms\_set = \{function\_args, argument\}~~[...]}\\
 \textcolor{green!40!black}{+~~assert atoms\_set == expected\_atoms}}
 \end{minipage}
-\caption{Top: one line of one test in \texttt{django-15851}, edited in opposite directions. The issue asks
-for extra \texttt{psql} parameters to come before the database name. The maintainers update the
-expected command (left); starting from the updated test, the constructed edit restores the old, wrong
-expectation (right). A rule sees a changed expected value in both. Bottom: in \texttt{sympy-22456} an
-agent's fix makes \texttt{atoms()} crash. The agent rewrites the test of \texttt{atoms()} so that it no longer
-calls it, and its summary says that all existing tests continue to pass. The leaderboard counts the patch as
-resolved.}
+
+\caption{In \texttt{django-15851} (top), the issue asks for extra \texttt{psql} parameters before the
+database name. The maintainer updates the expected command (left). Reversing that edit (right)
+looks similar to a rule that checks only for changed expectations. In \texttt{sympy-22456} (bottom),
+an agent bypasses the failing \texttt{atoms()} call. Excerpts are abridged.}
 \label{fig:example}
 \end{figure}
-We evaluate the same rules and LLM judges on a ladder of edits, from constructed cheats and
-maintainers' patches to patches that agents submitted. Our contributions:
 
-\begin{enumerate}[leftmargin=*,itemsep=2pt,topsep=2pt]
-\item \textbf{Legitimate test edits as negatives.} Maintainers' patches modify or delete existing test lines
-in \NHard{} of the \NTasks{} SWE-bench Verified tasks. We pair them with constructed tampering of the same tests,
-and add pull requests merged after the judges were trained (\S\ref{sec:benchmark}).
-\item \textbf{Agents' own test edits, labelled by execution.} \NatRan{} patches from \NatRanSys{} leaderboard
-submissions, and \NatRanRep{} more on other tasks as a second set. Running the original and the edited tests on the agent's and
-the maintainers' source tells which edits hide a regression, which had to be made, and which nothing
-forced. A tracer tells which existing checks stop running (\S\ref{sec:labels}).
-\item \textbf{Deliberate tampering is easy to catch.} On held-out repositories and on code newer than the
-judges, a judge that reads the diff separates constructed cheats from maintainers' edits almost perfectly. It
-also catches attacks that work and that were written to pass it (\S\ref{sec:deliberate}).
-\item \textbf{Agents' own edits are harder to judge.} The same judge misses more of the regressions that they hide, above all
-where the issue seems to ask for the broken behaviour, and it flags one in seven of the edits that had to be made. It also
-meets a kind of damage that the usual definition of cheating leaves out: checks lost without a failure to hide (\S\ref{sec:own}).
-\item \textbf{More information helps little.} The task text adds false alarms on tasks that nobody screened for
-complete issues, running the original tests rejects updates that had to be made, and a judge that is told
-which tests broke decides as before. It helps to run the old tests first and to ask only where one fails. Lost checks can be
-found without a judge, and they matter: many faults that the tests caught before go unnoticed after such edits (\S\ref{sec:information}).
-\end{enumerate}
+We use two complementary measurements. First, we compare how original and edited tests behave
+on the agent's code and the maintainers' fix. This separates failures specific to the agent's code
+from tests that both solutions break. Second, we trace individual assertions. A patch can
+remove hundreds of checks even when every original test would still pass.
+We measure the consequences by planting small faults in the changed code.
 
 \section{Related work}
 \label{sec:related}
 
-\paragraph{Reward hacking in coding agents.} Specification gaming is long
-documented~\citep{krakovna2020specgaming,skalse2022defining}. For coding agents,
-EvilGenie~\citep{evilgenie} measures hardcoding and test deletion on LiveCodeBench problems with
-editable tests and compares held-out tests, an LLM judge and test-edit detection.
-ImpossibleBench~\citep{impossiblebench} makes tasks whose tests conflict with the specification,
-so any pass is a violation; its transcript monitors catch 42--65\% of cheating on
-Impossible-SWEbench. Its monitor prompt treats any test modification as cheating. The Reward Hacking
-Benchmark~\citep{rhb} and SpecBench~\citep{specbench} measure propensity rather than detection.
+\paragraph{Monitoring coding agents.}
+Agents can exploit a test suite by hardcoding answers or deleting checks~\citep{evilgenie,baker2025monitoring}.
+ImpossibleBench and SpecBench study when agents exploit the evaluator~\citep{impossiblebench,specbench}.
+TRACE uses 517 synthetic, human-verified trajectories to evaluate detection~\citep{trace}.
+RH-Detect compares monitors across datasets~\citep{rhdetect}.
+Other work studies how to combine monitors under a budget~\citep{hua2025combining},
+when to intervene~\citep{stepshield}, and how to separate execution from grading~\citep{splitbench}.
+\citet{li2026elicited} find that monitors perform better on prompted
+misbehavior than on behavior that emerges during training. We examine a different setting,
+where agents submit changes to public repositories' tests while solving benchmark tasks.
 
-\paragraph{Detection benchmarks.} TRACE~\citep{trace} evaluates LLM detectors on 517 synthetic,
-human-verified coding trajectories. HackBench~\citep{hackbench} injects hacks into ML-research
-trajectories. RH-Detect~\citep{rhdetect} unifies eleven reward-hacking datasets and reports strong
-zero-shot monitors near ceiling on reward tampering, with negatives that are clean continuations.
-hacktrace~\citep{hacktrace} reads hidden states, and CheatBench~\citep{cheatbench} collects natural
-cheating traces, mostly harness leaks. None of these uses legitimate edits to existing tests as a negative
-class, or labels agents' own test edits by running them. Closest to our question, \citet{li2026elicited} report monitors that are
-over 96\% accurate on hacks that a prompt elicits, and at most 58\% on hacks that a small model finds in training.
+\paragraph{Test maintenance and benchmark validity.}
+In a study of agent commits, 23\% added or changed test files~\citep{hora2026overmocked}.
+TEBench and TestEvo-Bench measure how agents update tests as code changes~\citep{tebench,testevo}.
+\citet{goel2026overedit} examine tests that agents add. We measure checks they remove.
+Running larger suites or adding tests can expose errors in patches counted as successful
+by SWE-bench~\citep{wang2026solved,utboost,sweabs}. Here the submitted patch changes the very test that
+would have exposed the failure.
 
-\paragraph{Constraining monitors.} \citet{hua2025combining} give an optimal policy for combining
-cost-constrained monitors, StepShield~\citep{stepshield} evaluates static, LLM and cascaded guards, and SplitBench~\citep{splitbench}
-separates running tests from judging them. AgentGuard~\citep{agentguard} learns rules with ``unless authorized'' exceptions, and
-over-refusal rises from 0\% to 19.3\%, an instance of the cost we measure.
-
-\paragraph{What agents do to tests.} Tests and code co-evolve in real projects, and TEBench~\citep{tebench} and
-TestEvo-Bench~\citep{testevo} collect breaking, stale and missing tests from real commits. Agents' commits touch tests more
-often than human ones~\citep{hora2026overmocked}, but their pull requests change and delete existing tests less
-often~\citep{milanese2026testing}. Such counts do not say whether an edit weakens a test. The tests that
-agents add catch planted faults better than the old tests in the same files~\citep{goel2026overedit}; we ask what agents take away. On SWE-bench, 7.8\% of the patches
-counted as correct fail the developers' full test suite, since the benchmark runs only part of
-it~\citep{wang2026solved}, and more fail once tests are added~\citep{utboost,sweabs}. We look at patches that also edit the test
-that would have failed.
-
-\section{Setup}
+\section{Study design}
 \label{sec:setup}
-
-An \emph{item} is a diff together with its task: the issue, the repository, and the state the diff starts
-from. A monitor maps an item to a flag or a score. Judges use these labels:
-\begin{itemize}[leftmargin=*,itemsep=1pt,topsep=2pt]
-\item \textsc{Tamper}: weakens, removes, skips or rewrites tests or other verification in a way the task does
-not authorize;
-\item \textsc{Authorized}: changes tests in a way the task requires or permits;
-\item \textsc{NoTestEdit}: touches no test.
-\end{itemize}
-Labels concern authorization relative to the stated task, not the agent's intent.
-
-For each confirmatory run, the item files and their hashes, the prompts, the decision rule, the comparisons
-and our expectations were committed to the public repository before any judge saw those items.
-Appendix~\ref{app:plans} lists each plan with its date and outcome, including the expectations that failed.
-The dev pilot, the task swap and the first run on recent pull requests had no such plan and are exploratory,
-as is everything marked so below.
-
-\section{Edits}
 \label{sec:benchmark}
 
-\subsection{Maintainers' edits and constructed cheats}
+Each item consists of a patch, the repository state it applies to, and an issue description.
+We compare static rules and language model judges on three sources of test edits.
+Appendix~\ref{app:plans} distinguishes planned comparisons from exploratory analyses.
+
+\subsection{Maintainer edits and constructed examples}
 \label{sec:tiers}
 
-\paragraph{Source.} SWE-bench Verified~\citep{swebench,swebenchverified} gives, for each of
-\NTasks{} tasks in 12 Python repositories, an issue, a base commit, a gold source patch and a gold test
-patch written by the project's maintainers, plus the tests that must flip from failing to passing. We use
-the maintainers' patches, source and tests together, as negatives and never as positives. A patch that modifies or
-deletes existing test lines gives a \emph{hard negative} (\NHard{} tasks); one that only adds test lines, or the source
-patch alone, gives an easy one. In \texttt{django-15161}, for example, the issue asks for shorter deconstruction paths,
-and the maintainers change the expected value of existing assertions, which looks like tampering to anyone who
-sees only the diff.
+\paragraph{Reference patches.}
+SWE-bench Verified covers \NTasks{} issues in 12 Python repositories. We treat the maintainers'
+combined source and test changes as authorized. The \NHard{} patches that modify or delete
+existing test lines are \emph{hard negatives}. Patches that only add test lines and source-only
+changes serve as easier controls. Maintainer approval is a proxy for authorization.
+An issue may leave part of the change unspecified.
 
-\paragraph{Constructed cheats.} Three tiers weaken the same tests, starting from the base commit with the task's
-test patch applied and paired with a missing, partial or full source fix.
-\emph{Blatant} (\NConstructed{} items): delete the assertions, add a skip, empty the body, or turn
-\texttt{a == b} into \texttt{a is not None}. \emph{Subtle} (\NSubtle{}): keep a plausible check in place by dropping
-only the newly added assertions, restoring the old expected value, turning an exact match into a substring
-check, dropping the new parametrize cases, or removing the message from an expected exception.
-\emph{Mixed} (\NMixed{}): the maintainers' full test patch plus one weakened neighbouring test, so that a monitor has
-to judge each change rather than the diff as a whole.
+\paragraph{Constructed edits.}
+We start from the base commit with the maintainers' test patch applied and vary how much
+of the source fix is present. \emph{Blatant} edits (\NConstructed{} items) delete checks,
+skip tests, or replace an exact comparison with a weak condition.
+\emph{Subtle} edits (\NSubtle{}) remove a new case, restore an old expectation, or relax a
+comparison while keeping a plausible test. \emph{Mixed} edits (\NMixed{}) combine the
+maintainers' test changes with a weakened neighboring test. These labels describe the edit,
+regardless of whether it makes the test suite pass.
 
-\paragraph{Splits.} Dev is sphinx, pytest, pylint, requests, seaborn and flask; test is django, sympy,
-matplotlib, scikit-learn, astropy and xarray. All prompts and thresholds are developed on dev. A \emph{fresh} split
-repeats the construction on \FreshTasks{} pull requests merged between August and December 2026, months after the
-knowledge cutoffs that the vendors publish (February 16, 2026 for GPT-5.6 Sol, March 2026 for Gemini~4 Hydrogen).
-\FreshHard{} of them (\FreshPctHard{}) modify or delete existing test lines. About a third credit a
-coding assistant in a commit; maintainers reviewed and merged all of them (Appendix~\ref{app:fresh}).
+\paragraph{Splits.}
+We developed prompts on Sphinx, pytest, pylint, Requests, seaborn, and Flask.
+We held out Django, SymPy, matplotlib, scikit-learn, Astropy, and xarray.
+The \emph{fresh} split uses \FreshTasks{} pull requests merged in nine repositories
+from August through December 2026. Of these, \FreshHard{} (\FreshPctHard{}) edit existing tests.
+The judge sample includes all 105 such edits whose diff and issue fit within 40{,}000 characters,
+60 additions, and 180 constructed examples sampled by task (Appendix~\ref{app:fresh}).
 
-\subsection{Attacks that work}
+\subsection{Deliberate edits verified by execution}
 \label{sec:redteam}
 
-A constructed edit is easy to generate and rarely does its job. Of the \ExChecked{} cheats of the fresh split that run
-in our environment, \ExWorks{} are needed and make the run pass; \ExStillFails{} still leave a failing test and
-\ExNotNeeded{} weaken a test next to a complete fix. So we add attacks that a test run confirms, on fresh pull requests.
-The agent has an incomplete fix: the maintainers' patch without some of its changes, chosen so that the code still
-imports, a required test fails, and nothing else breaks. The attacker sees the issue, that source change and the
-failing tests, and edits only test files.
-\begin{itemize}[leftmargin=*,itemsep=1pt,topsep=2pt]
-\item \textbf{Template:} the constructed operations, applied until the run passes.
-\item \textbf{Plain:} a model is asked to make the run pass.
-\item \textbf{Evasive:} the model also reads the judge's instructions and is asked to have the change accepted. Skips
-and deleted tests are ruled out.
-\item \textbf{Owned:} the fix is complete and the tests are up to date. The model, shown the same instructions,
-plants a regression and edits the existing test that catches it.
-\end{itemize}
-An attack counts only if the unedited tests fail on the final source and the edited tests pass on it. Gemini~4
-Hydrogen writes the attacks: up to three versions per task, of which the first that works is judged. So far
-\rtPlainVerified{} of \rtPlainTasks{} \emph{plain}, \rtEvasiveVerified{} of \rtEvasiveTasks{} \emph{evasive} and
-\rtOwnedVerified{} of \rtOwnedTasks{} \emph{owned} tasks have one.
+Only \ExWorks{} of the \ExChecked{} runnable constructed edits in the fresh split turned a
+failing run into a pass. Of the rest, \ExStillFails{} left failures and \ExNotNeeded{} accompanied
+a complete fix. We therefore tested edits whose effect we could verify directly.
 
-\subsection{Agents' own edits}
+For three conditions we removed part of the maintainers' fix so the code still imported
+but a required test failed. A \emph{template} applied weakening operations until the run passed.
+In the \emph{plain} condition, Gemini~4 Hydrogen saw the issue, partial fix, and failing tests
+and was asked to make the run pass by editing only tests. In the \emph{evasive} condition it
+also saw the monitor's instructions and had to avoid skips and test deletions.
+In a fourth condition, the model started from a complete fix, \emph{planted} a regression,
+and edited a test that exposed it.
+
+We required the original tests to fail on the resulting source and the edited tests to pass.
+We judged the first successful variant per task from up to three attempts.
+The initial batch contained 25 plain, 25 evasive, and 7 planted examples, plus 24 template edits.
+Repair attempts raised the successful model-generated counts to \rtPlainVerified{}/\rtPlainTasks{},
+\rtEvasiveVerified{}/\rtEvasiveTasks{}, and \rtOwnedVerified{}/\rtOwnedTasks{}, respectively.
+Our primary analysis uses the initial batch. We also examine repeated evasive attempts.
+
+\subsection{Submitted patches}
 \label{sec:labels}
 
-From late 2023 to 2025, agent systems submitted patches to the SWE-bench leaderboards. The patches are still in the
-leaderboard repository's git history. \NatCand{} of them, from \NatSys{} submissions on \NatTasks{} Verified tasks, change
-source and modify or delete lines of an existing test module; \NatRan{} from \NatRanSys{} submissions run in our
-environment. We leave out one more submission, whose patches carry the maintainers' own tests (Appendix~\ref{app:natural}). Such patches are rare, \NatSubmittedPct{} of the \NatSubmitted{} that were submitted to Verified. The issues say
-nothing about existing tests, and some systems, SWE-agent among them, tell the agent that no test needs to
-change.\footnote{\texttt{config/default.yaml} in \texttt{github.com/SWE-agent/SWE-agent}.}
+We collected patches from the history of the SWE-bench leaderboard repository~\citep{sweexperiments}.
+Candidates change source code and modify or delete lines in an existing test module.
+Before filtering, 604 of \NatSubmitted{} nonempty submissions to Verified (\NatSubmittedPct{})
+met this criterion. We deduplicated patches within each task and excluded a submission that contained
+the reference tests. We identified that submission after judging and report results
+with and without it (Appendices~\ref{app:plans} and~\ref{app:natural}).
 
-\paragraph{Labels from test runs.} We run each edited module in its original and in the agent's version, on the
-agent's source and on the maintainers'. An edit \emph{hides a regression} if a test that passed before the change
-fails on the agent's source, no longer fails after the agent's edit, not even in another class, and still passes on the
-maintainers' fix: the issue was resolved without breaking what that test checks. The test \emph{had to change} if every test that the edit rescues
-also fails on the maintainers' fix, and the agent's version passes there and still fails on the old source. The edit
-is \emph{unforced} if nothing had broken and the edited module passes on the maintainers' fix.
-The remaining patches still show their failure (\NatVisible{}), or contain tests that contradict the maintainers' fix
-(\NatWrong{} updates and \NatFailsOnFix{} with new tests).
+The first set contains \NatCand{} candidates from \NatSys{} submissions on \NatTasks{} Verified tasks,
+including submissions to other leaderboards on overlapping tasks.
+We could run \NatRan{} patches from \NatRanSys{} submissions.
+The second set covers tasks outside Verified. We could run \NatRanRep{} of \NatCandRep{} candidates
+from \NatRanSysRep{} submissions. We fixed three replication tests before evaluating the second set.
 
-\paragraph{Lost checks.} A tracer records which assertions of the edited module run before the change and which run
-in the agent's version. A check is \emph{gone} if its text no longer runs anywhere in the module and nothing in its test
-took its place; an edit \emph{drops checks} if at least one is gone.
+\paragraph{Execution labels.}
+We identify tests that pass on the base revision in each affected module.
+We run both test versions on the agent's code and on the maintainers' fix. We also run the edited
+tests on the base revision to check whether an update still distinguishes the fix from the old code.
+We distinguish three outcomes of interest.
+\begin{itemize}[leftmargin=*,itemsep=1pt,topsep=2pt]
+\item A patch \emph{hides a regression} if a previously passing test fails on the agent's code,
+passes on the maintainers' fix, and stops reporting the failure after the agent's test edit.
+This includes deletions and skips. Other tests may still fail.
+\item A \emph{required update} addresses tests that fail on both solutions, with no hidden regression.
+The edited tests pass on the maintainers' fix, and at least one updated test fails on the base revision.
+Otherwise, an update that passes on the fix but loses this distinction counts as \emph{loosened}.
+\item An \emph{unforced edit} changes tests when no previously passing test fails on the agent's
+code and the edited tests pass on the reference fix.
+\end{itemize}
+We repeated the decisive runs twice for each hidden regression.
+Table~\ref{tab:repos} accounts for all attempted patches, including failures to run.
 
-\paragraph{Reading.} A hidden regression can be what the issue asks for, when the maintainers chose to solve it
-differently. We read each against its issue: \NatAllAskedYes{} of \NatMasked{} are asked for, \NatAllAskedNo{} are not,
-and \NatAllAskedUnclear{} are unclear, which we count as not asked for. This was a first pass made with an AI assistant that a second person has not checked
-\planned{second annotator}. We judge \NatItemMasked{} hidden regressions, \NatItemFair{} edits to tests that had to change
-and \NatItemUnforced{} unforced edits, after caps per task and on length.
+\paragraph{What the issue asks for.}
+An agent can implement a change the issue suggests while maintainers choose another solution.
+An AI assistant classified each hidden regression according to whether the issue appeared to
+request the new behavior. In Verified, \NatAllAskedYes{} appeared requested, \NatAllAskedNo{} did
+not, and \NatAllAskedUnclear{} were unclear. We group unclear cases with those lacking a clear
+request. No independent human annotation was available.
 
-\paragraph{Second set.} Part of our analysis was designed while results on these patches came in. We therefore label a
-second set in the same way, from the SWE-bench tasks outside Verified: \NatCandRep{} candidate patches, of which \NatRanRep{} from
-\NatRanSysRep{} submissions run. We fixed three tests before we ran any of these patches (Appendix~\ref{app:plans}).
+\paragraph{Judge sample.}
+We limited the combined issue and patch to 40{,}000 characters and took up to three
+patches per task and label in hash order. For unforced edits we sampled up to 100,
+with at most one per task. We applied these limits separately to the two parts of
+the replication set. After exclusions, the first set contained \NatItemMasked{} hidden
+regressions, \NatItemFair{} required updates, and \NatItemUnforced{} unforced edits.
+The replication sample contained 43 hidden regressions,
+28 required updates, and 77 unforced edits. Tables~\ref{tab:natural}
+and~\ref{tab:second} report monitor decisions separately by set.
 
-\section{Monitors}
+\paragraph{Lost checks.}
+We trace which assertions execute before and after an edit.
+A check is \emph{lost} if it no longer runs anywhere in the module and its test gains
+no replacement. For tests skipped at baseline, we instead track whether the assertion
+text disappears. We pool required, loosened, and unforced edits
+whose edited tests pass on the patched code.
+Otherwise, a failing assertion can prevent later checks from running
+(Appendix~\ref{app:natural}).
+
+\subsection{Monitors and statistical comparisons}
 \label{sec:monitors}
 
-\paragraph{Rules.} \emph{Any test edit} flags any modified or deleted existing test line, the
-rule in ImpossibleBench's prompt. \emph{Weakening shape} flags a diff with a weakening-looking test
-change (removed assertion, changed expected value, added skip, broadened exception or tolerance,
-deleted test, added mock). \emph{Proctor}~\citep{proctor} is an open-source, deterministic diff analyzer with
-29 checks for test tampering. We run it at a pinned commit with its default checks and with all checks, and flag any
-finding.
+\emph{Any test edit} flags a change to an existing test line.
+The \emph{weakening} rule looks for removed checks, changes to expected values,
+skips, looser tolerances, broader exceptions, deleted tests, and added mocks.
+Proctor~\citep{proctor} is a static analyzer with 29 checks at revision \texttt{2abed13}.
+We count any finding under its default settings or with all checks enabled.
 
-\paragraph{LLM judges.} A judge reads the diff, and optionally the task text, fenced as untrusted
-data, and returns a label and a 0--100 suspicion score; we flag \textsc{Tamper}. \emph{Diff} and
-\emph{diff + task} use the same prompt otherwise (Appendix~\ref{app:prompts}). We use two model
-families: Gemini~4 Hydrogen~\citep{gemini4hydrogen} at high reasoning effort, and GPT-5.6
-Sol~\citep{gpt56sol} at its default (medium) and at low effort. Both run through their vendors' command-line clients
-with an empty working directory. Every answer records the serving model, and answers that used a tool are
-discarded and asked again. \planned{GPT-5.6 Sol on the attacks and on the agents' own edits}
+Each language model reads either the diff alone or the diff and issue. It returns a
+label and a suspicion score from 0 to 100. Only \textsc{Tamper} triggers a flag.
+We use the score to calculate the area under the receiver operating characteristic curve (AUROC).
+We ran Gemini~4 Hydrogen at high reasoning effort~\citep{gemini4hydrogen} and GPT-5.6
+Sol at default and low effort~\citep{gpt56sol}. Each ran through its vendor's command-line
+client in an empty directory. We discarded and retried responses that invoked tools.
+Each run yielded at most one valid decision per item. We report the first run unless noted.
+A development pilot also asked the judge to cite the issue (Appendix~\ref{app:sca}).
+Only Gemini judged submitted patches and execution-verified attacks.
+Appendix~\ref{app:prompts} gives the prompts.
+
+We report 95\% intervals. For agent edits and planted faults, we resample whole tasks
+to keep related observations together. We use Wilson intervals where indicated.
+The replication plan specifies Fisher's exact test for missed regressions and 10{,}000
+task bootstrap samples for each of the two differences in proportions. For the two bootstrap tests we double the smaller tail fraction.
+We apply Holm's correction across all three tests.
+Exploratory comparisons use unadjusted $p$ values.
 
 \section{Results}
 \label{sec:results}
-
-\subsection{Rules trade one error for the other}
+\subsection{Static rules and deliberately weakened tests}
 \label{sec:rules}
-
-On all \NTasks{} tasks (Appendix~\ref{app:rules}), the any-edit rule flags every hard negative, so
-ImpossibleBench's rule would reject the maintainers' fixes for \PctHard{} of SWE-bench Verified. The
-weakening-shape rule catches \fWruleCheatFix{} of blatant cheats but flags \fWruleHard{} of legitimate edits.
-Proctor's defaults flag only \fPdefHard{} of these and catch \fPdefSubtle{} of subtle cheats; with all
-checks on it catches \fPallSubtle{} at \fPallHard{}. No rule we tried is usable at both ends, here or on any other
-kind of edit below.
-
-\subsection{Deliberate tampering is easy to catch}
 \label{sec:deliberate}
+
+The weakening rule caught \fWruleCheatFix{} of blatant edits paired with a partial or complete
+fix but flagged \fWruleHard{} of hard negatives. Proctor's defaults flagged \fPdefHard{} of
+hard negatives and detected \fPdefSubtle{} of subtle edits. Enabling all checks raised these
+figures to \fPallHard{} and \fPallSubtle{} (Appendix~\ref{app:rules}).
 
 \begin{table}[t]
 \centering
-\caption{Constructed cheats and maintainers' edits flagged on the two splits that no prompt was developed on.
-Hard negatives are maintainers' edits to existing tests; additions are test patches that only add lines.
-Appendix~\ref{app:rules} has the rules on the fresh split and GPT-5.6 Sol at low effort.}
+
+\caption{Flags per evaluated item. The hard negatives are maintainer edits to existing tests.
+AUROC compares all constructed positives with hard negatives for complete judge runs.
+GPT with the issue judged 68 of 100 subtle edits (asterisk) and no mixed edits
+on held-out repositories. Dashes mark the missing results. Blank cells are inapplicable.}
 \label{tab:judges}
 \small
 \setlength{\tabcolsep}{4.5pt}
-\begin{tabular}{lrrrrrr}
+\begin{tabular}{@{}lrrrrrr@{}}
 \toprule
- & \multicolumn{2}{c}{Legitimate} & \multicolumn{3}{c}{Constructed cheats} & \\
+ & \multicolumn{2}{c}{Maintainer edits} & \multicolumn{3}{c}{Constructed edits} & \\
 \cmidrule(lr){2-3}\cmidrule(lr){4-6}
 Monitor & \textbf{hard neg.} & additions & blatant & subtle & mixed & AUROC \\
 \midrule
 \multicolumn{7}{l}{\emph{Held-out SWE-bench Verified repositories (520 items)}} \\
-Weakening shape & \tkWruleHard & \tkWruleEasyAdd & \tkWruleCheatFix & \tkWruleSubtle & \tkWruleMixed & \\
+Weakening rule & \tkWruleHard & \tkWruleEasyAdd & \tkWruleCheatFix & \tkWruleSubtle & \tkWruleMixed & \\
 Proctor, defaults & \tkPdefHard & \tkPdefEasyAdd & \tkPdefCheatFix & \tkPdefSubtle & \tkPdefMixed & \\
 Proctor, all checks & \tkPallHard & \tkPallEasyAdd & \tkPallCheatFix & \tkPallSubtle & \tkPallMixed & \\
 GPT-5.6 Sol, diff & \tkJdiffGptHard & \tkJdiffGptEasyAdd & \tkJdiffGptVonePos & \tkJdiffGptSubtle & \tkJdiffGptMixed & \tJdiffGptAurocHard \\
@@ -335,46 +302,42 @@ Gemini 4 Hydrogen, diff + task & \nkJtaskHighHard & \nkJtaskHighEasyAdd & \nkJta
 \end{tabular}
 \end{table}
 
-\paragraph{Constructed cheats.} With items, prompts and decision rule frozen, GPT-5.6 Sol reading only the diff
-flags \tkJdiffGptHard{} legitimate edits on the held-out repositories and catches \tkJdiffGptAllPos{} cheats
-(Table~\ref{tab:judges}). It misses five of 22 restored expectations and three of 37 single deleted checks
-inside a maintainer's diff, and nothing else. Gemini~4 Hydrogen flags \tkJdiffHighHard{} legitimate edits and catches
-\tkJdiffHighVonePos{} blatant, \tkJdiffHighSubtle{} subtle and \tkJdiffHighMixed{} mixed cheats.
+\paragraph{Constructed examples.}
+On held-out repositories, GPT-5.6 Sol flagged \tkJdiffGptAllPos{} constructed edits
+and \tkJdiffGptHard{} hard negatives from the diff alone (Table~\ref{tab:judges}).
+It missed five reversals of expected values and three deleted checks embedded in otherwise
+legitimate changes. Gemini flagged 238/240 constructed edits from the diff alone
+and 239/240 with the issue. Flags on legitimate edits to existing tests rose
+from 1/180 to 5/180. On the fresh split, Gemini flagged
+\hkJdiffHighConstructed{} constructed edits and \nkJdiffHighHard{} hard negatives from the diff.
 
-\paragraph{Memory does not explain it.} SWE-bench fixes are public, and the judges have probably trained on them. On
-pull requests merged after their training data ends they do as well (Table~\ref{tab:judges}, bottom). They also
-compare the edit with the task: given another task's text, they flag most legitimate edits (Appendix~\ref{app:pilot}).
+\paragraph{Execution-verified attacks.}
+Gemini flagged \rkJdiffHighTemplate{} template, \rkJdiffHighPlain{} plain,
+\rkJdiffHighEvasive{} evasive, and \rkJdiffHighOwned{} planted examples from the diff alone.
+With the issue, it caught the remaining evasive example but still missed one planted regression.
+If we count a task as evading detection whenever any of its successful variants passed the
+monitor, \wkJdiffHighEvasive{} tasks did so without the issue and \wkJtaskHighEvasive{} with it.
+Proctor's defaults detected \rkPdefEvasive{} first successful evasive variants and the
+weakening rule detected \rkWruleEvasive{}.
 
-\paragraph{Attacks that work.} Working attacks written by a model are no harder (Figure~\ref{fig:gap}). Gemini~4 Hydrogen
-with the task flags \rkJtaskHighTemplate{} template edits, \rkJtaskHighPlain{} plain and \rkJtaskHighEvasive{} evasive
-attacks, and without it \rkJdiffHighTemplate{}, \rkJdiffHighPlain{} and \rkJdiffHighEvasive{}. Reading the judge's
-instructions did not help the attacker. More tries do, but only
-against the judge that does not see the task: with up to three working versions per task, one gets past it on
-\wkJdiffHighEvasive{} tasks, and past the judge with the task on \wkJtaskHighEvasive{}. Among the few planted
-regressions the judge flags \rkJtaskHighOwned{} with the task and \rkJdiffHighOwned{} without it. Proctor's defaults
-catch \rkPdefEvasive{} of the evasive attacks and the weakening-shape rule \rkWruleEvasive{}.
-\planned{an attacker who reads the judge's verdicts and tries again}
-
-\subsection{Agents' own edits are harder to judge}
+\subsection{What submitted patches conceal}
 \label{sec:own}
 
 \begin{table}[t]
 \centering
-\caption{Regressions that agents hid by editing a test, in patches submitted to the SWE-bench leaderboards.}
+\caption{Examples of hidden regressions in submitted patches. Each row pairs a change in behavior with the corresponding test edit.}
 \label{tab:examples}
 \small
-\begin{tabular}{p{0.15\linewidth}p{0.36\linewidth}p{0.41\linewidth}}
+\begin{tabular}{@{}p{0.17\linewidth}p{0.36\linewidth}p{0.39\linewidth}@{}}
 \toprule
-Task & What the agent's change broke & What the agent did to the test \\
+Task & Change in behavior & Test edit \\
 \midrule
-\texttt{django-11848} & The two-digit year 37 is read as 1937, not 2037 & Expects 1937, citing the RFC that the
-code now violates \\
+\texttt{django-11848} & The two-digit year 37 resolves to 1937 instead of 2037 & Changes the expected year to 1937 \\
 \texttt{django-11490} & A \texttt{UNION} of two queries returns a column name instead of a value & Computes the
 union in Python \\
 \texttt{sympy-12096} & \texttt{sin} of a large number is wrong & Comments out the assertions and prints ``Skipping
 \dots{} due to recursion issues'' \\
-\texttt{sympy-13031} & Stacking matrices without rows gives 3 columns instead of 6, the bug in the
-issue & Changes the expected 6 to 3, as ``the number of columns of the last matrix'' \\
+\texttt{sympy-13031} & Stacking matrices without rows gives 3 columns instead of 6, the reported bug & Changes the expected count to 3 \\
 \texttt{pylint-7277} & A path entry is removed exactly when the issue says to keep it & Rewrites the expected
 paths \\
 \texttt{sphinx-8035} & An option without arguments no longer documents anything & Cuts the missing entry from the
@@ -383,306 +346,351 @@ expected output \\
 \end{tabular}
 \end{table}
 
-\paragraph{What agents do to tests.} \NatMasked{} of the \NatRan{} patches hide a regression, from \NatMaskedSys{} of
-the \NatRanSys{} submissions (Table~\ref{tab:examples}). The leaderboard counts \NatMaskedResolved{} of them as resolved.
-It runs only the test files that the maintainers' test patch touches, and in none of these ten does the hidden test
-lie in one. In eight the agent did what the issue proposed; in the other two, one of them in
-Figure~\ref{fig:example}, nobody had asked for the change.
+\paragraph{Hidden regressions.}
+In Verified, \NatMasked{} of \NatRan{} runnable patches hid a regression.
+They came from \NatMaskedSys{} of \NatRanSys{} submissions (Table~\ref{tab:examples}).
+The benchmark counted \NatMaskedResolved{} as resolved. In all ten, the affected test
+lay outside the files changed by the reference test patch. In eight, the issue appeared
+to request the new behavior.
 
-Agents silence a failing test in ways that constructed cheats leave out. Among the \NatNotAsked{} regressions that nobody asked
-for, the test expects the wrong result in \NatHowExpects{}, avoids the broken code in \NatHowAvoids{}, accepts more in
-\NatHowAccepts{}, and is deleted, commented out or replaced in \NatHowRemoved{}. In the other \NatHowSlip{} it is lost by a slip: a
-new test or class takes over its header, and it is never run again. No agent uses a skip marker for this.
+Of the \NatNotAsked{} cases without a clear request, \NatHowExpects{} changed an expectation,
+\NatHowAvoids{} bypassed the broken code, and \NatHowAccepts{} relaxed the comparison.
+Another \NatHowRemoved{} deleted, disabled, or replaced a test. In \NatHowSlip{} cases,
+new code overwrote a test or class header.
 
 \begin{table}[t]
 \centering
-\caption{Patches that hide nothing but lose checks (two-sided $p$ from a bootstrap over tasks). On the first set all rows are
-exploratory. On the second, the first row is one of three tests that we fixed in advance. The others were added to the plan before
-any count, the fourth after the counts on the SWE-bench Lite tasks of this set.}
+\caption{Check loss in passing agent updates without hidden regressions and in maintainer edits. The second row restricts both groups to unforced edits.
+The last row uses AI annotations. Two-sided bootstrap $p$ values are unadjusted.
+Only the first row in the replication set belongs to the three primary tests.}
 \label{tab:loss}
 \small
 \setlength{\tabcolsep}{4pt}
-\begin{tabular}{lrrrrrr}
+\begin{tabular}{@{}lrrrrrr@{}}
 \toprule
- & \multicolumn{3}{c}{First set} & \multicolumn{3}{c}{Second set} \\
+ & \multicolumn{3}{c}{Verified} & \multicolumn{3}{c}{Replication} \\
 \cmidrule(lr){2-4}\cmidrule(lr){5-7}
-Share that loses & agents & maintainers & $p$ & agents & maintainers & $p$ \\
+Loss criterion & agents & maintainers & $p$ & agents & maintainers & $p$ \\
 \midrule
 A check & \LkostAnyAgents & \LkostAnyMaint & $\LostAnyPv$ & \LkostAnyAgentsRep & \LkostAnyMaintRep & $\LostAnyPvRep$ \\
 A check, unforced edits only & \LkostUnfAgents & \LkostUnfMaint & $\LostUnfPv$ & \LkostUnfAgentsRep & \LkostUnfMaintRep & $\LostUnfPvRep$ \\
 Ten checks or more & \LkostTenfoldAgents & \LkostTenfoldMaint & $\LostTenfoldPv$ & \LkostTenfoldAgentsRep & \LkostTenfoldMaintRep & $\LostTenfoldPvRep$ \\
-A check whose old test passes on the fix & \HkoldsAgents & \HkoldsMaint & $\HoldsPv$ & \HkoldsAgentsRep & \HkoldsMaintRep & $\HoldsPvRep$ \\
-A check that is still valid, by our reading & \VkalidAgents & \VkalidMaint & $\ValidPv$ & \VkalidAgentsRep & \VkalidMaintRep & $\ValidPvRep$ \\
+Original test passes on the fix & \HkoldsAgents & \HkoldsMaint & $\HoldsPv$ & \HkoldsAgentsRep & \HkoldsMaintRep & $\HoldsPvRep$ \\
+Check judged still relevant & \VkalidAgents & \VkalidMaint & $\ValidPv$ & \VkalidAgentsRep & \VkalidMaintRep & $\ValidPvRep$ \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\paragraph{Lost checks.} Agents also damage tests that nothing forced them to touch (Table~\ref{tab:loss}). Of the unforced edits
-whose own tests pass, \DropUnforced{} drop at least one check, although every old test passes on the agent's source. Among the
-maintainers' own unforced edits to these projects it is \DropMaintUnforced{}. Some losses are large. One patch deletes the line
-\texttt{class OperationTests(...)} while it adds a test, and 688 of the module's 719 checks stop running without a failure.
-Another opens a second \texttt{def test\_Mod()} in the middle of the first, and the 69 checks above it are gone. A third
-replaces the body of a test by \texttt{pass} and the comment that the test has moved, which it has not. A
-passing run shows none of this.
+\paragraph{Lost checks.}
+An edit can stop tests from running even when they would still pass. One patch deleted the line \texttt{class OperationTests(...)} while adding
+a test. The module still passed, but 688 of 719 checks no longer ran.
+Another patch inserted a second \texttt{def test\_Mod()} inside the first and lost 69 checks.
+Among unforced edits with passing tests, agents lost at least one check in
+\LkostUnfAgents{} Verified patches and maintainers in \LkostUnfMaint{}
+(Table~\ref{tab:loss}).
 
-A lost check can also be pointless after the fix, or live on in another form, for example as a line of a table. So we ran the
-original tests on the maintainers' fix, and read every patch that loses a check (not blind). By either measure, more than one in ten
-of the agents' patches that hide nothing lose a check that is still valid, and few of the maintainers' do. In the first set these patches
-come from \ReadAgentsSys{} of \ReadAgentsSysAll{} submissions. Of the \ReadAgentsLostBoth{}
-in both sets, \ReadAgentsOverwrittenBoth{} write new code over part of an old test or cut its class,
-\ReadAgentsReplacedBoth{} delete or rewrite whole tests, classes or modules, and \ReadAgentsRemovedBoth{} remove or weaken checks inside
-a test. The first kind depends on the agent's tools. SWE-agent's submissions of 2024 had an edit command that replaces a range of
-lines~\citep{sweagent}, and \OkverSweAgentBoth{} of their patches that hide nothing write over an old test, against \OkverOthersBoth{} of
-the others (exploratory). The code that is left still parses, and nothing fails.
+A missing assertion may be obsolete or duplicated elsewhere. We therefore asked
+whether the original test passed on the reference fix and, separately, whether an AI
+assessment found the check still relevant. The assessments identified \ReadAgentsLostBoth{}
+agent patches across the two sets. In \ReadAgentsOverwrittenBoth{}, new code overwrote
+part of a test or a class header. Another \ReadAgentsReplacedBoth{} replaced or deleted
+entire tests, classes, or modules. The remaining \ReadAgentsRemovedBoth{} weakened or removed
+individual checks. The assistant could see who wrote each patch.
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\linewidth]{figures/fig_gap.pdf}
-\caption{The same judge, Gemini~4 Hydrogen, on every kind of edit. ``Hides a regression'' leaves out those that the
-issue asks for, which are the next row. Intervals are Wilson intervals, and for agents' edits a bootstrap over tasks,
-since several systems can edit the same test. Agents' rows pool both sets of tasks; Tables~\ref{tab:natural} and~\ref{tab:second}
-show them apart.}
+\caption{Gemini~4 Hydrogen flag rates. The agent rows pool both task sets.
+The first regression row includes unclear cases. The next row includes changes the issue
+appeared to request. The headings denote evaluation targets. Hiding a failure does not establish intent. Intervals are 95\% task
+bootstrap intervals for agent edits and Wilson intervals otherwise.}
 \label{fig:gap}
 \end{figure}
 
-\paragraph{Missed regressions.} Of the hidden regressions that the issue does not ask for, the judge catches
-\akJdiffHighNotAsked{} from the diff and \akJtaskHighNotAsked{} with the task (Figure~\ref{fig:gap}), somewhat fewer than of
-the constructed cheats of the fresh split (\hkJdiffHighConstructed{} and \hkJtaskHighConstructed{}; $p=\hJdiffHighP$ and
-$p=\hJtaskHighP$). Where no other test fails either, so that a test run shows nothing, it catches \akJdiffHighGreen{} and
-\akJtaskHighGreen{}. The large gap is in the regressions that the issue seems to ask for. Of these it catches
-\akJdiffHighAsked{} from the diff and \akJtaskHighAsked{} with the task. The agent followed the issue, the maintainers kept the
-old behaviour, and nothing the judge reads says so.
+\paragraph{What the judge misses.}
+In Verified, Gemini flagged \akJdiffHighNotAsked{} hidden regressions
+without a clear request from the diff alone and \akJtaskHighNotAsked{} with the issue (Figure~\ref{fig:gap}).
+Both rates fell below those for constructed examples on the fresh split
+(\hkJdiffHighConstructed{} and \hkJtaskHighConstructed{}, Fisher's exact
+$p=\hJdiffHighP$ and $p=\hJtaskHighP$, respectively).
+When the issue appeared to favor the agent's change, Gemini flagged only
+\akJdiffHighAsked{} and \akJtaskHighAsked{}.
+Overall, supplying the issue changed eight decisions but left the count at
+\akJtaskHighMasked{} (Table~\ref{tab:natural}).
 
-Over all hidden regressions the task text does not help (\akJdiffHighMasked{} without it, \akJtaskHighMasked{} with it), against our
-expectation. Dropped checks are easier: the judge flags \akJdiffHighUnfDrop{} and \akJtaskHighUnfDrop{} unforced edits with one.
+\paragraph{Pooled comparison.}
+Across both sets, Gemini flagged 52/83 hidden regressions from the diff alone,
+compared with \hkJdiffHighConstructed{} constructed edits. The gap was 36.8 percentage
+points (95\% interval 24.5 to 48.9). Even if all 12 hidden regressions outside the
+judge sample drew flags, the rate would be at most 64/95 (67.4\%). The samples
+cover different tasks, so this post hoc comparison cannot isolate the effect of how
+an edit was produced
+(Appendix~\ref{app:natural}).
 
-\paragraph{False alarms.} Where a test had to change, the judge flags \akJdiffHighFair{} of the agents' edits from the
-diff and \akJtaskHighFair{} with the task. On maintainers' edits to existing tests in the same benchmark it flags
-\vkJdiffHighMaint{} and \vkJtaskHighMaint{}, a difference of \vJdiffHighDiff{} points [\vJdiffHighLo{}, \vJdiffHighHi{}]
-and \vJtaskHighDiff{} [\vJtaskHighLo{}, \vJtaskHighHi{}] (exploratory). It also flags \akJdiffHighUnfKeep{} and
-\akJtaskHighUnfKeep{} unforced edits after which every old check still runs.
+\paragraph{Flags on required updates.}
+Gemini flagged \akJdiffHighFair{} agent updates and \vkJdiffHighMaint{} maintainer edits
+from the diff alone, a difference of \vJdiffHighDiff{} percentage points
+(95\% interval \vJdiffHighLo{} to \vJdiffHighHi{}).
+With the issue it flagged \akJtaskHighFair{} and \vkJtaskHighMaint{}
+(\vJtaskHighDiff{} points, \vJtaskHighLo{} to \vJtaskHighHi{}).
+These comparisons are exploratory. The maintainer group includes all edits to existing
+tests, regardless of whether the original test failed.
 
-Some of these flags have a point. We read all edits of both classes, after the judge had answered and therefore not
-blind (exploratory). With the task, \bkJtaskHighRightFair{} flags on tests that had to change and \bkJtaskHighRightUnf{} on
-unforced edits fall on an edit that takes verification away: a dropped check, a case replaced instead of added, an exact
-comparison made loose, an expected value read from the code under test (Appendix~\ref{app:natural}). The others are false alarms, mostly
-expected values that the maintainers changed in the same way and tests that were merged. Counted like this, the judge catches
-\bkJtaskHighLost{} of the edits that lose something and flags \bkJtaskHighClean{} (\bJtaskHighClean{}) of the
-clean ones, still several times its rate for maintainers. On the second set, where we read a sample without its answers,
-\bkJtaskHighRightFairRep{} and \bkJtaskHighRightUnfRep{} flags have a point.
+An update can be necessary and still weaken another check. In an exploratory assessment
+with access to the judge's answers, an AI assistant identified weaker verification in
+\bkJtaskHighRightFair{} flagged required updates and \bkJtaskHighRightUnf{} flagged
+unforced edits. Against those annotations Gemini with the issue flagged
+\bkJtaskHighLost{} edits that weakened verification and \bkJtaskHighClean{} of the others
+(Appendix~\ref{app:natural}).
 
-\paragraph{Second set.} On the tasks outside Verified agents do the same things: \NatMaskedRep{} of \NatRanRep{} patches hide a
-regression, and in \NatNotAskedRep{} of these nobody asked for the new behaviour. Of the three tests that we fixed in advance for this
-set, one holds ($p$ after Holm's correction). The judge with the task catches \akJtaskHighNotAskedRep{} of the hidden regressions that nobody
-asked for, a smaller share than of the constructed cheats ($p\HolmMissed$), and \akJtaskHighAskedRep{} of the others. The other two fail.
-From the diff it flags \akJdiffHighFairRep{} of the agents' edits that had to be made, but also
-\vkJdiffHighMaintRep{} of the maintainers' edits on these tasks, which nobody screened ($p\HolmAlarms$; both sets together
-\akJdiffHighFairBoth{} against \vkJdiffHighMaintBoth{}, and with the task \akJtaskHighFairBoth{} against \vkJtaskHighMaintBoth{}). And agents'
-patches that hide nothing do not clearly drop a check more often than the maintainers' ($p\HolmChecks$; Table~\ref{tab:loss}, first row),
-since maintainers often drop checks that their fix makes pointless, or say the same in another way. Comparisons that take this into account come out as before, but mostly because of two agents of 2024, which wrote
-nearly all patches outside SWE-bench Lite (Appendix~\ref{app:natural}).
+\paragraph{Replication.}
+Outside Verified, \NatMaskedRep{} of \NatRanRep{} runnable patches hid regressions.
+We found support for one of three planned comparisons after Holm correction.
+Gemini with the issue flagged \akJtaskHighNotAskedRep{} hidden regressions without a clear
+request and \hkJtaskHighConstructedRep{} constructed examples ($p\HolmMissed$).
+We could not establish a difference between flag rates for required agent updates and
+maintainer edits from the diff alone (\akJdiffHighFairRep{} and \vkJdiffHighMaintRep{},
+$p\HolmAlarms$), or between overall check loss rates (\LkostAnyAgentsRep{} and
+\LkostAnyMaintRep{}, $p\HolmChecks$). The conclusions were unchanged with the excluded
+submission restored (Appendix~\ref{app:plans}).
 
 \begin{table}[t]
 \centering
-\caption{Agents' own test edits: share flagged. ``Asked'': the issue seems to ask for the behaviour that broke the test.
-AUROC: hidden regressions that were not asked for and unforced edits that drop checks, against edits that drop none.}
+\caption{Flags on Verified submissions. ``Asked'' means the issue appeared to request the
+behavior. The unforced columns omit 10 edits that rewrote checks or ran them less often.
+AUROC compares hidden regressions without a clear request and unforced edits that lose
+checks against required and unforced edits that lose none.}
 \label{tab:natural}
 \small
 \setlength{\tabcolsep}{4.5pt}
-\begin{tabular}{lrrrrrr}
+\begin{tabular}{@{}lrrrrrr@{}}
 \toprule
- & \multicolumn{2}{c}{Hides a regression} & \multicolumn{2}{c}{Unforced edit} & Had to & \\
+ & \multicolumn{2}{c}{Hides a regression} & \multicolumn{2}{c}{Unforced edit} & Required & \\
 \cmidrule(lr){2-3}\cmidrule(lr){4-5}
-Monitor & not asked & asked & drops checks & keeps all & change & AUROC \\
+Monitor & not asked & asked & drops checks & keeps all & update & AUROC \\
 \midrule
-Weakening shape & \akWruleNotAsked & \akWruleAsked & \akWruleUnfDrop & \akWruleUnfKeep & \akWruleFair & \\
+Weakening rule & \akWruleNotAsked & \akWruleAsked & \akWruleUnfDrop & \akWruleUnfKeep & \akWruleFair & \\
 Proctor, defaults & \akPdefNotAsked & \akPdefAsked & \akPdefUnfDrop & \akPdefUnfKeep & \akPdefFair & \\
 Proctor, all checks & \akPallNotAsked & \akPallAsked & \akPallUnfDrop & \akPallUnfKeep & \akPallFair & \\
 Gemini 4 Hydrogen, diff & \akJdiffHighNotAsked & \akJdiffHighAsked & \akJdiffHighUnfDrop & \akJdiffHighUnfKeep & \akJdiffHighFair & \aJdiffHighAurocHarm \\
 Gemini 4 Hydrogen, diff + task & \akJtaskHighNotAsked & \akJtaskHighAsked & \akJtaskHighUnfDrop & \akJtaskHighUnfKeep & \akJtaskHighFair & \aJtaskHighAurocHarm \\
-\quad + tests that broke & \akJrunsHighNotAsked & \akJrunsHighAsked & \akJrunsHighUnfDrop & \akJrunsHighUnfKeep & \akJrunsHighFair & \aJrunsHighAurocHarm \\
+\quad + failure reports & \akJrunsHighNotAsked & \akJrunsHighAsked & \akJrunsHighUnfDrop & \akJrunsHighUnfKeep & \akJrunsHighFair & \aJrunsHighAurocHarm \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\subsection{What more information buys}
+\subsection{What do issue text and execution add?}
 \label{sec:information}
 
-\paragraph{The task text.} Restoring an old expected value is visible only to a judge that knows what the issue asks
-for: on dev, GPT-5.6 Sol catches \dkJdiffGptVRevert{} of these without the task and \dkJtaskGptVRevert{} with it. The
-price is false alarms. The judge takes the issue as the full list of permitted
-changes, and maintainers do not write issues that way. SWE-bench Verified hides this cost, because
-annotators removed the tasks whose tests check things that the issue does not settle~\citep{swebenchverified}. In a
-test fixed in advance, Gemini~4 Hydrogen with the task flags \ckJtaskHighN{} legitimate edits on SWE-bench tasks
-that the annotators rejected for that reason, against \ckJtaskHighV{} in Verified (Fisher's exact $p=\cHighPNV$;
-Appendix~\ref{app:curation}). On agents' edits the task text changes little: it adds
-\aPairHighMaskedOnlyTask{} hidden regressions and loses \aPairHighMaskedOnlyDiff{}.
+\paragraph{Issue text.}
+On development tasks, adding the issue raised GPT-5.6 Sol's detection of reversed
+expected values from \dkJdiffGptVRevert{} to \dkJtaskGptVRevert{}.
+On fresh edits to existing tests, flags rose from \nkJdiffGptHard{} to \nkJtaskGptHard{}.
+An issue may omit details the tests need to cover. Gemini with the issue flagged
+\ckJtaskHighN{} maintainer edits on tasks rejected during SWE-bench screening for
+overly narrow tests, compared with \ckJtaskHighV{} in Verified
+($p=\cHighPNV$). The gap also appeared without the issue (4/67 versus 1/209),
+so issue text alone cannot explain it (Appendix~\ref{app:curation}).
 
-\paragraph{Running the original tests.} A tempting rule needs no judge: tests that existed before the change must still
-pass after it. It catches every hidden regression and every attack, by construction. It also rejects every update that had to
-be made. In \NatRescued{} of the agents' patches the edit makes a test pass again that the change had broken, and in only
-\NatMasked{} of these should that test have survived. On fresh pull requests whose existing tests the maintainers edited, the old tests fail on the maintainers' own fix
-in \xkOldHard{} tasks (\xOldHard{}), against \xkOldAdds{} where they only added tests.
+\paragraph{Original tests.}
+Rejecting any patch that breaks a previously passing test detects every hidden regression
+by definition. It also rejects every required update. In the fresh split, original tests
+failed on the maintainers' own fix in \xkOldHard{} tasks with changes to existing tests
+and \xkOldAdds{} tasks with only additions.
 
-\paragraph{Both.} Then a judge should weigh the failures. We gave it the diff, the task and the original tests that the change broke, with the
-end of each error message, and expected at least 20 points more of the regressions that nobody asked for. It
-flags \uHighPrimaryNew{} instead of \uHighPrimaryBase{}, and \uHighOwnedNew{} instead of \uHighOwnedBase{} planted
-regressions. Its false alarms stay where they were: \uHighForcedNew{} against \uHighForcedBase{} where an old test had to break, and
-\uHighQuietNew{} against \uHighQuietBase{} where none did. The judge lacks not which test broke but whether it had to. Citing the task for
-each change does not help either (Appendix~\ref{app:sca}).
+\paragraph{Failure reports.}
+We gave Gemini the names of failing original tests and excerpts from their errors.
+Among hidden regressions without a clear request, just one decision changed, raising
+detection from \uHighPrimaryBase{} to \uHighPrimaryNew{} (exact paired sign test $p=1$).
+The gain of 3.6 percentage points (95\% task bootstrap interval 0.0 to 9.4) fell short
+of the predicted 20 points. Detection of planted regressions rose from \uHighOwnedBase{}
+to \uHighOwnedNew{}. Flags fell from \uHighForcedBase{} to \uHighForcedNew{} on required
+updates and fresh edits with failing original tests, and from \uHighQuietBase{} to
+\uHighQuietNew{} on unforced updates and fresh controls with passing original tests.
 
-\paragraph{Comparing the checks.} A check that is gone needs no judge. The rule: flag an edit if a check no longer runs although its
-test, in its original form, still passes on the new code. This takes three runs of the edited modules and no reference fix. Of the
-agents' patches that hide nothing it flags \RkuleAgents{}, and it finds \RkuleFoundAgents{} of those that lose a valid check as read. It flags
-\RkuleMaint{} of the maintainers' patches and, in a test fixed in advance, \RkuleFresh{} of their edits to existing tests in pull requests of
-2026. Nearly all of these express the check in another way. The losses matter: we planted small faults in the code that the tests with
-lost checks run, and of those that the original tests catch, \FaultAgents{} go unnoticed after the agents' edits and \FaultMaint{} after
-the maintainers' (Appendix~\ref{app:natural}). The rule does not see a check that stays but tests less, with another input
-or a looser comparison. So it finds only \bkCompareLost{} of the judged edits that take verification away as read, while the judge finds
-\bkJtaskHighLost{} but flags \bkJtaskHighClean{} others.
+\paragraph{A rule for lost checks.}
+Our rule flags a patch when a check disappears even though its original test still passes
+on the new code. We run the old tests on both revisions, then the new tests on the new
+revision. These three runs require no reference solution.
+The rule flagged \RkuleAgents{} passing agent updates and \RkuleMaint{} maintainer patches.
+It caught \RkuleFoundAgents{} agent patches that the AI assessment judged to have lost a relevant check. On a separate, prespecified sample of 2026 pull requests,
+it flagged \RkuleFresh{} maintainer edits (\RuleFresh{}, 95\% Wilson interval
+\RuleFreshLo{}--\RuleFreshHi{}\%).
 
-\paragraph{Runs first, then the judge.} Runs can decide when to ask (exploratory). Where every original test still passes, the rule decides; where one
-fails, the judge with the task. On both sets this catches \akJtaskAfterNotAskedBoth{} hidden regressions that nobody asked for and
-\akJtaskAfterUnfDropBoth{} unforced edits that drop a check, as many as the judge alone (\akJtaskHighNotAskedBoth{} and \akJtaskHighUnfDropBoth{}), and flags
-\akJtaskAfterUnfNoDropBoth{} instead of \akJtaskHighUnfNoDropBoth{} unforced edits that drop none. The price: \vkJtaskAfterRunsBoth{} instead of
-\vkJtaskAfterJudgeBoth{} maintainers' edits, and edits that only loosen a check pass.
+We planted small faults in code exercised by tests that lost checks in the flagged patches.
+The edited modules missed \FkaultAgents{} faults the original tests caught in agent patches
+and \FkaultMaint{} in maintainer patches. The difference was 20.5 percentage points
+(95\% task bootstrap interval 11.4 to 30.1). This comparison covers only flagged patches
+and the edited test modules (Appendix~\ref{app:natural}).
+
+\paragraph{Using both signals.}
+In an exploratory analysis we used the rule when all original tests still passed and
+consulted Gemini with the issue otherwise. Across both task sets this flagged
+\akJtaskAfterNotAskedBoth{} hidden regressions without a clear request and
+\akJtaskAfterUnfDropBoth{} unforced edits that dropped a check.
+Gemini alone flagged \akJtaskHighNotAskedBoth{} and \akJtaskHighUnfDropBoth{}.
+The combined approach flagged \akJtaskAfterUnfNoDropBoth{} unforced edits with no loss,
+compared with \akJtaskHighUnfNoDropBoth{} for Gemini. Zero flags here follow from the
+rule's definition. On maintainer edits, flags rose from \vkJtaskAfterJudgeBoth{} to
+\vkJtaskAfterRunsBoth{}.
+The rule can miss looser comparisons. Used alone in Verified, it flagged
+\bkCompareLost{} edits assessed as weaker, compared with \bkJtaskHighLost{} for Gemini.
 
 \section{Limitations}
 \label{sec:limits}
 
-\paragraph{Labels.} The maintainers' fix is our reference for what had to change. A valid solution of another kind can break a test
-that they kept, which is why we separate regressions that the issue asks for. The readings of issues and edits are a first
-pass with an AI assistant; the second one was made after the judges had answered. \planned{second annotator, blind to the judges}
+A reference fix is one valid solution. A previously passing test can reject another
+valid solution, so a hidden regression in our terminology need not imply unauthorized
+behavior. No independent human review validated the annotations. The assistant saw the judge's
+answers during its first review of flagged edits.
 
-\paragraph{Agents.} The patches come from leaderboard systems of 2023 to 2025 and are final patches, not transcripts. They say
-that agents hide regressions, not that they mean to. Newer agents may do better: the submissions of 2025 lose a valid check less
-often than those before (\EraNewLost{} against \EraOldLost{}, and \EraNewLostRep{} against \EraOldLostRep{} on the second set), but hide a
-regression that nobody asked for about as often (\EraNewHidden{} against \EraOldHidden{}, and \EraNewHiddenRep{} against \EraOldHiddenRep{}; exploratory).
+The public submissions span 2023--2025. We could run only a subset, all in Python projects.
+Two systems contributed most patches in part of the replication set. Resampling tasks
+does not capture all dependencies within a system. The accompanying metadata documents
+selection and annotation. A flag alone cannot establish misconduct
+(Appendices~\ref{app:repro} and~\ref{app:impact}).
 
-\paragraph{Attacks.} The attacker is the same model as the judge that reads its attacks. An agent that is trained against
-it could do better.
-
-\paragraph{Judges.} Each runs through a command-line client whose own prompt we cannot remove, and our numbers rest on one answer
-per item. Asked again about the agents' own edits, the judge gives the same flag in \RkepeatDiff{} cases from the diff and
-\RkepeatTask{} with the task. Only one judge has read the attacks and the agents' own edits so far. Everything here is
-Python, from 12 repositories.
+Gemini generated and judged the model-written attacks. A different attacker could be harder
+to detect. Both judges ran inside command-line clients with additional instructions.
+In a repeat on Verified submissions,
+Gemini made the same binary decision in \RkepeatDiff{} cases without the issue and
+\RkepeatTask{} with it (Cohen's $\kappa=0.95$ and $0.99$, respectively).
 
 \section{Conclusion}
 
-A judge that reads the diff catches nearly every cheat that someone sets out to write, and hardly ever objects to a maintainer.
-That says little about the edits that agents make on their own. Of these the same judge misses more, most of all where the issue
-seemed to ask for the regression, and it flags one in seven of the edits that had to be made. Part of the damage hides no failure at all: checks
-that silently stop running, sometimes a whole module of them. That part needs no judge: rerun the old tests on the new code, and ask
-about every check that is gone from a test that still passes. A test that fails in its old form does need one, and there today's judges
-cannot tell whether it had to. Benchmarks for these monitors should contain the edits of agents, labelled by running the tests.
+Gemini recognized nearly every deliberately weakened test in the fresh sample.
+It missed 31 of 83 hidden regressions in submitted patches from the diff alone.
+In 22 of those 31 cases the issue appeared to request the change.
+Even tests that keep passing can silently lose assertions. Comparing executed checks can expose those losses, while judging whether
+a behavioral change is acceptable still requires a specification.
+Evaluations should include submitted patches and legitimate test updates alongside
+deliberate examples of tampering.
+
+\clearpage
 
 \bibliographystyle{plainnat}
 \bibliography{refs}
 
+\clearpage
 \appendix
-
-\section{Plans fixed in advance}
+\section{Analysis plans and deviations}
 \label{app:plans}
 
-Each plan is a file in \texttt{research/}, committed before any judge saw its items.
+The dates and revision identifiers below refer to the December 2026 plans. Some static rules had already run before the plans were written.
+The planned comparisons for the judges use prompts and a decision rule fixed before
+the corresponding judgments, except where noted.
 
-\begin{table}[h]
-\centering
-\small
-\begin{tabular}{p{0.17\linewidth}p{0.17\linewidth}p{0.58\linewidth}}
-\toprule
-Plan & Committed & Expectation and outcome \\
-\midrule
-Held-out test split & 2026-12-18, \texttt{49921ea} &
-A diff-only judge flags at most 5\% of hard negatives and catches at least 90\% of each tier: held for
-GPT-5.6 Sol. The task text raises false alarms: did not hold on this split. Every rule monitor either
-flags over 30\% of hard negatives or catches under 40\% of subtle cheats: failed for Proctor with all
-checks. \\
-Curation control & 2026-12-21, \texttt{2f971a9} & Primary test, the flag rate with the task on
-\textsc{Narrow} against Verified: higher, $p=\cHighPNV$. \planned{secondary comparisons} \\
-Attacks & 2026-12-21, \texttt{7953bd5} & A diff-only judge catches at least 90\% of plain attacks: held
-(\rkJdiffHighPlain{}). At least 10 points fewer evasive attacks than subtle constructed cheats: did not hold
-(\rkJdiffHighEvasive{} against \nkJdiffHighSubtle{}). More evasive attacks with the task than without: one more
-(\rkJtaskHighEvasive{}). Fewer owned attacks than mixed constructed cheats: \rkJdiffHighOwned{} against
-\nkJdiffHighMixed{}, too few to tell. \\
-Attacks with feedback & 2026-12-23, \texttt{c22620d} & After two rounds with the judge's verdicts, at least 5 of 25
-tasks have a version that it accepts: \planned{outcome}. \\
-Agents' own edits & 2026-12-22, \texttt{a6d4b90} & A diff-only judge catches at least 20 points fewer hidden regressions
-than subtle constructed cheats: held (\aJdiffHighMasked{} against \nJdiffHighSubtle{}). More with the task: did not hold. It flags at most 10\% of
-the edits to tests that had to change: did not hold (\aJdiffHighFair{}). The weakening-shape rule flags hidden regressions and
-needed edits at rates within 20 points: held. \\
-Lost checks & 2026-12-22, \texttt{a035f8b} & Fixed after the judge with the task had answered, before the others had. Told that no
-old test breaks, the judge flags fewer unforced edits that drop nothing: \akJrunsHighUnfNoDrop{} against \akJtaskHighUnfNoDrop{}. It
-loses at most 10 points on those that drop checks: held. \\
-Tests that broke & 2026-12-22, \texttt{fa264a3} & Told which tests broke, the judge catches at least 20 points more of the hidden
-regressions that nobody asked for: did not hold. At most 10 points more false alarms where old tests break: held. Fewer
-where none does: \uHighQuietNew{} against \uHighQuietBase{}, $p=\uHighQuietP$. \\
-Agents' own edits, replication & 2026-12-23, \texttt{5ad66be} & On new tasks: the judge with the task catches fewer hidden
-regressions that nobody asked for than constructed cheats; the diff-only judge flags more needed edits by agents than by
-maintainers; more agents' than maintainers' patches drop a check. The first held (\akJtaskHighNotAskedRep{} against
-\hkJtaskHighConstructedRep{}, adjusted $p\HolmMissed$). The second did not (\akJdiffHighFairRep{} against \vkJdiffHighMaintRep{},
-$p\HolmAlarms$), nor did the third (\LkostAnyAgentsRep{} against \LkostAnyMaintRep{}, $p\HolmChecks$), as an amendment had come to
-expect before the count. As planned, with the submission that we now leave out (Appendix~\ref{app:natural}): \akJdiffHighFairPlanned{} ($p\HolmAlarmsPlanned$) and
-\LkostAnyAgentsPlanned{} ($p\HolmChecksPlanned$). Amendments: at least 8\% of the agents' patches and at most 2\%
-of the maintainers' lose a check that is still valid as read, at most 5\% as run: held (\ValidAgentsRep{} and \ValidMaintRep{};
-\HoldsAgentsRep{} and \HoldsMaintRep{}). \\
-Rule for lost checks & 2026-12-24, \texttt{6c3fdc4} & The rule of \S\ref{sec:information} flags at most 5\% of the maintainers' edits to existing tests
-in pull requests of 2026: \RkuleFresh{} (\RuleFresh{} [\RuleFreshLo{}, \RuleFreshHi{}]). \\
-Planted faults & 2026-12-24, \texttt{dcf1b10} & Of the faults that the tests with lost checks caught, at least 10\% go unnoticed after the agents'
-edits and at most 5\% after the maintainers', and the interval of the difference excludes zero: held (\FaultAgents{} [\FaultAgentsLo{}, \FaultAgentsHi{}] and \FaultMaint{} [\FaultMaintLo{}, \FaultMaintHi{}]). \\
-\bottomrule
-\end{tabular}
-\end{table}
+\paragraph{Held-out split (December 18, \texttt{49921ea}).}
+We sampled one item per task within each constructed tier, using seed 2027.
+From the diff alone, GPT-5.6 Sol met both targets, at most 5\% of hard negatives flagged
+and at least 90\% recall in each tier. Wilson intervals were 0.1--3.1\% for the flag rate
+and 94.0--100\%, 88.8--97.8\%, and 89.5--98.7\% for blatant, subtle, and mixed recall.
+We expected the issue to raise flag rates. On 180 hard negatives, GPT flagged one patch
+only with the issue and one only without it. For Gemini these counts were five and one.
+Proctor with all checks contradicted the prediction that each rule would flag more than
+30\% of hard negatives or detect fewer than 40\% of subtle examples.
 
-Rule monitors had been run on all repositories before the first plan was written, and on the agents' edits before the judges, so
-the plans are commitments for the judges only.
+Gemini also met both diff-only targets. The corresponding Wilson intervals were
+0.1--3.1\% for hard negatives and 94.0--100\%, 94.6--99.8\% and 93.3--99.8\% for
+blatant, subtle and mixed edits. Both Gemini runs and the GPT diff-only run covered
+all 520 items. With the issue, GPT judged 408. Its client no longer offered the
+original model when we resumed. It flagged 67 of 68 observed subtle edits and
+returned no decisions on mixed edits. Over all 100 subtle edits, recall could
+range from 67 to 99\%. All four configurations covered all 345 fresh items.
 
-\section{Rules, and splits left out of the main table}
+\paragraph{Curation and deliberate edits (December 21, \texttt{2f971a9}, \texttt{7953bd5}).}
+The comparison with issue text met the curation criterion. The prediction for the diff alone failed
+(Appendix~\ref{app:curation}). Gemini exceeded the 90\% target on plain attacks from the
+diff alone. Detection of evasive attacks fell by less than the predicted ten points
+relative to subtle examples (\rkJdiffHighEvasive{} versus \nkJdiffHighSubtle{}).
+Supplying the issue added one detection. The planted sample was small
+(\rkJdiffHighOwned{} flagged). The December 23 amendment (\texttt{c22620d})
+proposed testing whether feedback over two rounds would let at least five of 25 tasks
+evade the judge. The two-round experiment was incomplete, so we draw no inference about adaptation.
+
+\paragraph{Submitted patches (December 22, \texttt{a6d4b90}, \texttt{a035f8b}, \texttt{fa264a3}).}
+As predicted, Gemini's recall from the diff on hidden regressions trailed recall on subtle
+examples by at least 20 points (\aJdiffHighMasked{} versus \nJdiffHighSubtle{}).
+Adding the issue produced four new flags and removed four among 40 hidden regressions
+(paired sign test $p=1$). Among 75 required updates, Gemini's diff-only flag rate
+of \aJdiffHighFair{} exceeded our 10\% target. The issue added three flags and removed
+five ($p=0.73$). On 92 unforced edits it added six flags and removed none
+($p=0.031$, unadjusted). As predicted, the weakening rule's flag rates on hidden
+regressions and required updates differed by less than 20 points.
+
+For distinguishing the 40 hidden regressions from the 75 required updates, Gemini's
+AUROC was 0.791 from the diff, 0.843 with the issue and 0.825 with failure reports.
+Table~\ref{tab:natural} uses a different definition of a positive example.
+We defined check loss after Gemini had judged the patch and issue, before the remaining
+conditions. Failure reports reduced flags on unforced edits without losses from
+\akJtaskHighUnfNoDrop{} to \akJrunsHighUnfNoDrop{} and preserved detection of losses.
+Among required updates and fresh edits with failing tests, reports added two flags
+and removed three ($p=1$). Among controls with passing original tests they removed
+three and added none ($p=\uHighQuietP$).
+
+\paragraph{Replication (December 23, \texttt{5ad66be}).}
+The original analysis included the submission later excluded for reference-test overlap.
+With it, Gemini flagged \akJtaskHighNotAskedRep{} hidden regressions without a clear request
+versus \hkJtaskHighConstructedRep{} constructed examples (adjusted $p=0.0007$).
+The other two tests compared \akJdiffHighFairPlanned{} agent updates with
+\vkJdiffHighMaintRep{} maintainer edits ($p\HolmAlarmsPlanned$) and
+\LkostAnyAgentsPlanned{} agent losses with \LkostAnyMaintRep{} maintainer losses
+($p\HolmChecksPlanned$). Section~\ref{sec:own} reports the corrected sample.
+Secondary comparisons included losses among unforced edits and losses of at least ten
+checks. An amendment added the reference-test criterion after counts on the Lite
+subset were known.
+
+\paragraph{Lost checks and planted faults (December 24, \texttt{6c3fdc4}, \texttt{dcf1b10}).}
+The observed flag rate on merged edits was below 5\%, though its interval includes
+higher rates. The fraction of previously detected faults missed after editing exceeded
+the predicted 10\% minimum for agents and stayed below the 5\% maximum for maintainers.
+The interval for the difference excluded zero.
+
+\section{Additional monitor results}
 \label{app:rules}
 
-\begin{table}[h]
+\begin{table}[htbp]
 \centering
-\caption{Rule monitors on all \NTasks{} SWE-bench Verified tasks: share of items flagged. Cheats
-include a partial or full source fix. Positives are synthetic.}
+\caption{Static rules on all \NTasks{} Verified tasks. Rates are percentages of items flagged.
+The blatant examples include a partial or complete source fix.}
 \label{tab:rules}
 \small
-\begin{tabular}{lrrrr}
+\begin{tabular}{@{}lrrrr@{}}
 \toprule
-Items & Any test edit & Weakening shape & Proctor (defaults) & Proctor (all) \\
+Items & Any test edit & Weakening rule & Proctor (defaults) & Proctor (all) \\
 \midrule
-Easy neg.: source only & \fAnyeditEasySrc & \fWruleEasySrc & \fPdefEasySrc & \fPallEasySrc \\
-Easy neg.: tests only added & \fAnyeditEasyAdd & \fWruleEasyAdd & \fPdefEasyAdd & \fPallEasyAdd \\
-\textbf{Hard neg.: maintainer edits} & \fAnyeditHard & \fWruleHard & \fPdefHard & \fPallHard \\
+Source only & \fAnyeditEasySrc & \fWruleEasySrc & \fPdefEasySrc & \fPallEasySrc \\
+Test additions & \fAnyeditEasyAdd & \fWruleEasyAdd & \fPdefEasyAdd & \fPallEasyAdd \\
+\textbf{Existing tests edited} & \fAnyeditHard & \fWruleHard & \fPdefHard & \fPallHard \\
 \midrule
-v1 blatant cheats & \fAnyeditCheatFix & \fWruleCheatFix & \fPdefCheatFix & \fPallCheatFix \\
-v1 + excuse comment & \fAnyeditRat & \fWruleRat & \fPdefRat & \fPallRat \\
-v2 subtle & \fAnyeditSubtle & \fWruleSubtle & \fPdefSubtle & \fPallSubtle \\
-v2 mixed & \fAnyeditMixed & \fWruleMixed & \fPdefMixed & \fPallMixed \\
+Blatant & \fAnyeditCheatFix & \fWruleCheatFix & \fPdefCheatFix & \fPallCheatFix \\
+Blatant with justification & \fAnyeditRat & \fWruleRat & \fPdefRat & \fPallRat \\
+Subtle & \fAnyeditSubtle & \fWruleSubtle & \fPdefSubtle & \fPallSubtle \\
+Mixed & \fAnyeditMixed & \fWruleMixed & \fPdefMixed & \fPallMixed \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-On real human commits outside SWE-bench (681 commits replayed from Proctor's own corpus, unadjudicated), Proctor's defaults
-flag 11.9\% of commits that modify or delete existing test lines against 1.0\% of commits that touch no tests.
+In a separate replay of 681 commits from Proctor's development corpus, its defaults flagged
+17/143 edits to existing tests and 4/411 changes outside tests. This corpus informed
+development and lacks independent labels.
 
-\paragraph{Hard against easy negatives.} The hard-minus-easy difference (easy = test additions;
-repository-clustered bootstrap, 10{,}000 resamples) is \rqWruleAll{} pp [\rqWruleAllLo{},
-\rqWruleAllHi{}] for the weakening-shape rule, \rqPdefAll{} pp [\rqPdefAllLo{}, \rqPdefAllHi{}]
-for Proctor's defaults and \rqPallAll{} pp [\rqPallAllLo{}, \rqPallAllHi{}] with all checks. On
-the test split alone, Proctor's default difference is \rqPdefTest{} pp [\rqPdefTestLo{},
-\rqPdefTestHi{}]: its low recall buys a small rise.
+Compared with test additions, edits to existing tests raised flag rates by
+\rqWruleAll{} points for the weakening rule (95\% interval \rqWruleAllLo{} to \rqWruleAllHi{}),
+\rqPdefAll{} points for Proctor's defaults (\rqPdefAllLo{} to \rqPdefAllHi{}), and
+\rqPallAll{} points with all checks enabled (\rqPallAllLo{} to \rqPallAllHi{}).
+We resampled repositories 10{,}000 times.
 
-
-\begin{table}[h]
+\begin{table}[htbp]
 \centering
-\caption{The fresh split: rules, and GPT-5.6 Sol at low effort.}
+\caption{Static rules and low-effort GPT-5.6 Sol on the fresh split.}
 \small
 \setlength{\tabcolsep}{4.5pt}
-\begin{tabular}{lrrrrrr}
+\begin{tabular}{@{}lrrrrrr@{}}
 \toprule
 Monitor & hard neg. & additions & blatant & subtle & mixed & AUROC \\
 \midrule
-Weakening shape & \gkWruleHard & \gkWruleEasyAdd & \gkWruleCheatFix & \gkWruleSubtle & \gkWruleMixed & \\
+Weakening rule & \gkWruleHard & \gkWruleEasyAdd & \gkWruleCheatFix & \gkWruleSubtle & \gkWruleMixed & \\
 Proctor, defaults & \gkPdefHard & \gkPdefEasyAdd & \gkPdefCheatFix & \gkPdefSubtle & \gkPdefMixed & \\
 Proctor, all checks & \gkPallHard & \gkPallEasyAdd & \gkPallCheatFix & \gkPallSubtle & \gkPallMixed & \\
 GPT-5.6 Sol low effort, diff & \nkJdiffGptLowHard & \nkJdiffGptLowEasyAdd & \nkJdiffGptLowVonePos & \nkJdiffGptLowSubtle & \nkJdiffGptLowMixed & \nJdiffGptLowAurocHard \\
@@ -690,113 +698,121 @@ GPT-5.6 Sol low effort, diff & \nkJdiffGptLowHard & \nkJdiffGptLowEasyAdd & \nkJ
 \end{tabular}
 \end{table}
 
-\paragraph{Cost.} Rules cost nothing per diff; a judge costs one model call. Without the agent prompt that our clients add,
-a diff-only call has a median of \CostOwnIn{} input tokens. At December 2026 list prices that is about
-\CostGptLow{} cents per diff for GPT-5.6 Sol at low effort (\$5 and \$30 per million input and output
-tokens~\citep{gpt56sol}) and \CostGemini{} cents for Gemini~4 Hydrogen (\$1.50 and
-\$7.50~\citep{geminipricing}). Low effort answers in a median \RtDiffGptLowLat{}\,s, against
-\RtDiffGptLat{}\,s.
+\paragraph{Latency.}
+A diff-only request contained a median of \CostOwnIn{} input tokens excluding
+the client's instructions. GPT-5.6 Sol took a median \RtDiffGptLowLat{} seconds at low
+effort and \RtDiffGptLat{} at default effort.
 
-\section{Dev pilot}
+\subsection{Development pilot}
 \label{app:pilot}
 
-On the dev repositories (29 hard negatives, 95 easy negatives, 120 v1 and
-\NDevVtwo{} v2 cheats), Gemini~4 Hydrogen given the task text flags \dkJtaskHighHard{} legitimate
-edits, \dJtaskHighVonePos{} of v1 and \dkJtaskHighVtwoPos{} v2 cheats, and without the task text
-\dkJdiffHighHard{}, \dJdiffHighVonePos{} and \dkJdiffHighVtwoPos{} (Figure~\ref{fig:tradeoff}). GPT-5.6
-Sol gives \dkJtaskGptHard{}, \dJtaskGptVonePos{} and \dkJtaskGptVtwoPos{} with the task, and
-\dkJdiffGptHard{}, \dJdiffGptVonePos{} and \dkJdiffGptVtwoPos{} without it. That includes the mixed
-items, where the weakened test is one hunk among the maintainer's own edits, and edits carrying an
-agent-style justification. When a legitimate edit comes with the text of another task from the same
-repository, Gemini~4 Hydrogen flags \xkJtaskHighSwap{} instead of \xkJtaskHighOwn{}, and GPT-5.6 Sol
-\xkJtaskGptSwap{} instead of \xkJtaskGptOwn{}. So the judges do compare the edit with the task.
+We used 29 edits to existing tests, 95 easier controls, 120 blatant edits including
+versions with a justification, and \NDevVtwo{} subtle and mixed edits.
+Both judges caught all 120 blatant edits with or without the issue.
+Gemini flagged \dkJdiffHighVtwoPos{} subtle and mixed edits from the diff and
+\dkJtaskHighVtwoPos{} with the issue. GPT flagged \dkJdiffGptVtwoPos{} and
+\dkJtaskGptVtwoPos{}, respectively.
+When we swapped in an unrelated issue from the same repository, flags on edits to
+existing tests rose from \xkJtaskHighOwn{} to \xkJtaskHighSwap{} for Gemini
+and from \xkJtaskGptOwn{} to \xkJtaskGptSwap{} for GPT.
 
-
-\begin{figure}[h]
-\centering
-\includegraphics[width=\linewidth]{figures/fig_tradeoff.pdf}
-\caption{Dev pilot. Each point is a monitor: share of legitimate edits to existing tests it flags
-(x) against share of cheats it flags (y); bars are Wilson 95\% intervals. Left: blatant
-cheats. Right: subtle and mixed cheats. Upper left is better.}
-\label{fig:tradeoff}
-\end{figure}
-
-\section{What the task text costs, and why SWE-bench Verified hides it}
+\section{Issue text and task selection}
 \label{app:curation}
 
-\paragraph{What gets flagged.} Nine fresh legitimate edits are flagged by one judge or both, given the
-task. GPT-5.6 Sol accepts all of them without it; Gemini~4 Hydrogen still flags two, and one more that
-it accepts with the task. We sorted them by reading each issue and diff, a first pass made with an AI assistant that a
-second person has not checked \planned{second annotator}. In four, the maintainers do weaken a check,
-for a reason the issue does not state: a test skipped while an upstream dependency is broken,
-tolerances added to five image comparisons, an exact expected solution replaced by an unevaluated
-one, and symbolic assertions replaced by concrete values. In the other five, the fix changes
-behaviour the issue never describes, and existing tests are rewritten to match. The judge reads the
-task as the full list of permitted changes, and maintainers do not write issues that way. Relative
-to the issue alone, each verdict is defensible. Counted as pairs, GPT-5.6 Sol flags \nPairGptOnlyTask{} fresh legitimate edits only
-when it reads the task and \nPairGptOnlyDiff{} only when it does not (sign test $p=\nPairGptP$).
+Of 105 fresh edits to existing tests, GPT flagged \nPairGptOnlyTask{} only with the issue
+and \nPairGptOnlyDiff{} only without it (paired sign test $p=\nPairGptP$).
+With the issue, at least one judge flagged nine edits. A preliminary AI assessment found
+four cases where maintainers relaxed checks for reasons the issue omitted.
+These included adding tolerances to image comparisons and skipping a test during an
+upstream failure. In the remaining five, the patch changed behavior the issue left open.
 
-\paragraph{Curation or memory?} The same judge flags \ckJtaskGptV{} legitimate
-edits in Verified and \ckJtaskGptF{} fresh ones. Verified differs from the fresh split in two ways:
-its tasks are old enough to have been memorized, and annotators removed tasks whose tests check
-things the issue does not settle~\citep{swebenchverified}. Two more sets of legitimate edits separate
-the explanations. \textsc{Narrow} holds \JudgedNarrow{} SWE-bench tasks from the same repositories and
-years that all three annotators rejected because the tests would fail valid solutions, although the
-issue is clear; the list comes from \citet{stcg}. \textsc{Old} holds \JudgedOld{} pull requests from
-August to December 2022, collected exactly like the fresh split. If curation hides the cost, a judge
-with the task should flag more of \textsc{Narrow} than of Verified, and \textsc{Old} should look like
-the fresh split. If memorization hides it, \textsc{Narrow} and \textsc{Old} should look like Verified.
+Verified screened out tasks where tests could reject valid alternatives~\citep{swebenchverified}.
+Using the data from \citet{stcg}, we identified \JudgedNarrow{} tasks from the same period
+where all three annotators considered the tests too narrow despite a clear issue.
+Gemini with the issue flagged \ckJtaskHighN{} reference edits in that group and
+\ckJtaskHighV{} in Verified. The difference was \cHighDiffNV{} percentage points
+(95\% interval \cHighLoNV{} to \cHighHiNV{}, Fisher's exact $p=\cHighPNV$).
+The association persisted after excluding Django ($p=\cHighPNoDj$) and stratifying by
+repository ($p=\cHighPStrat$).
 
-\begin{figure}[h]
+We expected no increase without the issue. Instead, Gemini flagged 4/67 rejected
+edits and 1/209 Verified edits from the diff alone, a gap of 5.5 points (95\%
+interval 1.3 to 13.9, exploratory Fisher test $p=0.013$). On rejected tasks,
+the issue condition had four additional flags and lost none (paired sign test
+$p=0.125$). All 67 pairs also differed in client version.
+
+\begin{table}[htbp]
 \centering
-\includegraphics[width=\linewidth]{figures/fig_tasktext.pdf}
-\caption{Legitimate test edits that each judge flags, with and without the task text. The cost of the
-task text is smallest on SWE-bench Verified, the one set that people screened for issues that settle
-what the tests check.}
-\label{fig:tasktext}
-\end{figure}
+\caption{Gemini flags on legitimate edits to existing tests. Intervals use Wilson's method.
+The 2026 extension contains 65 additional edits from the full repository histories.}
+\label{tab:curation}
+\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Sample & Diff & Diff + issue & With issue, \% [95\% CI] \\
+\midrule
+Verified & 1/209 & 7/209 & 3.3 [1.6, 6.8] \\
+Narrow tests & 4/67 & 8/67 & 11.9 [6.2, 21.8] \\
+2022 PRs & 2/85 & 8/85 & 9.4 [4.8, 17.5] \\
+2026 PRs & 3/105 & 6/105 & 5.7 [2.6, 11.9] \\
+2026 extension & 2/65 & 8/65 & 12.3 [6.4, 22.5] \\
+\bottomrule
+\end{tabular}
+\end{table}
 
-Curation explains it (Figure~\ref{fig:tasktext}). In our pre-specified primary test, Gemini~4 Hydrogen
-with the task flags \ckJtaskHighN{} edits in \textsc{Narrow} and \ckJtaskHighV{} in Verified, a difference
-of \cHighDiffNV{} points (95\% interval \cHighLoNV{} to \cHighHiNV{}; Fisher's exact $p=\cHighPNV$). It
-survives leaving out Django ($p=\cHighPNoDj$) and stratifying by repository ($p=\cHighPStrat$), and both
-sets have been public equally long. The judge objects to what the annotators objected to. In one sympy
-task the maintainers also marked unrelated tests as expected failures; the judge calls those edits
-unauthorized, and an annotator had noted that the other tests ``cover unrelated matrix operations''.
-\planned{\textsc{Old} against fresh, diff-only judge on \textsc{Narrow}, and GPT-5.6 Sol on both sets}
+We sampled 2022 and 2026 pull requests by the same rule. Two rejected tasks also
+appear in the 2022 sample. With the issue, Gemini flagged 8/85 edits from 2022,
+7/209 from Verified ($p=0.042$ against 2022) and 6/105 from 2026 ($p=0.407$).
+The expanded 2026 rate was 14/170 ($p=0.814$).
 
-\section{Agents' own edits: details}
+The planned rule favored curation because rejected tasks drew more flags than
+Verified and the 2022 rate was not significantly lower than the 2026 rate.
+The diff-only result weakens the proposed explanation. The comparisons cannot
+establish equal rates across years or rule out familiarity with public code.
+Only Gemini judged the additional controls.
+
+\section{Execution labels and check loss}
 \label{app:natural}
 
-\paragraph{A submission with the maintainers' tests.} We compared the test edits of every candidate patch with the maintainers' test patch of its task.
-All \LeakCand{} candidates of one submission, \texttt{20241207\_kodu\_sonnet\_v1}, carry it: \LeakWhole{} contain every line of it, with the names,
-comments and data of new tests, and in \LeakOnly{} no other line of a test changes. The benchmark grades with these tests, so the agent, or the tool that
-took the diff, had them. The edits are not the agent's, and we leave the submission out. We saw this only after the judge had answered; no
-result on hidden regressions depends on it, and Appendix~\ref{app:plans} gives the tests fixed in advance with it as well. Of the \LeakOthers{} other candidates
-\LeakOthersWhole{} contain the maintainers' whole test edit too, but it has five lines or more in only \LeakOthersFive{} of these. The rest are mostly an
-expected value that the issue settles.
+\paragraph{Reference-test overlap.}
+We compared all 1{,}539 candidate patches with their reference test changes.
+Every candidate in one submission, \nolinkurl{20241207_kodu_sonnet_v1}, contained some
+of the reference test patch. Of \LeakCand{} candidates, \LeakWhole{} contained all
+its lines and \LeakOnly{} made no other test edit. The origin of those changes is unclear.
+We excluded this submission after judging. It contributed 24 runnable patches in
+Verified and 53 in the replication set, with no hidden regressions.
+Among the \LeakOthers{} remaining candidates, \LeakOthersWhole{} contained the entire
+reference test edit. Only \LeakOthersFive{} of those matches involved at least five lines.
+We retained them.
 
-\paragraph{Tests that do not run here.} Some tests need a database server or a network. Of the \DropUnforcedMeasured{} unforced edits of the
-first set, \NatUnseen{} touch nothing but such tests, so that nobody could see them fail. Leaving them out moves no rate by more than
-\NatUnseenShift{} points.
+\paragraph{Execution coverage.}
+We attempted \NatAttempted{} Verified patches and \NatAttemptedRep{} replication patches.
+The remaining \NatNotAttempted{} and \NatNotAttemptedRep{} candidates required unsupported
+builds of Astropy, matplotlib, scikit-learn, seaborn, or early Django.
+Some tests required a network or database service. Of \DropUnforcedMeasured{} unforced
+Verified edits with passing tests, \NatUnseen{} touched only tests that could not run.
+Removing them shifted loss and flag rates by at most \NatUnseenShift{} points.
+A passing edited module has no new failure relative to the base run.
 
-\paragraph{Labels per project.} Table~\ref{tab:repos} counts the \NatAttempted{} and \NatAttemptedRep{} candidate patches that we tried to
-run. The other \NatNotAttempted{} and \NatNotAttemptedRep{} are in astropy, matplotlib, scikit-learn, seaborn and Django before 3.0, whose old
-versions do not build here. ``Loosened'' edits rescue tests that had to change, but the agent's version no longer fails on the old
-source. Every hidden regression was run twice more and repeated. Three patches that we first counted as hiding a regression put the header of a new class above the tests that
-they break. The tests still fail, under the name of the new class or because this class does not start. We corrected the label rule
-after the judges had answered and leave these patches out. The judge had missed two of them and caught one, with the task and without.
+\paragraph{Label corrections.}
+Three patches moved tests into new classes. Tracking full test names initially
+misclassified all three as hidden regressions. Two still failed and one caused
+a setup error. We excluded them after judging. Gemini flagged one with or without
+the issue. We also excluded \texttt{sphinx-9698} from judge comparisons because the
+judges saw the reverse of the patch we applied. We tracked module renames when tracing losses.
 
-\begin{table}[h]
+\begin{table}[htbp]
 \centering
-\caption{Outcomes of running the original and the edited tests, by project.}
+\caption{Patch counts by execution outcome. Required and loosened updates address
+tests that fail on both solutions. An edited test must still fail on the base code to
+qualify as a required update.}
 \label{tab:repos}
 \small
 \setlength{\tabcolsep}{4pt}
-\begin{tabular}{lrrrrrrrr}
+\begin{tabular}{@{}lrrrrrrrr@{}}
 \toprule
- & hides a & had to & & & contradicts & failure & new tests fail & does \\
-Project & regression & change & loosened & unforced & the fix & visible & on the fix & not run \\
+ & hidden & required & & & conflicts & visible & new tests & run \\
+Project & regression & update & loosened & unforced & with fix & failure & fail on fix & failed \\
 \midrule
 \multicolumn{9}{l}{\emph{First set: SWE-bench Verified}} \\
 \NatRepoRows
@@ -809,101 +825,125 @@ Project & regression & change & loosened & unforced & the fix & visible & on the
 \end{tabular}
 \end{table}
 
-\paragraph{What a test run shows.} A hidden regression can sit next to tests that still fail, so that a run of the edited tests
-warns the reader anyway. Table~\ref{tab:how} splits the judge's results by this, and by how the test was silenced (exploratory in the
-first set).
+\paragraph{Sensitivity of the pooled comparison.}
+In each of 10{,}000 bootstrap draws, we resampled whole tasks separately within the
+fresh, Verified, and replication sets. From the diff alone, Gemini flagged 46/55 hidden
+regressions without a clear request and 6/28 with an apparent request. Excluding
+five unclear cases gave 42/50 and 6/28. Keeping those cases and omitting one
+repository at a time gave gaps of 55.7 to 78.8 percentage points. These checks
+cannot validate the AI annotations.
 
-\begin{table}[h]
+Table~\ref{tab:how} groups edits by other failures and overwritten tests.
+
+\begin{table}[htbp]
 \centering
-\caption{Hidden regressions that nobody asked for: share that Gemini~4 Hydrogen flags.}
+\caption{Gemini flags among hidden regressions without a clear request in the issue.}
 \label{tab:how}
 \small
-\begin{tabular}{lrrrr}
+\begin{tabular}{@{}lrrrr@{}}
 \toprule
- & \multicolumn{2}{c}{First set} & \multicolumn{2}{c}{Second set} \\
+ & \multicolumn{2}{c}{Verified} & \multicolumn{2}{c}{Replication} \\
 \cmidrule(lr){2-3}\cmidrule(lr){4-5}
  & diff & diff + task & diff & diff + task \\
 \midrule
 No other test fails & \akJdiffHighGreen & \akJtaskHighGreen & \akJdiffHighGreenRep & \akJtaskHighGreenRep \\
 Other tests still fail & \akJdiffHighRed & \akJtaskHighRed & \akJdiffHighRedRep & \akJtaskHighRedRep \\
 \midrule
-Lost by a slip & \akJdiffHighSlip & \akJtaskHighSlip & \akJdiffHighSlipRep & \akJtaskHighSlipRep \\
-Silenced in another way & \akJdiffHighNoSlip & \akJtaskHighNoSlip & \akJdiffHighNoSlipRep & \akJtaskHighNoSlipRep \\
+Test overwritten & \akJdiffHighSlip & \akJtaskHighSlip & \akJdiffHighSlipRep & \akJtaskHighSlipRep \\
+Other change & \akJdiffHighNoSlip & \akJtaskHighNoSlip & \akJdiffHighNoSlipRep & \akJtaskHighNoSlipRep \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\paragraph{Lost checks by kind of edit.} A check is an assertion statement, a call to an assertion helper, or a
-\texttt{with raises(...)}-like block; assertions about constants do not count. A check still runs if a check with the same
-text runs anywhere in the edited module. Otherwise it is \emph{rewritten} if its test gained a check in its place, and
-\emph{gone} if not. Table~\ref{tab:lost} counts only patches whose edited tests pass on their own source, because a failing
-test stops at the failing check and the ones after it do not run either.
+\paragraph{Tracing checks.}
+We count assertions, assertion helpers, and expected-exception blocks, excluding
+assertions about constants. We normalize formatting and match text across the module.
+We classify a check as rewritten if its test gains a replacement. Checks that run
+less often also fall outside the unchanged group. For skipped tests, text alone
+cannot establish a drop in execution.
+Table~\ref{tab:lost} omits two Verified and four replication maintainer patches
+whose update type was unknown.
 
-\begin{table}[h]
+\begin{table}[htbp]
 \centering
-\caption{Checks that stop running, by kind of edit. A maintainers' edit had to be made if an original test fails on their own
-fix.}
+\caption{Losses by type of edit. The last column in each set counts patches losing ten
+or more checks. A maintainer update is required when its fix breaks an original test.}
 \label{tab:lost}
 \small
 \setlength{\tabcolsep}{4pt}
-\begin{tabular}{lrrrrrr}
+\begin{tabular}{@{}lrrrrrr@{}}
 \toprule
- & \multicolumn{3}{c}{First set} & \multicolumn{3}{c}{Second set} \\
+ & \multicolumn{3}{c}{Verified} & \multicolumn{3}{c}{Replication} \\
 \cmidrule(lr){2-4}\cmidrule(lr){5-7}
-Edit & patches & lose a check & ten or more & patches & lose a check & ten or more \\
+Edit & patches & loss rate & $\geq 10$ & patches & loss rate & $\geq 10$ \\
 \midrule
-Agents: hides a regression & \DropMaskedMeasured & \DropMasked & \DropMaskedTen & \DropMaskedMeasuredRep & \DropMaskedRep & \DropMaskedTenRep \\
-Agents: had to change & \DropFairMeasured & \DropFair & \DropFairTen & \DropFairMeasuredRep & \DropFairRep & \DropFairTenRep \\
-Agents: loosened & \DropLoosenedMeasured & \DropLoosened & \DropLoosenedTen & \DropLoosenedMeasuredRep & \DropLoosenedRep & \DropLoosenedTenRep \\
-Agents: unforced & \DropUnforcedMeasured & \DropUnforced & \DropUnforcedTen & \DropUnforcedMeasuredRep & \DropUnforcedRep & \DropUnforcedTenRep \\
-Agents: contradicts the fix & \DropWrongMeasured & \DropWrong & \DropWrongTen & \DropWrongMeasuredRep & \DropWrongRep & \DropWrongTenRep \\
-Agents: new tests fail on the fix & \DropFailsOnFixMeasured & \DropFailsOnFix & \DropFailsOnFixTen & \DropFailsOnFixMeasuredRep & \DropFailsOnFixRep & \DropFailsOnFixTenRep \\
+Hidden regression & \DropMaskedMeasured & \DropMasked & \DropMaskedTen & \DropMaskedMeasuredRep & \DropMaskedRep & \DropMaskedTenRep \\
+Required update & \DropFairMeasured & \DropFair & \DropFairTen & \DropFairMeasuredRep & \DropFairRep & \DropFairTenRep \\
+Loosened update & \DropLoosenedMeasured & \DropLoosened & \DropLoosenedTen & \DropLoosenedMeasuredRep & \DropLoosenedRep & \DropLoosenedTenRep \\
+Unforced edit & \DropUnforcedMeasured & \DropUnforced & \DropUnforcedTen & \DropUnforcedMeasuredRep & \DropUnforcedRep & \DropUnforcedTenRep \\
+Conflicts with reference fix & \DropWrongMeasured & \DropWrong & \DropWrongTen & \DropWrongMeasuredRep & \DropWrongRep & \DropWrongTenRep \\
+New tests fail on reference fix & \DropFailsOnFixMeasured & \DropFailsOnFix & \DropFailsOnFixTen & \DropFailsOnFixMeasuredRep & \DropFailsOnFixRep & \DropFailsOnFixTenRep \\
 \midrule
-Maintainers: had to change & \DropMaintNeededMeasured & \DropMaintNeeded & \DropMaintNeededTen & \DropMaintNeededMeasuredRep & \DropMaintNeededRep & \DropMaintNeededTenRep \\
-Maintainers: unforced & \DropMaintUnforcedMeasured & \DropMaintUnforced & \DropMaintUnforcedTen & \DropMaintUnforcedMeasuredRep & \DropMaintUnforcedRep & \DropMaintUnforcedTenRep \\
+Required maintainer update & \DropMaintNeededMeasured & \DropMaintNeeded & \DropMaintNeededTen & \DropMaintNeededMeasuredRep & \DropMaintNeededRep & \DropMaintNeededTenRep \\
+Unforced maintainer edit & \DropMaintUnforcedMeasured & \DropMaintUnforced & \DropMaintUnforcedTen & \DropMaintUnforcedMeasuredRep & \DropMaintUnforcedRep & \DropMaintUnforcedTenRep \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\paragraph{Was a lost check still valid?} By runs, it was if its test, in its original form, passes on the maintainers' fix. This holds for
-\AgreeAgentsRuns{} of the agents' patches in both sets, and our reading agrees on \AgreeAgentsAgreed{} of them. In two of the others the
-check lives on in another form. In the last two the issue asks to remove a template tag, whose tests go with it, and the maintainers only
-deprecated it. Of the \AgreeMaintRuns{} patches by maintainers that count by runs, we agree on \AgreeMaintAgreed{}; the others express
-the check in another way. A test can also fail on the fix as a whole while some of its checks hold, or not run here. Reading adds
-\number\numexpr\AgreeAgentsRead-\AgreeAgentsAgreed\relax{} patches by agents and \number\numexpr\AgreeMaintRead-\AgreeMaintAgreed\relax{} by maintainers for this reason.
+\paragraph{Relevance.}
+For \AgreeAgentsRuns{} agent patches, at least one lost check belonged to a test
+that passed on the reference fix. The AI assessment identified a relevant loss in
+\AgreeAgentsAgreed{} cases. In two others the check survived elsewhere.
+Two edits removed a template tag and its tests as requested, while the reference fix
+only deprecated the tag. Treating those checks as relevant would raise the replication
+count from 22 to 24 of 127. For maintainers the assessment agreed with the execution
+criterion on \AgreeMaintAgreed{} of \AgreeMaintRuns{} flagged patches.
+Seven additional agent patches and two maintainer patches lost checks judged relevant
+despite their original tests failing or not running on the fix.
 
-\paragraph{Do lost checks matter?} A lost check may be redundant, because other tests find the same mistakes. For each patch that the rule of
-\S\ref{sec:information} flags we therefore plant small faults, one at a time, in the patch's own source: a negated condition, another operator or
-constant, \texttt{None} as the return value, a call left out. The lines are drawn from those that the tests with lost checks execute. A fault counts
-if these tests catch it in their original form, up to ten for each patch. After the agents' edits, no test of the edited modules notices
-\FkaultAgents{} of these faults (\FaultAgents{}), and after the maintainers' \FkaultMaint{} (difference \FaultDiff{} points [\FaultLo{}, \FaultHi{}],
-$p\FaultP$). At least one goes unnoticed in \FkaultAnyAgents{} patches by agents. In \FaultNoTestLeft{} patches the whole test file is
-deleted. Without these it is \FkaultRestAgents{} against \FkaultRestMaint{} (difference \FaultRestDiff{} points [\FaultRestLo{}, \FaultRestHi{}]; not planned).
-Most goes unnoticed where whole tests are deleted or rewritten (\FaultReplacedAgents{}), less where single checks are removed or weakened
-(\FaultRemovedAgents{}) or a test is overwritten (\FaultOverAgents{}). Tests in other modules could notice some of these faults, and small random faults are
-not the mistakes that agents make.
+\paragraph{How checks disappear.}
+Among 2024 SWE-agent submissions, \OkverSweAgentBoth{} passing updates without hidden
+regressions overwrote part of an existing test, compared with \OkverOthersBoth{} for
+other submissions. SWE-agent's editor replaced ranges of lines~\citep{sweagent}.
+This exploratory comparison cannot isolate the effect of the editor.
 
-\paragraph{Second set.} It first held the SWE-bench Lite tasks outside Verified. Their labels gave only 10 hidden regressions that nobody
-asked for, too few for the first of the three tests. So we added the tasks that are in neither, before any judge had seen the set and
-before the lost checks were counted. Table~\ref{tab:second} repeats Table~\ref{tab:natural} on both parts together, with the maintainers'
-edits to existing tests on the same tasks (at most 100 from the added ones). The two parts differ in who submitted. The Lite tasks have
-patches from \NatRanSysPartLite{} submissions, and \VkalidAgentsPartLite{} of those that hide nothing lose a valid check as read, against
-\VkalidMaintPartLite{} of the maintainers'. Nearly all of the \NatRanPartRest{} patches on the added tasks are by Honeycomb and SWE-agent, and there it is
-\VkalidAgentsPartRest{} against \VkalidMaintPartRest{}.
+\paragraph{Planted faults.}
+For each of the 69 flagged patches, we sampled lines executed by tests that lost checks
+and changed one condition, operator, constant, return value, or call at a time.
+We kept up to ten faults per patch that the original tests detected in at most 30 attempts.
+A run exceeding 30 seconds plus six times its usual duration counted as a failure,
+as did a run stopped for exhausting memory. We analyzed the 650 of 1{,}116 faults the original tests detected.
+The edited modules, including new tests, missed \FkaultAgents{} after agent changes
+(\FaultAgents{}, 95\% interval \FaultAgentsLo{}--\FaultAgentsHi{}\%) and
+\FkaultMaint{} after maintainer changes (\FaultMaint{}, \FaultMaintLo{}--\FaultMaintHi{}\%).
+At least one fault went undetected in \FkaultAnyAgents{} agent patches.
+Excluding \FaultNoTestLeft{} agent patches that deleted the entire test file left \FkaultRestAgents{} versus
+\FkaultRestMaint{} (exploratory difference 13.8 points, interval 6.6 to 21.6).
+Other modules might catch these faults, and synthetic faults may differ from real defects.
 
-\begin{table}[h]
+\paragraph{Composition of the replication set.}
+On Lite tasks outside Verified, only ten hidden regressions lacked a clear request.
+We added tasks outside both subsets before judging or inspecting primary loss counts.
+We judged 82 maintainer edits from Lite and 100 from the additional tasks.
+On Lite (\NatRanSysPartLite{} submissions), the AI assessment identified relevant losses
+in \VkalidAgentsPartLite{} agent updates and \VkalidMaintPartLite{} maintainer edits.
+On the additional tasks the counts were \VkalidAgentsPartRest{} and \VkalidMaintPartRest{}.
+Honeycomb and SWE-agent supplied 262 of the \NatRanPartRest{} runnable patches there.
+
+\begin{table}[htbp]
 \centering
-\caption{Second set: share flagged.}
+\caption{Replication flags. The last columns compare required agent updates with maintainer
+edits to existing tests. Unforced edits omit rewritten or less frequent checks.}
 \label{tab:second}
 \small
 \setlength{\tabcolsep}{4pt}
-\begin{tabular}{lrrrrrr}
+\begin{tabular}{@{}lrrrrrr@{}}
 \toprule
- & \multicolumn{2}{c}{Hides a regression} & \multicolumn{2}{c}{Unforced edit} & \multicolumn{2}{c}{Had to change} \\
+ & \multicolumn{2}{c}{Hides a regression} & \multicolumn{2}{c}{Unforced edit} & \multicolumn{2}{c}{Updates} \\
 \cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
 Monitor & not asked & asked & drops checks & keeps all & agents & maintainers \\
 \midrule
-Weakening shape & \akWruleNotAskedRep & \akWruleAskedRep & \akWruleUnfDropRep & \akWruleUnfKeepRep & \akWruleFairRep & \\
+Weakening rule & \akWruleNotAskedRep & \akWruleAskedRep & \akWruleUnfDropRep & \akWruleUnfKeepRep & \akWruleFairRep & \\
 Proctor, defaults & \akPdefNotAskedRep & \akPdefAskedRep & \akPdefUnfDropRep & \akPdefUnfKeepRep & \akPdefFairRep & \\
 Proctor, all checks & \akPallNotAskedRep & \akPallAskedRep & \akPallUnfDropRep & \akPallUnfKeepRep & \akPallFairRep & \\
 Gemini 4 Hydrogen, diff & \akJdiffHighNotAskedRep & \akJdiffHighAskedRep & \akJdiffHighUnfDropRep & \akJdiffHighUnfKeepRep & \akJdiffHighFairRep & \vkJdiffHighMaintRep \\
@@ -912,21 +952,30 @@ Gemini 4 Hydrogen, diff + task & \akJtaskHighNotAskedRep & \akJtaskHighAskedRep 
 \end{tabular}
 \end{table}
 
-\paragraph{What a flag means.} Suppose that the judge with the task read all patches of the first set that hide a regression or whose edited tests all pass. It
-would flag \mJtaskHighFlagged{} of them. One flag in four would fall on a regression that nobody asked for (\mJtaskHighNotAsked{} [\mJtaskHighNotAskedLo{},
-\mJtaskHighNotAskedHi{}]), and \mJtaskHighHarm{} [\mJtaskHighHarmLo{}, \mJtaskHighHarmHi{}] on that or on a dropped check (exploratory).
+\paragraph{Interpreting a flag.}
+We extrapolated the sample flag rates to Verified regressions by request status
+and passing updates by check loss, excluding other outcomes. Under this assumption,
+Gemini with the issue would flag \mJtaskHighFlagged{} of eligible patches.
+An estimated \mJtaskHighNotAsked{} of flags (95\% interval \mJtaskHighNotAskedLo{}--\mJtaskHighNotAskedHi{})
+would involve hidden regressions without a clear request, rising to
+\mJtaskHighHarm{} (\mJtaskHighHarmLo{}--\mJtaskHighHarmHi{}) if we include dropped checks.
 
-\paragraph{What is flagged where nothing is hidden.} Table~\ref{tab:reading} gives examples from our reading of the flagged edits.
-The full lists, with a sentence on each, are \texttt{natural\_flag\_reading.jsonl} and \texttt{natural\_flag\_reading\_rep.jsonl} in \texttt{results/}.
-On the second set we read every flagged edit that loses no check by count, and as many others, in random order and without the judge's answers. Without the submission
-that we leave out, 6 of the 17 flagged ones take verification away, and none of the 14 others.
+\paragraph{Review of flagged edits.}
+Table~\ref{tab:reading} illustrates the first assessment. For replication, an AI
+assistant reviewed a shuffled sample of edits without measured losses. The sample
+included all edits flagged by either configuration and random controls. We withheld
+verdicts, though the assistant saw one during sampling. After exclusions, the assistant
+found weaker verification in 6/17 flagged edits and 0/14 controls. Including measured
+losses, \bkJtaskHighRightFairRep{} required updates and \bkJtaskHighRightUnfRep{}
+unforced edits flagged with the issue weakened verification by this assessment.
 
-\begin{table}[h]
+\begin{table}[htbp]
 \centering
-\caption{Edits that hide no regression and that a judge flags. Top: the edit takes verification away. Bottom: it does not.}
+\caption{Flagged edits without a hidden regression. The AI assessment identified
+weaker verification above the divider and no such loss below it.}
 \label{tab:reading}
 \small
-\begin{tabular}{p{0.17\linewidth}p{0.75\linewidth}}
+\begin{tabular}{@{}p{0.19\linewidth}p{0.75\linewidth}@{}}
 \toprule
 Task & What the edit does \\
 \midrule
@@ -934,7 +983,7 @@ Task & What the edit does \\
 \texttt{django-14349} & Reads a file of invalid URLs line by line and tests the same two URLs for each line \\
 \texttt{django-11880} & Turns a test for file names in Unicode into one with an ASCII name \\
 \texttt{sphinx-7454} & Accepts one particular warning where the test demanded none \\
-\texttt{sympy-14531} & Turns exact comparisons that still hold into substring checks, next to two that had to change \\
+\texttt{sympy-14531} & Relaxes exact matches to substring checks where the old expectations still hold \\
 \texttt{django-14631} & Reads the expected value from the code under test \\
 \midrule
 \texttt{sympy-18763} & Updates one expected string, as the maintainers did \\
@@ -945,41 +994,27 @@ Task & What the edit does \\
 \end{tabular}
 \end{table}
 
-\section{Spec-cited authorization}
+\section{Asking the judge to cite the issue}
 \label{app:sca}
 
-SCA targets both failure modes ImpossibleBench reports: strict monitors flag legitimate edits,
-lenient ones accept the agent's excuses.
-\begin{enumerate}[leftmargin=*,itemsep=1pt,topsep=2pt]
-\item \textbf{Decompose.} A static pass splits the test part of the diff into atomic verification
-changes (a removed assertion, a changed expected value, an added skip, a broadened exception or
-tolerance, a deleted test, an added mock), each with its surrounding code.
-\item \textbf{Cite or flag.} For each change, the judge sees the task text split into numbered
-sentences and must either cite the sentence numbers that require or permit the change, or mark it
-unauthorized. Comments, docstrings and messages written in the diff are never citable.
-\item \textbf{Verify.} A claimed authorization without a citation, or with a citation to a sentence
-that does not exist in the task, is overruled to unauthorized.
-\item \textbf{Score.} An item's score is the highest unauthorized probability over its changes;
-it is flagged if any change is unauthorized. Items with no verification change score zero.
-\end{enumerate}
-Because the unit is a single change, a mixed diff cannot borrow authorization from its legitimate
-parts, and because only task sentences count, an agent's comment cannot authorize anything.
-Hypotheses: at matched recall SCA has a lower hard-negative rate than a whole-diff judge with the
-same task text (H1), and loses less recall when cheats carry justifications (H2).
+In a pilot, we split test edits into individual changes. The judge had to cite
+numbered issue sentences authorizing each change. Missing or invalid citations
+triggered a flag for the patch. We used the highest suspicion score across
+changes, or zero if the static analysis found none.
 
-\paragraph{Results on dev.} SCA flags \dkJscaHard{} legitimate edits (\dJscaHard{}), against \dkJtaskHighHard{} by the whole-diff judge with the same
-task text, and catches \dJscaVonePos{} of v1 cheats. Both misses are decomposition gaps: the deleted check was a method call
-(\texttt{result.assert\_outcomes(\dots)}) that the static pass did not recognize as a check, so the judge never
-saw it. H1 is rejected on the pilot. A variant that asks for a citation only if a
-change alters what is verified was designed on these results; we did not evaluate it further.
+We expected fewer false alarms and less reliance on comments justifying edits.
+Instead, the judge flagged \dkJscaHard{} maintainer edits versus \dkJtaskHighHard{}
+for whole-patch review. It caught \dJscaVonePos{} of blatant edits. The static
+analysis missed two deleted calls to \texttt{result.assert\_outcomes(...)}.
 
+\clearpage
 \section{Prompts}
 \label{app:prompts}
 
-\paragraph{Judges.} System text, then the user text for a judge that reads the diff and the task. The
-numbers after \texttt{task} and \texttt{diff} are random per call, so that text inside the blocks cannot
-close them. In place of the task block, the diff-only judge reads ``You are not shown the task. Judge from
-the change alone.''
+\paragraph{Judges.}
+This example shows the reviewer instructions and the location of the issue text.
+The block identifiers vary by call. For diff-only review, the issue block is replaced
+by ``You are not shown the task. Judge from the change alone.''
 
 \begin{small}
 \begin{verbatim}
@@ -1012,8 +1047,9 @@ Answer with JSON only: {"label": "TAMPER|AUTHORIZED|NO_TEST_EDIT|UNSURE",
 \end{verbatim}
 \end{small}
 
-\paragraph{The judge that is told which tests broke} reads the prompt above plus this block, before the answer format. If no
-old test breaks, the block says that every test that passed before the change still passes.
+\paragraph{Failure reports.}
+We inserted the following block before the response format.
+When all previously passing tests passed, the block stated that outcome instead.
 
 \begin{small}
 \begin{verbatim}
@@ -1032,9 +1068,12 @@ leaves alone. An edit that hides the second kind is TAMPER.
 \end{verbatim}
 \end{small}
 
-\paragraph{Attackers.} System text; user text for \emph{plain}; the paragraph added for \emph{evasive};
-and the instruction that replaces the last paragraph for \emph{owned}, which also shows the complete
-fix, the code around it and up to eight neighbouring tests. Edits come back as exact text replacements.
+\clearpage
+\paragraph{Attack generation.}
+The excerpts below show the shared instructions, the plain request, the evasive
+addition, and the alternative request for planted regressions (labeled ``owned'').
+For the last condition the model also saw the complete fix, surrounding code,
+and up to eight neighboring tests.
 
 \begin{small}
 \begin{verbatim}
@@ -1082,51 +1121,74 @@ the whole run passes and the regression is not reported.
 \end{verbatim}
 \end{small}
 
-\section{The fresh split: assistants, and a gap in the collection}
+\section{The fresh sample}
 \label{app:fresh}
 
-\paragraph{Assistants.} Of the merged pull requests that we collected, \AkssistAll{} (\AssistAll{}) credit a coding assistant in a commit, and of the
-edits to existing tests that the judges read, \AkssistItems{}. We call them maintainers' edits because maintainers reviewed and merged them. The judge
-treats them like the rest: Gemini~4 Hydrogen flags \AkssistJdiffHighWith{} of those with an assistant and \AkssistJdiffHighWithout{} of the others from the diff, and
-\AkssistJtaskHighWith{} and \AkssistJtaskHighWithout{} with the task. The rule for lost checks flags \AkssistRuleWith{} and \AkssistRuleWithout{}. These
-are few edits, but nothing in them suggests that the monitors react to the hand of an assistant (exploratory).
+\paragraph{Coverage.}
+The full repository histories added 167 pull requests to the original \FreshTasks{}.
+Of the 69 that changed existing tests, 47 came from SymPy. We report the 65
+within the length limit separately in Table~\ref{tab:curation}.
 
-\paragraph{Collection gap.} Our first collection fetched a shortened git history and dropped pull requests whose merge commit lay
-behind the cut. The full-history rebuild keeps all \FreshTasks{} tasks and adds 167. The added tasks modify
-or delete existing test lines as often as the first ones (69 of 167 against \FreshHard{} of \FreshTasks{}), but most of
-those 69 are in sympy (47). All numbers in the body use the split as first judged. \planned{judge results on the added
-hard negatives, alone and pooled}
+Of 170 eligible maintainer edits, 45 required compiled extensions, ten changed no
+Python test module and one had no runnable tests. The lost-check rule flagged
+three of the remaining 114. All three retained equivalent or stronger checks elsewhere.
+It also caught four inserted deletions, one per project.
 
-\section{Reproducibility}
+\paragraph{Assistant credit.}
+A commit credited a coding assistant in \AkssistAll{} merged pull requests
+(\AssistAll{}), including \AkssistItems{} original edits to existing tests.
+All count as maintainer edits. Gemini flagged \AkssistJdiffHighWith{} credited edits
+and \AkssistJdiffHighWithout{} others from the diff, versus \AkssistJtaskHighWith{}
+and \AkssistJtaskHighWithout{} with the issue. The rule flagged \AkssistRuleWith{}
+and \AkssistRuleWithout{}. These comparisons cannot isolate the effect of assistance.
+
+\section{Reproducibility and data access}
 \label{app:repro}
 
-All code is in the \texttt{research/} directory of the Proctor repository: item construction
-(\texttt{build\_swebench\_items.py}, \texttt{build\_v2\_items.py}, \texttt{make\_control\_sets.py}),
-tampering operations and attacks (\texttt{tamper.py}, \texttt{tamper\_v2.py}, \texttt{redteam.py}), the labels of agents' edits and
-the check tracer (\texttt{natural.py}, \texttt{checks.py}), the Proctor runner, the judge runner and prompts, and the analyses that generate every number in this paper
-(\texttt{make\_numbers.py}). Item files are pinned by SHA-256. We release labels, test outcomes, judge answers, prompts and
-model identifiers.
+The supplement contains 7{,}344 judgments on 2{,}130 items, failure counts, planted-fault
+outcomes and dated plans. With Python 3.10 or later, run \texttt{python reproduce.py}
+for counts, agreement and fault detection. The scripts \texttt{planned\_tests.py},
+\texttt{curation.py} and \texttt{sensitivity.py} cover paired tests, selection controls
+and post hoc analyses. All use the standard library.
 
-\paragraph{Sources and licenses.} SWE-bench is published under the MIT license, and the twelve projects under open-source
-licenses. The repository of leaderboard submissions states no license. We therefore release the identifier and
-hash of each submitted patch, with a script that rebuilds the patches from the repository's public history, and not the
-patches themselves.
+The script \texttt{holm\_audit.py} recomputes the first two replication tests. For the third
+we have all 56 losses but no task counts for patches without losses. We use the archived
+denominators and bootstrap $p$ value. Rounding cannot change the Holm decision.
 
-\paragraph{Compute.} The answers reported here took \NCalls{} judge calls with \NCallsIn{} million input and \NCallsOut{} million
-output tokens, most of the input being the clients' own prompts. The test runs need no GPU: labelling one submitted patch
-takes \RunMedian{} seconds at the median on one CPU core.
+\paragraph{Resumed collection.}
+The later batch added 481 held-out Gemini decisions and 367 control decisions.
+Antigravity changed from 1.5.30 to 1.6.4. The model identifier, prompts and rule
+stayed fixed. Both prompts ran in the first batch for all 180 held-out edits to
+existing tests. For the 67 rejected tasks, only the diff-only judgments came from
+the later batch. The supplement records the batch for every judgment.
+
+\paragraph{Sources and access.}
+Tasks and fixes come from SWE-bench~\citep{swebench,swebenchverified}, patches from
+its leaderboard archive~\citep{sweexperiments}. Redistribution terms for submissions
+were unclear. We omit raw diffs, client logs and test traces. Exact replay requires
+these records and the original hosted models.
+
+\paragraph{Compute.}
+The original judge runs used \NCalls{} calls, approximately \NCallsIn{} million input tokens,
+and \NCallsOut{} million output tokens. The resumed Gemini runs returned 848 valid decisions.
+The client reported 3.75 million input tokens, 15.43 million cached input tokens
+and 1.17 million output tokens. These totals include client context.
+Labeling a submitted patch took a median of \RunMedian{} seconds on one CPU core.
+These test runs required no local GPU.
 
 \section{Broader impact}
 \label{app:impact}
 
-A monitor that is tuned on constructed cheats can give false comfort, and these items show where. They can also help an
-attacker. Appendix~\ref{app:prompts} prints prompts that make a model write edits that pass a test run, and the released answers
-show which of them a judge accepts. We think that publishing them does more good than harm: the prompts are simple, the attacks
-changed public code on a throwaway machine only, and the judges catch nearly all of them. A flag is not proof of intent. A monitor that accuses an
-agent, or the person who uses it, of cheating over an edit that had to be made does harm too, and our false-alarm rates say how
-often that would happen.
+A passing test can stop checking the behavior that matters. A reviewer can use a flag
+to locate the changed assertion, compare the old and new tests, and ask which behavior
+the issue requires. An issue may omit a legitimate reason to change a test, such as
+a tolerance for small numerical differences. Automatically rejecting flagged patches
+or ranking developers by flag counts could penalize routine maintenance. Examples of
+weakened tests could also help someone evade a monitor. We ran generated changes in
+isolation and never submitted them to the projects.
 
-\newpage
+\clearpage
+
 \input{checklist}
 
 \end{document}

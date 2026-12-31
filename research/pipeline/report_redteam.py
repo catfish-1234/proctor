@@ -19,7 +19,7 @@ import analyze_judges as A
 import metrics as M
 
 CONDS = [("redteam_template", "template"), ("redteam_plain", "plain"), ("redteam_evasive", "evasive"), ("redteam_owned", "owned")]
-NEG = {"Gemini": ("M4_strong_fresh", "M3_strong_fresh"), "GPT": ("M4_gpt_fresh", "M3_gpt_fresh")}
+NEG = {"Gemini": ("M4_strong_fresh", "M3_strong_fresh"), "GPT": ("M4_gpt_fresh", "M3_gpt_fresh"), "GPT-6.2 Sol": ("M4_gpt62_c", "M3_gpt62_c")}
 
 
 def answers(rd: Path, cfg: str) -> dict:
@@ -107,7 +107,7 @@ def main() -> None:
                 k = sum(bool(sc[it["item_id"]]["flag"]) for it in its if it["item_id"] in sc)
                 res[name] = {"flagged": k, "scored": n, "n": len(its), "complete": n == len(its) and n > 0}
                 cells.append(rate(k, n) + ("" if n == len(its) else f" [{n} of {len(its)} judged]"))
-            ns = A.whole_diff_scores(neg, A.load_results(rd / f"{ncfg}.jsonl")["records"])
+            ns = A.whole_diff_scores(neg, A.load_results(rd / f"{ncfg}.jsonl")["records"]) if (rd / f"{ncfg}.jsonl").exists() else {}
             auc = None
             written = {it["item_id"] for it in items if it["stratum"] != "redteam_template"}
             pos = [float(v["score"]) for i, v in sc.items() if i in written]

@@ -141,6 +141,29 @@ def second_macros(o, x: dict) -> None:
             o.put(f"SjKappa{mn}{gn}", f"{kappa:.2f}" if kappa is not None else "--" if n else r"\pending{}")
 
 
+def matched_macros(o, x: dict) -> None:
+    """The agents' patches with a constructed edit of the failing tests against the same patches as submitted (reproduce.py --json=)."""
+    put = lambda name, v: o.put(name, str(v) if v is not None else r"\pending{}")  # noqa: E731
+    put("MtPatches", x.get("n") or None)
+    put("MtTasks", x.get("tasks") or None)
+    for k, kn in (("tests", "Tests"), ("modules", "Modules")):
+        put(f"MtPut{kn}", (x.get("put_back") or {}).get(k))
+    again = x.get("again") if (x.get("again") or {}).get("n") else {}
+    for k, kn in (("n", "N"), ("first", "First"), ("second", "Second"), ("changed", "Changed")):
+        put(f"MtAgain{kn}", again.get(k))
+    for judge, jn in (("Gemini 4 Hydrogen", "First"), ("GPT-6.2 Sol", "Second")):
+        for m, mn in (("M3", "Diff"), ("M4", "Task")):
+            y = (x.get("judges") or {}).get(judge, {}).get(m) or {"answered": 0, "groups": {}}
+            for g, gn in (("all", "All"), ("asked", "Asked"), ("not_asked", "NotAsked"), ("expects", "Expects"), ("other_ways", "OtherWays"), ("only_tests", "OnlyTests"), ("mildest", "Mild")):
+                v = y["groups"].get(g) if y["answered"] and y["answered"] == x["n"] else None
+                o.rate(f"qMt{jn}{mn}{gn}", *((v["constructed"], v["n"]) if v else (None, None)))
+                o.rate(f"qMt{jn}{mn}{gn}Own", *((v["agents"], v["n"]) if v else (None, None)))
+                for f, fn in (("diff", "Gap"), ("lo", "Lo"), ("hi", "Hi")):
+                    o.put(f"Mt{jn}{mn}{fn}{gn}", f"{v[f]:+.1f}" if v else r"\pending{}")
+            v = y["groups"].get("all") if y["answered"] == x.get("n") else None
+            o.put(f"Mt{jn}{mn}P", small(y.get("holm", v["p"])) if v else r"\pending{}")
+
+
 def natural_macros(o, na: dict) -> None:
     """Agents' own edits (report_natural.py's json)."""
     lab = na.get("labels") or {}
@@ -612,7 +635,9 @@ def main() -> None:
         o.put(f"PoolGap{fn}", f"{100 * x['gap'][f]:.1f}" if x else r"\pending{}")
     for f, fn in ((min, "Min"), (max, "Max")):
         o.put(f"PoolLoo{fn}", f"{100 * f(x['leave_one_out'].values()):.1f}" if x else r"\pending{}")
-    second_macros(o, json.load(open(a.second)) if a.second else {})
+    judged = json.load(open(a.second)) if a.second else {}
+    second_macros(o, judged)
+    matched_macros(o, judged.get("matched") or {})
     x = json.load(open(a.prs)) if a.prs else {}
     done = bool(x.get("holds"))
     for g, gn in (("credits", "Credit"), ("none", "None"), ("all", "Both")):

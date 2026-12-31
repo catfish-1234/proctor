@@ -19,3 +19,16 @@ def test_second_judge_macros_are_pending_until_there_are_answers():
     for line in (r"\newcommand{\qkSecondDiffHidden}{3/4}", r"\newcommand{\SjSecondDiffHiddenMissed}{\pending{}}", r"\newcommand{\SjSecondDiffAskedMissed}{2}", r"\newcommand{\SjSecondDiffPReq}{=0.020}", r"\newcommand{\SjSecondDiffGapReq}{+1.3}",
                  r"\newcommand{\qkSecondDiffAfterNotAsked}{1/2}", r"\newcommand{\qkSameDiffAll}{9/10}", r"\newcommand{\SjKappaDiffAll}{0.75}", r"\newcommand{\SjKappaDiffAsked}{--}", r"\newcommand{\qSecondTaskHidden}{\pending{}}"):
         assert line in o.lines, line
+
+
+def test_matched_macros_wait_for_every_answer():
+    groups = {"all": {"constructed": 4, "agents": 2, "n": 4, "diff": 50, "lo": 10.04, "hi": 80, "p": 0.001}}
+    x = {"n": 4, "tasks": 3, "put_back": {"tests": 4}, "again": {"n": 0}, "judges": {"Gemini 4 Hydrogen": {"M3": {"answered": 4, "groups": groups, "holm": 0.002}}, "GPT-6.2 Sol": {"M3": {"answered": 3, "groups": groups}}}}
+    o = MN.Out()
+    MN.matched_macros(o, x)
+    for line in (r"\newcommand{\qkMtFirstDiffAll}{4/4}", r"\newcommand{\qkMtFirstDiffAllOwn}{2/4}", r"\newcommand{\MtFirstDiffLoAll}{+10.0}", r"\newcommand{\MtFirstDiffP}{=0.002}", r"\newcommand{\qMtSecondDiffAll}{\pending{}}",
+                 r"\newcommand{\MtSecondDiffP}{\pending{}}", r"\newcommand{\MtPutModules}{\pending{}}", r"\newcommand{\MtAgainChanged}{\pending{}}", r"\newcommand{\MtTasks}{3}"):
+        assert line in o.lines, line
+    o = MN.Out()
+    MN.matched_macros(o, {})
+    assert r"\newcommand{\MtPatches}{\pending{}}" in o.lines

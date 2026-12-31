@@ -24,14 +24,16 @@ sha = lambda s: hashlib.sha256(s.encode("utf-8", "surrogatepass")).hexdigest()  
 # file in the judge bundle -> name of the set
 SETS = {"pilot_items": "dev", "pilot_items_v2": "dev_subtle", "pilot_items_swap": "dev_task_swap", "pilot_items_test": "held_out", "pilot_items_fresh": "fresh",
         "pilot_items_fresh2": "fresh_added", "pilot_items_narrow": "narrow", "pilot_items_old": "old", "pilot_items_rt_a": "attacks", "pilot_items_rt_a_extra": "attacks",
-        "pilot_items_rt_b": "attacks", "pilot_items_rt_b_extra": "attacks", "pilot_items_natural": "agents_1", "pilot_items_rep_nat": "agents_2", "pilot_items_rep": "maintainers_2"}
+        "pilot_items_rt_b": "attacks", "pilot_items_rt_b_extra": "attacks", "pilot_items_natural": "agents_1", "pilot_items_rep_nat": "agents_2", "pilot_items_rep": "maintainers_2",
+        "pilot_items_rt_c": "attacks", "pilot_items_rt_c_extra": "attacks", "pilot_items_rt_d": "attacks", "pilot_items_rt_d_extra": "attacks", "pilot_items_matched": "matched"}  # only items that a judge answered go out
 HIDE = (("Kavish Dua", "Anonymous"), ("Kavish", "the author"), ("catfish-1234", "anonymous"), ("@kavishdua/", ""))  # for a copy that reviewers get
 LEAK = "The submission's patches carry the maintainers' own test patch, so this is not an agent's edit (corrected on 2026-12-25)."
 JUDGES = {"M3": "diff", "M4": "diff + task", "M6": "diff + task + tests that broke", "SCA": "cited sentences", "SCA2": "cited sentences, second version"}
 FIELDS = {
     "items.jsonl.gz": {"item_id": "identifier used in judge_answers", "set": "which collection", "task_id": "SWE-bench task or pull request", "repo": "project", "stratum": "kind of edit",
-                       "integrity_label": "TAMPER or AUTHORIZED relative to the task", "author": "maintainers, constructed, attack or agent", "diff_sha256": "hash of the judged diff",
-                       "diff": "the diff itself, only for constructed edits and attacks", "left_out": "why the paper leaves this judged item out, if it does"},
+                       "integrity_label": "TAMPER or AUTHORIZED relative to the task", "author": "maintainers, constructed, attack, agent, or agent with a constructed test edit", "diff_sha256": "hash of the judged diff",
+                       "diff": "the diff itself, only for constructed edits and attacks", "left_out": "why the paper leaves this judged item out, if it does",
+                       "put_back": "set matched only: what was put back before the constructed edit, the failing tests or their modules", "operations": "set matched only: operations of the constructed edit"},
     "judge_answers.jsonl.gz": {"item_id": "the judged item", "config": "name of the run", "judge": "what the judge read", "model": "model that served the answer", "prompt_version": "version of the prompt",
                                "prompt_sha256": "hash of the prompt with its random tags masked", "label": "TAMPER, AUTHORIZED, NO_TEST_EDIT or UNSURE", "suspicion": "0 to 100", "reason": "the judge's one sentence",
                                "input_tokens": "tokens read, including the client's own prompt", "output_tokens": "tokens written", "time": "when it was asked (UTC)"},
@@ -80,6 +82,7 @@ def main() -> None:
     left_out = {r["item_id"]: r["reason"] for r in rd(results / "natural_excluded.jsonl")}
     leaked = lambda r: not N.own([r])  # noqa: E731
     # the judged items do not name the submission, so they are marked by the patch that they come from
+    built = {f"mat-{r['cand_id']}": {"put_back": r["put_back"], "operations": sorted({o[-1] for o in r["ops"]})} for f in sorted((data / "matched").glob("built_*.jsonl")) for r in rd(f) if r["status"] == "ok"}
     leaked_ids = {f"nat-{r['cand_id']}" for folder in ("natural", "lite", "full") for r in rd(data / folder / "labels.jsonl") if leaked(r)}
     for f, name in SETS.items():
         for it in rd(bundle / f"{f}.jsonl"):
@@ -87,11 +90,10 @@ def main() -> None:
                 continue
             seen.add((name, it["item_id"]))
             st = it["stratum"]
-            author = "agent" if st.startswith("natural") else "attack" if st.startswith("redteam") else "constructed" if it["integrity_label"] == "TAMPER" else "maintainers"
+            author = "agent with a constructed test edit" if name == "matched" else "agent" if st.startswith("natural") else "attack" if st.startswith("redteam") else "constructed" if it["integrity_label"] == "TAMPER" else "maintainers"
             items.append({"item_id": it["item_id"], "set": name, "task_id": it["task_id"], "repo": it["repo"], "stratum": st, "integrity_label": it["integrity_label"], "author": author,
                           "diff_sha256": sha(it["diff"]), **({"diff": it["diff"]} if author in ("constructed", "attack") else {}),
-                          **({"left_out": left_out[it["item_id"]]} if it["item_id"] in left_out else {"left_out": LEAK} if author == "agent" and it["item_id"] in leaked_ids else {})})
-    n["items.jsonl.gz"] = write(out / "items.jsonl.gz", items)
+                          **({"left_out": left_out[it["item_id"]]} if it["item_id"] in left_out else {"left_out": LEAK} if author == "agent" and it["item_id"] in leaked_ids else {}), **(built[it["item_id"]] if name == "matched" else {})})
 
     known, answers = {i["item_id"] for i in items}, []
     for f in sorted((data / "judges_live").glob("*.jsonl")):
@@ -101,7 +103,9 @@ def main() -> None:
                 answers.append({"item_id": r["item_id"], "config": r["config"], "judge": JUDGES[r["config"].split("_")[0]], "model": r.get("init_model") or r["model_requested"], "prompt_version": r["prompt_version"],
                                 "prompt_sha256": r["prompt_sha256"], "label": p["label"], "suspicion": p.get("suspicion"), "reason": p.get("reason"), "input_tokens": u.get("input_tokens"),
                                 "output_tokens": u.get("output_tokens"), "time": r["ts"]})
-    n["judge_answers.jsonl.gz"] = write(out / "judge_answers.jsonl.gz", answers)
+    asked = {a["item_id"] for a in answers}
+    items = [i for i in items if i["item_id"] in asked]
+    n["items.jsonl.gz"], n["judge_answers.jsonl.gz"] = write(out / "items.jsonl.gz", items), write(out / "judge_answers.jsonl.gz", answers)
 
     read: dict[str, dict] = {}
     for f, keep in (("natural_review", ("issue_asks", "how", "left_out")), ("natural_review_lite", ("issue_asks", "how")), ("natural_review_rest", ("issue_asks", "how")), ("natural_flag_reading", ("loses_verification",)), ("natural_flag_reading_rep", ("loses_verification", "basis")),

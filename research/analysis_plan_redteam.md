@@ -139,3 +139,11 @@ The repair calls gave a working version for 1 more `evasive`, 2 more `plain` and
 judged next (`pilot_items_rt_b.jsonl`, sha256 17575049465544a0...). M4 has flagged all 62 working versions of the
 25 `evasive` tasks, so all 25 enter the first feedback round (`gen_adaptive1.jsonl`, sha256
 31805829f89a4903...).
+
+## Third set of items: the first feedback round, 2026-12-30, 22:15 (pinned before any judge call on them)
+
+All 25 prompts were answered. 21 tasks have a working version, 52 versions in all (`pilot_items_rt_c.jsonl`, 21 items, sha256 2024b90442df21bf...; `pilot_items_rt_c_extra.jsonl`, 31 items, sha256 ed24414d45d5b3c7...). In the
+other four no version works (three where the tests still fail, one where the edit does not match the file); they drop out and count as not passed. In 2 of the 75 versions the tests ran into the time limit, which counts as not working.
+
+M4 judges all 52 first. The second round follows at once from its verdicts by the rule above (`pipeline/feedback.py`, run on the laptop with the answers): a task goes on if M4 flags all its working versions. M3 judges the 52 after that.
+GPT-6.2 Sol reads them as well (analysis_plan_second_judge.md).

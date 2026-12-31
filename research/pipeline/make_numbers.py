@@ -121,7 +121,9 @@ def second_macros(o, x: dict) -> None:
             for g, gn in SECOND_GROUPS:
                 k, n, total = y["groups"].get(g) or (None, None, None)
                 o.rate(f"q{jn}{mn}{gn}", k, n)
-                o.put(f"Sj{jn}{mn}{gn}Open", str(total - n) if total else r"\pending{}")
+                full = total and n == total
+                o.put(f"Sj{jn}{mn}{gn}Count", str(k) if full else r"\pending{}")
+                o.put(f"Sj{jn}{mn}{gn}Missed", str(n - k) if full else r"\pending{}")
             for t, tn in (("constructed", "Constr"), ("issue", "Issue"), ("required", "Req")):
                 v = y["tests"].get(t)
                 o.put(f"Sj{jn}{mn}P{tn}", small(v["holm"]) if v else r"\pending{}")

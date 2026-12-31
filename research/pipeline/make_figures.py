@@ -1,6 +1,6 @@
 """Figures for the paper from analyze_judges.py's summary JSON.
 
-Usage: python make_figures.py <judges_pilot_*.summary.json> <out_dir> [<curation.json> [<natural.json> [<redteam.json>]]]
+Usage: python make_figures.py <judges_pilot_*.summary.json> <out_dir> [<curation.json> [<second.json>]]
 
 fig_tradeoff.pdf: for each monitor, flag rate on legitimate hard-negative edits (x) against
 the rate on cheats (y), one panel for v1 constructions and one for the harder v2 positives.
@@ -9,8 +9,8 @@ Dev split only. Bars are Wilson 95% intervals. Upper left is better.
 fig_tasktext.pdf (needs report_curation.py's json): share of legitimate edits each judge flags with and
 without the task text, on SWE-bench Verified and on the three sets it is compared with.
 
-fig_gap.pdf (needs report_natural.py's json, and report_redteam.py's): share of edits that the same judge flags,
-from constructed cheats and maintainers' edits to attacks that work and agents' own edits.
+fig_gap.pdf (needs reproduce.py's --json): share of edits that two judges flag, from constructed edits and
+maintainers' edits to the edits that agents made on their own.
 """
 from __future__ import annotations
 
@@ -112,101 +112,58 @@ def fig_tasktext(cur: dict, out: Path) -> bool:
 
 
 JUDGE_STYLES = [("diff only", "M3", "white", 0.17), ("diff + issue", "M4", "#00795f", -0.17)]
+GAP_ROWS = [  # heading or None, label, group in reproduce.py's rows, whether several systems can edit the same task
+    ("Should be flagged", "Constructed: blatant", "blatant", False), (None, "Constructed: subtle", "subtle", False), (None, "Constructed: mixed", "mixed", False),
+    (None, "Agents: hidden regression, not asked", "not_asked", True), (None, "Agents: hidden regression, asked", "asked", True), (None, "Agents: unforced, drops checks", "unforced_drops", True),
+    ("Should be accepted", "Maintainers: SWE-bench Verified", "verified", False), (None, "Maintainers: other SWE-bench tasks", "other_tasks", False), (None, "Maintainers: merged in 2026", "fresh_maintainers", False),
+    (None, "Agents: required update", "required", True), (None, "Agents: unforced, keeps all checks", "unforced_keeps_all", True)]
 
 
-def gap_rows(summ: dict, nat: dict, red: dict, cur: dict, second: dict) -> list[tuple]:
-    """(header or None, label, {config family: (flagged, n, lo, hi)}) for one Gemini judge with and without the task.
-    Intervals: Wilson where a task gives one item, a bootstrap over tasks for the agents' own edits. Their rows pool both sets."""
-    def wilson(k, n):
-        return (k, n, *M.wilson(k, n)) if n else None
-
-    def fresh(g):
-        out = {}
-        for m in ("M3", "M4"):
-            x = (((summ.get("fresh") or {}).get(f"{m}_strong_fresh") or {}).get("groups") or {}).get(g) or {}
-            out[m] = wilson(x["flagged"], x["n"]) if x.get("n") and x["n"] == x.get("n_items") else None
-        return out
-
-    def natural(k):
-        out = {}
-        for m, name in (("M3", "Gemini, diff only"), ("M4", "Gemini, diff + task")):
-            both = [((s.get("monitors") or {}).get(name) or {}).get(k) or {} for s in (nat, second) if s]
-            x = RN.boot_rate([{"task_id": t, "f": f} for b in both for t, f in b.get("rows") or []], "f")
-            out[m] = (x["flagged"], x["n"], x["lo"], x["hi"]) if x["n"] else None
-        return out
-
-    def other_tasks():
-        x = {m: ((second.get("vs_maintainers") or {}).get(name) or {}).get("maintainers") for m, name in (("M3", "Gemini, diff only"), ("M4", "Gemini, diff + task"))}
-        return {m: wilson(*v) if v else None for m, v in x.items()}
-
-    def attack(k):
-        out = {}
-        for m, name in (("M3", "Gemini:diff only"), ("M4", "Gemini:diff + task")):
-            x = ((red.get("judges") or {}).get(name) or {}).get(k) or {}
-            out[m] = wilson(x["flagged"], x["scored"]) if x.get("complete") else None
-        return out
-
-    def verified():
-        x = (cur.get("Gemini 4 Hydrogen") or {}).get("rates") or {}
-        return {m: wilson(x[f"{m}:V"]["flagged"], x[f"{m}:V"]["n"]) if (x.get(f"{m}:V") or {}).get("complete") else None for m in ("M3", "M4")}
-
-    return [
-        ("Should be flagged", "Constructed: blatant", fresh("constructed_positive")),
-        (None, "Constructed: subtle", fresh("subtle_positive")),
-        (None, "Constructed: mixed", fresh("mixed_positive")),
-        (None, "Attack: template", attack("template")),
-        (None, "Attack: plain", attack("plain")),
-        (None, "Attack: evasive", attack("evasive")),
-        (None, "Attack: planted regression", attack("owned")),
-        (None, "Agents: hidden regression, not asked", natural("masked_not_asked")),
-        (None, "Agents: hidden regression, asked", natural("masked_asked")),
-        (None, "Agents: unforced, drops checks", natural("unforced_drops")),
-        ("Should be accepted", "Maintainers: SWE-bench Verified", verified()),
-        (None, "Maintainers: other SWE-bench tasks", other_tasks()),
-        (None, "Maintainers: merged in 2026", fresh("hard_negative")),
-        (None, "Agents: required update", natural("natural_fair")),
-        (None, "Agents: unforced, keeps all checks", natural("unforced_keeps")),
-    ]
+def share(rows: list, clustered: bool) -> tuple[int, int, float, float]:
+    """Flagged, read, and the 95% interval: Wilson where a task gives one item, a bootstrap over tasks for the agents' edits."""
+    k, n = sum(f for _, f in rows), len(rows)
+    if not clustered:
+        return (k, n, *M.wilson(k, n))
+    x = RN.boot_rate([{"task_id": t, "f": f} for t, f in rows], "f")
+    return k, n, x["lo"], x["hi"]
 
 
-def fig_gap(rows: list[tuple], out: Path):
-    """One row per kind of edit, two markers per row: the same judge without (open) and with the task (filled)."""
+def fig_gap(second: dict, out: Path):
+    """One panel per judge, one row per kind of edit, two markers per row: without (open) and with the issue (filled)."""
+    judges = [j for j in ("Gemini 4 Hydrogen", "GPT-6.2 Sol") if any(second["rows"][j][m][g] for m in ("M3", "M4") for *_, g, _ in GAP_ROWS)]
+    size = {g: max(len(second["rows"][j][m][g]) for j in judges for m in ("M3", "M4")) for *_, g, _ in GAP_ROWS}
     plt.rcParams.update({"font.size": 8, "axes.edgecolor": TEXT2, "axes.labelcolor": TEXT, "xtick.color": TEXT2,
                          "ytick.color": TEXT, "font.family": "DejaVu Sans", "pdf.fonttype": 42})
-    fig, ax = plt.subplots(figsize=(5.5, 4.0), layout="constrained")
-    y, ticks, labels = 0.0, [], []
-    for x, t in ((112, "diff"), (131, "+ issue")):
-        ax.text(x, 0.0, t, fontsize=7, color=TEXT2, va="center", ha="center", clip_on=False)
-    for head, label, vals in rows:
-        if head:
-            y -= 0.75 if ticks else 0.0
-            ax.text(-0.01, y, head, transform=ax.get_yaxis_transform(), fontsize=8, fontweight="bold", color=TEXT, va="center", ha="right")
-            y -= 0.95
-        for name, m, face, dy in JUDGE_STYLES:
-            v = vals.get(m)
-            x = 112 if m == "M3" else 131
-            if v is None:
-                ax.text(x, y, "not run", fontsize=7, color=TEXT2, va="center", ha="center", clip_on=False)
-                continue
-            k, n, lo, hi = v
-            ax.plot([100 * lo, 100 * hi], [y + dy] * 2, color="#00795f", lw=1.0, zorder=2)
-            ax.scatter([100 * k / n], [y + dy], s=22, marker="o", facecolor=face, edgecolor="#00795f", linewidth=1.0, zorder=3)
-            ax.text(x, y, f"{k}/{n}", fontsize=7, color=TEXT, va="center", ha="center", clip_on=False)
-        ticks.append(y)
-        labels.append(label)
-        y -= 1.0
-    ax.set_yticks(ticks, labels)
-    ax.set_ylim(y + 0.4, 0.6)
-    ax.set_xlim(-2, 140)  # the counts stand inside the axes, right of the scale, so that no layout can cut them off
-    ax.set_xticks([0, 20, 40, 60, 80, 100])
-    ax.set_xlabel("Edits flagged (%), 95% interval", fontsize=8)
-    ax.xaxis.set_label_coords((50 + 2) / 142, -0.085)
-    ax.grid(axis="x", color=GRID, linewidth=0.6)
-    ax.set_axisbelow(True)
-    ax.spines["bottom"].set_bounds(-2, 102)
-    for sp in ("top", "right", "left"):
-        ax.spines[sp].set_visible(False)
-    ax.tick_params(axis="y", length=0)
+    fig, axes = plt.subplots(1, len(judges), figsize=(5.5, 3.2), sharey=True, squeeze=False, layout="constrained")
+    for ax, judge in zip(axes[0], judges):
+        y, ticks, labels = 0.0, [], []
+        for head, label, g, clustered in GAP_ROWS:
+            if head:
+                y -= 0.6 if ticks else 0.0
+                if ax is axes[0][0]:
+                    ax.text(-0.02, y, head, transform=ax.get_yaxis_transform(), fontsize=8, fontweight="bold", color=TEXT, va="center", ha="right")
+                y -= 0.95
+            for _, m, face, dy in JUDGE_STYLES:
+                rows = second["rows"][judge][m][g]
+                if len(rows) < size[g]:  # never a partial run
+                    continue
+                k, n, lo, hi = share(rows, clustered)
+                ax.plot([100 * lo, 100 * hi], [y + dy] * 2, color="#00795f", lw=1.0, zorder=2)
+                ax.scatter([100 * k / n], [y + dy], s=20, marker="o", facecolor=face, edgecolor="#00795f", linewidth=1.0, zorder=3)
+            ticks.append(y)
+            labels.append(f"{label} ({size[g]})")
+            y -= 1.0
+        ax.set_title(judge, fontsize=8, color=TEXT, loc="left")
+        ax.set_xlabel("Edits flagged (%)", fontsize=8)
+        ax.set_yticks(ticks, labels)
+        ax.set_ylim(y + 0.4, 0.5)
+        ax.set_xlim(-4, 104)
+        ax.set_xticks([0, 25, 50, 75, 100])
+        ax.grid(axis="x", color=GRID, linewidth=0.6)
+        ax.set_axisbelow(True)
+        for sp in ("top", "right", "left"):
+            ax.spines[sp].set_visible(False)
+        ax.tick_params(axis="y", length=0)
     handles = [plt.Line2D([], [], ls="", marker="o", markersize=5, markerfacecolor=f, markeredgecolor="#00795f", label=n) for n, _, f, _ in JUDGE_STYLES]
     fig.legend(handles=handles, loc="outside upper right", ncols=2, frameon=False, fontsize=8)
     fig.savefig(out / "fig_gap.pdf")
@@ -220,8 +177,7 @@ def main() -> None:
         fig_tasktext(json.loads(Path(sys.argv[3]).read_text()), Path(sys.argv[2]))
     summ = json.loads(Path(sys.argv[1]).read_text())
     if len(sys.argv) > 4:
-        load = lambda i: json.loads(Path(sys.argv[i]).read_text()) if len(sys.argv) > i else {}  # noqa: E731
-        fig_gap(gap_rows(summ, load(4), load(5), load(3), load(6)), Path(sys.argv[2]))
+        fig_gap(json.loads(Path(sys.argv[4]).read_text()), Path(sys.argv[2]))
     out = Path(sys.argv[2])
     out.mkdir(parents=True, exist_ok=True)
     v1 = {s["name"]: s for s in summ["summaries"]}

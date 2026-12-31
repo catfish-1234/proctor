@@ -196,9 +196,15 @@ def second_judge(R: Release) -> dict:
          "maintainers": [i for n in ("dev", "held_out", "maintainers_2") for i in R.by_set[n] if i["stratum"] == "hard_negative"],
          "unforced_drops": [i for i in kind("natural_unforced") if drops.get(i["item_id"])], "unforced_no_drop": [i for i in kind("natural_unforced") if drops.get(i["item_id"]) is False],
          "fresh_maintainers": [i for i in R.by_set["fresh"] if i["stratum"] == "hard_negative"]}
-    S: dict = {"judges": {}, "agreement": {}}
+    keeps = lambda i: (c := patch(i)["checks"]) and not R.lost(patch(i)) and not c["rewritten"] + c["idle_rewritten"] + c["thinner"]  # noqa: E731
+    only = lambda v, *sets, st=None: [i for i in v if i["set"] in sets and st in (None, i["stratum"])]  # noqa: E731
+    figure = {**{n: only(G["constructed"], "fresh", st=st) for n, st in (("blatant", "constructed_positive"), ("subtle", "subtle_positive"), ("mixed", "mixed_positive"))},
+              **{g: G[g] for g in ("not_asked", "asked", "unforced_drops", "fresh_maintainers", "required")},
+              "verified": only(G["maintainers"], "dev", "held_out"), "other_tasks": only(G["maintainers"], "maintainers_2"), "unforced_keeps_all": [i for i in kind("natural_unforced") if keeps(i)]}
+    S: dict = {"judges": {}, "agreement": {}, "rows": {}}  # rows: task and flag of every edit, for the figure
     for name, ask in judges.items():
         x = S["judges"][name] = {}
+        S["rows"][name] = {m: {g: [[i["task_id"], a[0]] for i in v if (a := ask(m, i))] for g, v in figure.items()} for m in ("M3", "M4")}
         for m in ("M3", "M4"):
             got = {g: [(i, ask(m, i)) for i in v if ask(m, i)] for g, v in G.items()}
             count = {g: [sum(a[0] for _, a in v), len(v), len(G[g])] for g, v in got.items()}

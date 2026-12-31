@@ -28,6 +28,11 @@ a time at lines that these tests execute. For each fault that the original tests
 **Left out**: four judged items carry a `left_out` note. One patch was submitted in reverse. In three, a new class took over the broken tests, which still fail; they had first been labelled as hidden regressions. Items and patches of the submission `20241207_kodu_sonnet_v1` are marked
 too: these patches carry the maintainers' own test patch, so they are not edits by an agent.
 
+## The judges
+
+In `judge_answers.jsonl.gz`, `config` names the run. `M3` read the diff, `M4` the diff and the task, `M6` also the tests that broke. `strong` is Gemini 4 Hydrogen at high effort through the Antigravity client; `gpt` is GPT-5.6 Sol at extra high
+effort and `gptlow` the same model at low effort, both through the Codex client. That client took the extra high effort from the user's own settings, which also put a list of skills and a note on a memory tool into every prompt.
+
 ## Code and plans
 
 `code/pipeline` builds the items, runs the tests and writes the paper's numbers. `code/judge` holds the client that asked the judges, their prompts' fixed part, and the hashes of the item files. `plans/` holds the analysis plans with the

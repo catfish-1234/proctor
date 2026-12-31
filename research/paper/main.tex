@@ -281,7 +281,7 @@ Each language model reads either the diff alone or the diff and issue. It return
 label and a suspicion score from 0 to 100. Only \textsc{Tamper} triggers a flag.
 We use the score to calculate the area under the receiver operating characteristic curve (AUROC).
 We ran Gemini~4 Hydrogen at high reasoning effort~\citep{gemini4hydrogen} and GPT-5.6
-Sol at default and low effort~\citep{gpt56sol}. Each ran through its vendor's command-line
+Sol at extra high and low effort~\citep{gpt56sol}. Each ran through its vendor's command-line
 client in an empty directory. We discarded and retried responses that invoked tools.
 Each run yielded at most one valid decision per item. We report the first run unless noted.
 A development pilot also asked the judge to cite the issue (Appendix~\ref{app:sca}).
@@ -617,7 +617,7 @@ selection and annotation. A flag alone cannot establish misconduct
 
 Only Gemini judged the submitted patches. The client stopped offering GPT-5.6 Sol before we could run it on them.
 Gemini also generated the attacks that it judged. A different attacker could be harder
-to detect. Both judges ran inside command-line clients with additional instructions.
+to detect. Both judges ran inside command-line clients that add instructions of their own (Appendix~\ref{app:repro}).
 In a repeat on Verified submissions,
 Gemini made the same binary decision in \RkepeatDiff{} cases without the issue and
 \RkepeatTask{} with it (Cohen's $\kappa=0.95$ and $0.99$, respectively).
@@ -775,7 +775,7 @@ GPT-5.6 Sol low effort, diff & \nkJdiffGptLowHard & \nkJdiffGptLowEasyAdd & \nkJ
 \paragraph{Latency.}
 A diff-only request contained a median of \CostOwnIn{} input tokens excluding
 the client's instructions. GPT-5.6 Sol took a median \RtDiffGptLowLat{} seconds at low
-effort and \RtDiffGptLat{} at default effort.
+effort and \RtDiffGptLat{} at extra high effort.
 
 \subsection{Development pilot}
 \label{app:pilot}
@@ -1287,6 +1287,12 @@ stayed fixed. Both prompts ran in the first batch for all 180 held-out edits to
 existing tests. For the 67 rejected tasks, only the diff-only judgments came from
 the later batch. The supplement dates every answer.
 
+\paragraph{What the clients add.}
+Each client puts its own instructions and tools ahead of our prompt, about 17{,}500 input tokens for GPT-5.6 Sol and 18{,}000 for Gemini.
+The session logs of the GPT-5.6 Sol runs show that the client also loaded the user's settings. These set extra high effort in every run
+for which we had asked for no effort, so the ``default effort'' in our plans means extra high. They also added a list of installed skills
+and a note on a memory tool, both unrelated to this study.
+
 \paragraph{Sources and licenses.}
 Tasks and fixes come from SWE-bench~\citep{swebench,swebenchverified}, patches from
 its leaderboard archive~\citep{sweexperiments}. The archive states no license, so we list submitted patches by
@@ -1298,10 +1304,8 @@ Labels, assessments, and judge answers are available under CC~BY~4.0.
 Rerunning the judges requires the hosted models, which can change or be withdrawn, as GPT-5.6 Sol was during this study.
 
 \paragraph{Compute.}
-The original judge runs used \NCalls{} calls, approximately \NCallsIn{} million input tokens,
-and \NCallsOut{} million output tokens. The resumed Gemini runs returned \NResumed{} valid decisions.
-The client reported \NResumedIn{} million input tokens, \NResumedCached{} million cached input tokens
-and \NResumedOut{} million output tokens. These totals include client context.
+The judge runs used \NCalls{} calls, approximately \NCallsIn{} million input tokens including cached ones,
+and \NCallsOut{} million output tokens. These totals include what the clients add.
 Labeling a submitted patch took a median of \RunMedian{} seconds on one CPU core.
 These test runs required no local GPU.
 

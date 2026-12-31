@@ -41,7 +41,7 @@ except `pandas` + `pyarrow` for reading the dataset as parquet.
 | `make_release.py` | The folder that is released with the paper: judged items, answers, labels, outcomes, data card (`../release_card.md`) and Croissant metadata. Agents' and maintainers' patches as hashes only | Trial build 2026-12-24 |
 | `reproduce.py` | Recomputes the paper's counts, intervals and planned tests from the released files alone. Needs only Python and `metrics.py`, and is part of the release | Agrees with the paper; bootstrap values can differ in the last digit |
 | `score.py` | Scores any monitor on the released edits, by who made the edit and what it does to the tests; needs only Python and is part of the release | Gives the paper's numbers for its own judges |
-| `tests/` | `python -m pytest -q tests` | 100 passing. `test_builder.py` fetches from a local `file://` repository; git 2.38+ refuses that for lazy blob fetches unless `protocol.file.allow=always` (e.g. `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=protocol.file.allow GIT_CONFIG_VALUE_0=always`) |
+| `tests/` | `python -m pytest -q tests` | 103 passing. `test_builder.py` fetches from a local `file://` repository; git 2.38+ refuses that for lazy blob fetches unless `protocol.file.allow=always` (e.g. `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=protocol.file.allow GIT_CONFIG_VALUE_0=always`) |
 
 The judge runner is `../judge/judge_runner.py`: it calls the models through their command-line
 clients, and a `configs.json` in its folder sets which runs it does and in which order.

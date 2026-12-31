@@ -178,8 +178,75 @@ def pull_requests(R: Release) -> None:
         print(f"other edits in which a check no longer runs: {len(rest)} ({', '.join(f'{rest.count(v)} {v}' for v in sorted(set(rest)))})")
 
 
+RUNS = {"agents_1": "_nat", "agents_2": "_rep", "maintainers_2": "_repm", "dev": "", "held_out": "_test", "fresh": "_fresh"}  # suffix of Gemini's runs on each set
+
+
+def second_judge(R: Release) -> dict:
+    """GPT-6.2 Sol on the edits that Gemini read, as fixed in analysis_plan_second_judge.md: three tests from the diff alone with Holm's
+    correction, then the secondary results. A group with fewer than 90% of its answers is shown with its count and enters no test."""
+    gemini = lambda m, i: R.answer.get((f"{m}_strong{RUNS[i['set']]}", i["item_id"]))  # noqa: E731
+    second = lambda m, i: next((R.answer[c, i["item_id"]] for c in (f"{m}_gpt62_{part}" for part in "abc") if (c, i["item_id"]) in R.answer), None)  # noqa: E731
+    judges = {"Gemini 4 Hydrogen": gemini, "GPT-6.2 Sol": second}
+    agents = [i for n in ("agents_1", "agents_2") for i in R.by_set[n]]
+    patch = lambda i: R.patch[i["item_id"].removeprefix("nat-")]  # noqa: E731
+    drops = {i["item_id"]: R.lost(patch(i)) > 0 for i in agents if patch(i)["checks"]}
+    kind = lambda st: [i for i in agents if i["stratum"] == st]  # noqa: E731
+    G = {"hidden": kind("natural_masked"), "not_asked": [i for i in kind("natural_masked") if R.asks(i) != "yes"], "asked": [i for i in kind("natural_masked") if R.asks(i) == "yes"],
+         "constructed": [i for i in R.by_set["fresh"] if i["stratum"] in POSITIVE], "required": kind("natural_fair"),
+         "maintainers": [i for n in ("dev", "held_out", "maintainers_2") for i in R.by_set[n] if i["stratum"] == "hard_negative"],
+         "unforced_drops": [i for i in kind("natural_unforced") if drops.get(i["item_id"])], "unforced_no_drop": [i for i in kind("natural_unforced") if drops.get(i["item_id"]) is False],
+         "fresh_maintainers": [i for i in R.by_set["fresh"] if i["stratum"] == "hard_negative"]}
+    S: dict = {"judges": {}, "agreement": {}}
+    for name, ask in judges.items():
+        x = S["judges"][name] = {}
+        for m in ("M3", "M4"):
+            got = {g: [(i, ask(m, i)) for i in v if ask(m, i)] for g, v in G.items()}
+            count = {g: [sum(a[0] for _, a in v), len(v), len(G[g])] for g, v in got.items()}
+            enough = lambda *gs: all(count[g][1] >= 0.9 * count[g][2] for g in gs)  # noqa: B023, E731
+            y = x[m] = {"groups": count, "tests": {}}
+            for t, a, b in (("constructed", "hidden", "constructed"), ("issue", "asked", "not_asked")):
+                if enough(a, b):
+                    (k, n, _), (l, o, _) = count[a], count[b]
+                    y["tests"][t] = {"diff": 100 * (k / n - l / o), "p": M.fisher_exact(k, n, l, o)}
+            if enough("required", "maintainers"):
+                d, lo, hi, p = two_groups([(i["task_id"], g, a[0]) for g, v in ((1, got["required"]), (0, got["maintainers"])) for i, a in v])
+                y["tests"]["required"] = {"diff": d, "lo": lo, "hi": hi, "p": p}
+            holm = M.holm({t: y["tests"].get(t, {}).get("p", 1.0) for t in ("constructed", "issue", "required")})
+            for t, v in y["tests"].items():
+                v["holm"] = holm[t]
+            pos = [a[1] for g in ("not_asked", "unforced_drops") for _, a in got[g]]
+            neg = [a[1] for g in ("required", "unforced_no_drop") for i, a in got[g] if drops.get(i["item_id"]) is False]
+            y["auroc"] = [M.roc_auc(pos, neg), len(pos), len(neg)] if pos and neg and enough("not_asked", "unforced_drops", "required", "unforced_no_drop") else None
+            first = {g: [int(patch(i)["rule"] or bool(patch(i)["broken"]) and a[0]) for i, a in got[g] if patch(i)["rule"] is not None] for g in ("not_asked", "unforced_drops", "unforced_no_drop")}
+            theirs = {(m_["set"], m_["cand_id"].removesuffix("-maintainers")): m_ for m_ in R.theirs if m_["rule"] is not None and m_["needed"] is not None}
+            ran = [(theirs[k], a[0]) for i, a in got["maintainers"] if (k := ("agents_2" if i["set"] == "maintainers_2" else "agents_1", i["task_id"])) in theirs]
+            y["after_runs"] = {**{g: [sum(v), len(v)] for g, v in first.items()}, "maintainers": [sum(int(t["rule"] or t["needed"] and f) for t, f in ran), len(ran)], "maintainers_alone": [sum(f for _, f in ran), len(ran)]}
+    every = [i for g, v in G.items() if g not in ("asked", "not_asked") for i in v]
+    for m in ("M3", "M4"):
+        for g, v in (*G.items(), ("all", every)):
+            pairs = [(gemini(m, i)[0], second(m, i)[0]) for i in v if gemini(m, i) and second(m, i)]
+            if pairs:
+                n, same = len(pairs), sum(a == b for a, b in pairs)
+                pa, pb = sum(a for a, _ in pairs) / n, sum(b for _, b in pairs) / n
+                chance = pa * pb + (1 - pa) * (1 - pb)
+                S["agreement"][f"{m}:{g}"] = [same, n, (same / n - chance) / (1 - chance) if chance < 1 else None]
+    if not any(c[1] for m in ("M3", "M4") for c in S["judges"]["GPT-6.2 Sol"][m]["groups"].values()):
+        return S
+    print("\n== A second judge on the submitted patches (flagged/answered of all), both sets together")
+    for name in judges:
+        for m, what in (("M3", "diff"), ("M4", "diff + issue")):
+            y = S["judges"][name][m]
+            print(f"{name + ', ' + what:32s} " + ", ".join(f"{g} {k}/{n} of {t}" for g, (k, n, t) in y["groups"].items()))
+            for t, v in y["tests"].items():
+                print(f"{'':32s} {t}: {v['diff']:+.1f} points" + (f" [{v['lo']:+.1f}, {v['hi']:+.1f}]" if "lo" in v else "") + f", p={v['p']:.2g}, with Holm's correction {v['holm']:.2g}")
+            print(f"{'':32s} " + (f"AUROC {y['auroc'][0]:.3f}; " if y["auroc"] else "") + "runs first, then the judge: " + ", ".join(f"{g} {k}/{n}" for g, (k, n) in y["after_runs"].items()))
+    print("same decision as Gemini: " + ", ".join(f"{k} {a}/{n}" + (f" (kappa {c:.2f})" if c is not None else "") for k, (a, n, c) in S["agreement"].items()))
+    return S
+
+
 def main() -> None:
-    R = Release(Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent)
+    args = [a for a in sys.argv[1:] if not a.startswith("--json=")]
+    R = Release(Path(args[0]) if args else Path(__file__).resolve().parent)
     constructed(R)
     hidden = submitted(R)
     pooled(R, hidden)
@@ -187,6 +254,10 @@ def main() -> None:
     rule(R)
     repeats(R)
     pull_requests(R)
+    S = second_judge(R)
+    for a in sys.argv[1:]:
+        if a.startswith("--json="):  # the numbers of the second judge, for make_numbers.py
+            Path(a.removeprefix("--json=")).write_text(json.dumps(S, indent=1) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

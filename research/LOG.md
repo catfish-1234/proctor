@@ -26,6 +26,21 @@ intervals and the planned tests of the paper from the released files alone. It i
 **What still waits on the laptop**: the attacks that read the judge's verdicts. The batch no longer holds the 848 items that were answered in the meantime. Left are 76 attack prompts (16 of them the first feedback round) and 14
 judgments. The versions that come out of the first round are then checked here and judged in a batch of their own.
 
+### Evening
+
+**All raw answers are merged** [verified]. The 848 answers of Gemini that were collected on 2026-12-28 and 29 name the model, use no tool, match the prompts' hashes and overlap with nothing answered before. Merging them changes no result:
+only the counts of calls and tokens and the median length of a prompt (2,077 instead of 2,068 tokens). The stand-in file with their counts is gone. The release holds 8,366 answers, as the paper says.
+
+**Correction: GPT-5.6 Sol ran at extra high effort, not at its default** [verified in the client's session logs]. The runner asked for no effort, and the client then loads the user's configuration, which sets `xhigh`. This holds for all 2,364 calls without an
+explicit effort; the 797 calls of the low-effort runs did run at `low`. The same configuration put a list of skills and a note on a memory tool into the prompts. Changed in the paper (section 3.5, latency, a new paragraph "What the clients add"), in the
+card of the release and in analysis_plan_test_split.md. No number changes. I had never looked at these logs before; the older entries here say "default effort".
+
+**The second judge runs** since 21:10. Its first start failed: the installed Codex client is older than the model. The runner now takes the newest client on the computer (the desktop app's), sets the effort itself and shuts out the user's settings, which
+I checked by pointing the same client version at a local stand-in for the server. All of this is in the plan as a change before the first call. The planned analysis is written (`second_judge` in `reproduce.py`) and was tried on Gemini's answers in
+place of the second judge's, where it gives the paper's numbers.
+
+**The attacks that read the verdicts run** since 20:58 (76 attack prompts and 14 judgments).
+
 ## 2026-12-26
 
 **The judge is stable** [verified, `report_repeat.py`]. Asked again about the first set, it gives the same flag in 202 of 207 cases from the diff (kappa 0.95) and in 206 of 207 with the task (0.99).

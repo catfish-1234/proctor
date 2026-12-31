@@ -76,7 +76,7 @@ No item is dropped or relabelled after judging. Missing answers are reported as 
 ## Result, 2026-12-29 (Gemini only)
 
 The last 367 answers came in on 2026-12-28 and 29 through a newer client (Antigravity 1.6.4 instead of 1.5.30), with the same prompts, item files and model
-identifier. GPT-5.6 Sol is no longer offered to this account, so its part stays open. Counts: `results/resumed_gemini_2026-12-28.json`.
+identifier. GPT-5.6 Sol is no longer offered to this account, so its part stays open.
 
 | Set | diff only | diff and task |
 |---|---:|---:|

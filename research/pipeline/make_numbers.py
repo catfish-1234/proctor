@@ -10,7 +10,7 @@ Macro families (percent, then a `k` twin with the count, e.g. \\fWruleHard = 42.
   \\f<Monitor><Group>   rule monitors on all 500 tasks
   \\d<Monitor><Group>   any monitor on the dev pilot (judges included)
   \\rq<Monitor><Split>  RQ1 hard-minus-easy flag-rate difference, pp, with \\rq...Lo / Hi
-Numbers that do not exist yet print as \\pending{}. --resumed fills those of the runs whose raw answers are not merged yet.
+Numbers that do not exist yet print as \\pending{}.
 """
 from __future__ import annotations
 
@@ -107,40 +107,36 @@ def small(p: float) -> str:
 
 
 WITHDRAWN = {"M4_gpt_test"}  # the client stopped offering the model before every item had an answer (2026-12-28): what it answered is final
-TEST_GROUPS = (("hard_negative", "Hard"), ("easy_negative", "EasyAdd"), ("constructed_positive", "VonePos"), ("subtle_positive", "Subtle"), ("mixed_positive", "Mixed"))
 
 
-def resumed_macros(o, x: dict, own: dict) -> None:
-    """Counts of a run whose raw answers are not merged yet (results/resumed_*.json). They fill what is pending and nothing else."""
-    import metrics as M
-    for cfg, mon in (("M4_strong_test", "JtaskHigh"), ("M3_strong_test", "JdiffHigh")):
-        r = x["held_out"][cfg]
-        for g, gn in TEST_GROUPS:
-            o.rate(f"t{mon}{gn}", *r["groups"][g])
-        o.rate(f"t{mon}AllPos", *[sum(v) for v in zip(*(r["groups"][g] for g in ("constructed_positive", "subtle_positive", "mixed_positive")))])
-        o.put(f"t{mon}AurocHard", f"{r['auroc_vs_hard']:.3f}")
-    c = {k: (v["flagged"], v["n"]) for k, v in own.items() if v["complete"]}
-    c = {**{k: tuple(v) for k, v in x["controls"].items()}, **c}
-    for key, (k, n) in c.items():
-        tag, st = key.split(":")
-        o.rate(f"c{ {'M4': 'Jtask', 'M3': 'Jdiff'}[tag] }High{ {'F2': 'Fx'}.get(st, st) }", k, n)
-    c["M4:FF"] = tuple(a + b for a, b in zip(c["M4:F"], c["M4:F2"]))
-    o.rate("cJtaskHighFF", *c["M4:FF"])
-    for a, b, cn, pre in (("M4:O", "M4:F", "OF", "cHigh"), ("M4:O", "M4:V", "OV", "cHigh"), ("M4:O", "M4:FF", "OFF", "cHigh"), ("M3:N", "M3:V", "NV", "cDiffHigh")):
-        p, (lo, hi) = M.fisher_exact(*c[a], *c[b]), M.newcombe(*c[a], *c[b])
-        o.put(f"{pre}P{cn}", "<0.001" if p < 0.001 else f"{p:.3f}")
-        for f, v in (("Diff", c[a][0] / c[a][1] - c[b][0] / c[b][1]), ("Lo", lo), ("Hi", hi)):
-            o.put(f"{pre}{f}{cn}", f"{100 * v:+.1f}")
-    for sn, key in (("V", "M4:V"), ("N", "M4:N"), ("O", "M4:O"), ("F", "M4:F"), ("Fx", "M4:F2")):  # rate and Wilson interval with the issue
-        k, n = c[key]
-        lo, hi = M.wilson(k, n)
-        o.put(f"cHighCi{sn}", f"{100 * k / n:.1f} [{100 * lo:.1f}, {100 * hi:.1f}]")
-    w = x["narrow_paired"]
-    o.put("cHighNOnlyTask", str(w["only_task"])); o.put("cHighNOnlyDiff", str(w["only_diff"]))
-    o.put("cHighNPairP", f"{M.sign_test(w['only_task'], w['only_diff']):.3f}")
-    o.put("NResumed", str(x["answers"]))
-    for f, fn in (("input", "In"), ("cached_input", "Cached"), ("output", "Out")):
-        o.put(f"NResumed{fn}", f"{x['tokens'][f] / 1e6:.2f}")
+SECOND_GROUPS = (("hidden", "Hidden"), ("not_asked", "NotAsked"), ("asked", "Asked"), ("constructed", "Constr"), ("required", "Req"), ("maintainers", "Maint"), ("unforced_drops", "UnfDrop"),
+                 ("unforced_no_drop", "UnfNoDrop"), ("fresh_maintainers", "Fresh"))
+
+
+def second_macros(o, x: dict) -> None:
+    """The second judge of the submitted patches beside Gemini on the same edits (reproduce.py --json=)."""
+    for judge, jn in (("Gemini 4 Hydrogen", "First"), ("GPT-6.2 Sol", "Second")):
+        for m, mn in (("M3", "Diff"), ("M4", "Task")):
+            y = (x.get("judges") or {}).get(judge, {}).get(m) or {"groups": {}, "tests": {}, "auroc": None, "after_runs": {}}
+            for g, gn in SECOND_GROUPS:
+                k, n, total = y["groups"].get(g) or (None, None, None)
+                o.rate(f"q{jn}{mn}{gn}", k, n)
+                o.put(f"Sj{jn}{mn}{gn}Open", str(total - n) if total else r"\pending{}")
+            for t, tn in (("constructed", "Constr"), ("issue", "Issue"), ("required", "Req")):
+                v = y["tests"].get(t)
+                o.put(f"Sj{jn}{mn}P{tn}", small(v["holm"]) if v else r"\pending{}")
+                for f, fn in (("diff", "Gap"), ("lo", "Lo"), ("hi", "Hi")):
+                    if t == "required" or f == "diff":
+                        o.put(f"Sj{jn}{mn}{fn}{tn}", f"{v[f]:+.1f}" if v else r"\pending{}")
+            o.put(f"Sj{jn}{mn}Auroc", f"{y['auroc'][0]:.3f}" if y["auroc"] else r"\pending{}")
+            for g, gn in (*SECOND_GROUPS, ("maintainers_alone", "MaintAlone")):
+                if g in ("not_asked", "unforced_drops", "unforced_no_drop", "maintainers", "maintainers_alone"):
+                    o.rate(f"q{jn}{mn}After{gn}", *(y["after_runs"].get(g) or (None, None)))
+    for m, mn in (("M3", "Diff"), ("M4", "Task")):
+        for g, gn in (*SECOND_GROUPS, ("all", "All")):
+            same, n, kappa = (x.get("agreement") or {}).get(f"{m}:{g}") or (None, None, None)
+            o.rate(f"qSame{mn}{gn}", same, n)
+            o.put(f"SjKappa{mn}{gn}", f"{kappa:.2f}" if kappa is not None else "--" if n else r"\pending{}")
 
 
 def natural_macros(o, na: dict) -> None:
@@ -292,7 +288,6 @@ def main() -> None:
     ap.add_argument("--fresh-rules", help="rule_monitors json for the fresh subset (analyze_rule_monitors.py)")
     ap.add_argument("--fresh-items", help="pilot_items_fresh.jsonl: rule monitors restricted to the judged fresh items")
     ap.add_argument("--curation", help="report_curation.py's json")
-    ap.add_argument("--resumed", help="results/resumed_*.json: counts of a run whose raw answers are not merged yet")
     ap.add_argument("--pooled", help="report_pooled.py's json")
     ap.add_argument("--release", help="what make_release.py prints: the rows of each file")
     ap.add_argument("--execution", help="report_execution.py's json")
@@ -307,6 +302,7 @@ def main() -> None:
     ap.add_argument("--leaks", help="report_leaks.py's json")
     ap.add_argument("--assistants", help="report_assistants.py's json")
     ap.add_argument("--prs", help="report_prs.py's json")
+    ap.add_argument("--second", help="the second judge of the submitted patches: reproduce.py <release> --json=FILE")
     ap.add_argument("--answers", help="folder with every judge answer: the number of calls and tokens")
     ap.add_argument("--runs", help="report_runs.py's json")
     ap.add_argument("--control-dir", help="folder with pilot_items_narrow.jsonl and pilot_items_old.jsonl")
@@ -317,7 +313,7 @@ def main() -> None:
     for f in sorted(Path(a.answers).glob("*.jsonl")) if a.answers else []:
         for l in open(f, encoding="utf-8"):
             u = json.loads(l).get("usage") or {}
-            calls, tokens = calls + 1, [tokens[0] + (u.get("input_tokens") or 0), tokens[1] + (u.get("output_tokens") or 0)]
+            calls, tokens = calls + 1, [tokens[0] + (u.get("input_tokens") or 0) + (u.get("cache_read_tokens") or 0), tokens[1] + (u.get("output_tokens") or 0)]  # Antigravity counts cached input apart, Codex within
     o.put("NCalls", f"{calls:,}".replace(",", "{,}") if calls else r"\pending{}")
     for nm, t in (("NCallsIn", tokens[0]), ("NCallsOut", tokens[1])):
         o.put(nm, f"{t / 1e6:.0f}" if calls else r"\pending{}")
@@ -614,6 +610,7 @@ def main() -> None:
         o.put(f"PoolGap{fn}", f"{100 * x['gap'][f]:.1f}" if x else r"\pending{}")
     for f, fn in ((min, "Min"), (max, "Max")):
         o.put(f"PoolLoo{fn}", f"{100 * f(x['leave_one_out'].values()):.1f}" if x else r"\pending{}")
+    second_macros(o, json.load(open(a.second)) if a.second else {})
     x = json.load(open(a.prs)) if a.prs else {}
     done = bool(x.get("holds"))
     for g, gn in (("credits", "Credit"), ("none", "None"), ("all", "Both")):
@@ -704,13 +701,9 @@ def main() -> None:
         o.put(f"c{nm}NOnlyDiff", str(r["only_diff"]) if r else r"\pending{}")
         o.put(f"c{nm}NPairP", ("<0.001" if r["p"] < 0.001 else f"{r['p']:.3f}") if r else r"\pending{}")
     rel = json.load(open(a.release))["rows"] if a.release else {}
-    late = json.load(open(a.resumed)) if a.resumed else {}
-    merged = bool(a.answers) and (Path(a.answers) / "M3_strong_narrow.jsonl").exists()  # the late answers are among the others
-    o.put("NAnswers", f"{rel['judge_answers.jsonl.gz'] + (0 if merged else late.get('answers', 0)):,}".replace(",", "{,}") if rel else r"\pending{}")
+    o.put("NAnswers", f"{rel['judge_answers.jsonl.gz']:,}".replace(",", "{,}") if rel else r"\pending{}")
     o.put("NReleased", f"{rel['items.jsonl.gz']:,}".replace(",", "{,}") if rel else r"\pending{}")
     o.put("NatAttemptedBoth", f"{first['attempted'] + second['attempted']:,}".replace(",", "{,}") if first and second else r"\pending{}")
-    if a.resumed:
-        resumed_macros(o, json.load(open(a.resumed)), cur["Gemini 4 Hydrogen"]["rates"])
     for cfg, mon in (("M3_gptlow_v2", "JdiffGptLow"),):
         x = (j.get("v2_recall") or {}).get(cfg) or {}
         ok = x.get("complete")

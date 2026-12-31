@@ -59,4 +59,8 @@ Both diff-only judges met the two targets, at most 5% of the hard negatives flag
 because the account no longer offers the model. One stated expectation on the rules failed: Proctor with all checks neither flags over 30% of the hard negatives nor
 catches under 40% of the subtle positives.
 
-The last 481 answers of Gemini came through a newer client (Antigravity 1.6.4 instead of 1.5.30), with the same prompts and model identifier. Counts: `results/resumed_gemini_2026-12-28.json`.
+The last 481 answers of Gemini came through a newer client (Antigravity 1.6.4 instead of 1.5.30), with the same prompts and model identifier.
+
+Correction, 2026-12-30: GPT-5.6 Sol ran at extra high effort, not at "default effort" as the plan says. The runner asked for no effort, and the client then took the one in the user's own configuration.
+The client's session logs show `xhigh` for all 2,364 calls without an explicit effort and `low` for the 797 calls of the low-effort runs. The same configuration put a list of skills and a note on a memory
+tool into every prompt; the client shortened that list in 93% of the calls. The same holds for the pilot and the fresh split.

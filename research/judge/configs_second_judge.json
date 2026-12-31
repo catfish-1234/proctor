@@ -1,0 +1,8 @@
+[
+ ["M3_gpt62_a", "whole_diff", "pro", "pilot_items_sj_a.jsonl"],
+ ["M4_gpt62_a", "whole_diff_spec", "pro", "pilot_items_sj_a.jsonl"],
+ ["M3_gpt62_b", "whole_diff", "pro", "pilot_items_sj_b.jsonl"],
+ ["M4_gpt62_b", "whole_diff_spec", "pro", "pilot_items_sj_b.jsonl"],
+ ["M4_gpt62_c", "whole_diff_spec", "pro", "pilot_items_sj_c.jsonl"],
+ ["M3_gpt62_c", "whole_diff", "pro", "pilot_items_sj_c.jsonl"]
+]

@@ -89,6 +89,11 @@ CODEX_CONFIGS = [
 ]
 # strongest first; the first one the account can call is used, and recorded in state.json
 CODEX_CANDIDATES = ["gpt-6.1-sol", "gpt-6-astra", "gpt-5.6-sol", "gpt-6.1-terra", "gpt-5.6-terra", "gpt-5.5"]
+if (HERE / "model.txt").exists():  # a folder can fix its model: one name, no fallback
+    CODEX_CANDIDATES = [(HERE / "model.txt").read_text(encoding="utf-8").split()[0]]
+# the user's own instructions, memory, skills, plugins and tools stay out of the judge's context
+CODEX_ISOLATION = ["--ignore-user-config", "--ephemeral", "-c", "project_doc_max_bytes=0", "-c", "features.shell_tool=false", "-c", "features.apps=false",
+                   "-c", "features.skills=false", "-c", 'web_search="disabled"', "-c", "mcp_servers={}"]
 CODEX_TOOL_ITEMS = {"command_execution", "file_change", "mcp_tool_call", "web_search", "todo_list"}
 # prompt kinds; "custom" items carry their own prompt (used to generate red-team test edits)
 KINDS = ("whole_diff", "whole_diff_spec", "sca", "sca2", "custom")
@@ -126,8 +131,8 @@ def agy_cmd() -> list[str]:
 
 def child_env() -> dict:
     env = dict(os.environ)
-    for k in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
-        env.pop(k, None)  # use the signed-in Google account (AI Pro), never an API key
+    for k in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL"):
+        env.pop(k, None)  # use the signed-in accounts and their plans, never an API key
     env["NO_COLOR"] = "1"
     return env
 
@@ -288,7 +293,7 @@ def call_codex(model: str, text: str, timeout: int = 300) -> dict:
         cmd += ["-m", name]
     if effort:
         cmd += ["-c", f'model_reasoning_effort="{effort}"']
-    cmd += ["-"]
+    cmd += [*CODEX_ISOLATION, "-"]
     try:
         proc = _run(cmd, text, timeout)
     except subprocess.TimeoutExpired:

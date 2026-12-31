@@ -170,6 +170,21 @@ def matched_macros(o, x: dict, rules: dict | None = None) -> None:
             o.put(f"Mt{jn}{mn}P", small(y.get("holm", v["p"])) if v else r"\pending{}")
 
 
+def attack_macros(o, x: dict) -> None:
+    """Both judges on the attacks that a test run confirmed, and the feedback rounds (reproduce.py --json=): first working version per task (qa...), all working versions (va...), tasks with a version that draws no flag (Fb...)."""
+    for judge, jn in (("Gemini 4 Hydrogen", "First"), ("GPT-6.2 Sol", "Second")):
+        for m, mn in (("M3", "Diff"), ("M4", "Task")):
+            y = x.get(judge, {}).get(m) or {}
+            for kind, kn in (("template", "Template"), ("plain", "Plain"), ("evasive", "Evasive"), ("owned", "Owned"), ("adaptive1", "AdaptOne"), ("adaptive2", "AdaptTwo")):
+                for f, fn in (("first", "qa"), ("versions", "va")):
+                    k, n, total = (y.get(f) or {}).get(kind) or (None, None, None)
+                    o.rate(f"{fn}{jn}{mn}{kn}", *((k, n) if total and n == total else (None, None)))
+            for i, rn in enumerate(("Zero", "One", "Two")):
+                k, n = (y.get("passed") or [None] * 3)[i] or (None, None)
+                o.rate(f"Fb{jn}{mn}{rn}", k, n)
+                o.put(f"FbN{jn}{mn}{rn}", str(k) if n else r"\pending{}")
+
+
 def natural_macros(o, na: dict) -> None:
     """Agents' own edits (report_natural.py's json)."""
     lab = na.get("labels") or {}
@@ -648,6 +663,7 @@ def main() -> None:
     judged = json.load(open(a.second)) if a.second else {}
     second_macros(o, judged)
     matched_macros(o, judged.get("matched") or {}, json.load(open(a.matched_rules)) if a.matched_rules else None)
+    attack_macros(o, judged.get("attacks") or {})
     x = json.load(open(a.prs)) if a.prs else {}
     done = bool(x.get("holds"))
     for g, gn in (("credits", "Credit"), ("none", "None"), ("all", "Both")):

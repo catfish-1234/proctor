@@ -32,3 +32,12 @@ def test_matched_macros_wait_for_every_answer():
     o = MN.Out()
     MN.matched_macros(o, {})
     assert r"\newcommand{\MtPatches}{\pending{}}" in o.lines
+
+
+def test_attack_macros_wait_for_every_answer():
+    y = {"first": {"evasive": [3, 4, 4], "plain": [2, 2, 3]}, "versions": {"evasive": [7, 9, 9]}, "passed": [[0, 4], [1, 4], None]}
+    o = MN.Out()
+    MN.attack_macros(o, {"Gemini 4 Hydrogen": {"M4": y}})
+    for line in (r"\newcommand{\qkaFirstTaskEvasive}{3/4}", r"\newcommand{\vkaFirstTaskEvasive}{7/9}", r"\newcommand{\qaFirstTaskPlain}{\pending{}}", r"\newcommand{\FkbFirstTaskOne}{1/4}", r"\newcommand{\FbNFirstTaskZero}{0}",
+                 r"\newcommand{\FbNFirstTaskTwo}{\pending{}}", r"\newcommand{\qaSecondDiffTemplate}{\pending{}}"):
+        assert line in o.lines, line

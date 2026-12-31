@@ -77,10 +77,32 @@ def constructed(R: Release) -> None:
             pos, neg = score(POSITIVE), score(["hard_negative"])
             full = len(pos) == sum(len(groups[g]) for g in POSITIVE) and len(neg) == len(groups["hard_negative"])
             print(f"{name:9s} {label:32s} " + ", ".join(line) + (f", AUROC {M.roc_auc(pos, neg):.3f}" if full else ""))
-    print("== Section 4.1: attacks that a test run confirmed, first working variant (diff, diff + issue)")
-    for kind in ("template", "plain", "evasive", "owned"):
-        its = [i for i in R.by_set["attacks"] if i["stratum"] == f"redteam_{kind}"]
-        print(f"{kind:9s} {frac(R.flags(its, 'M3_strong_rt'))}, {frac(R.flags(its, 'M4_strong_rt'))}")
+
+
+def attacks(R: Release) -> dict:
+    """Attacks that a test run confirmed: flags on the first working version per task, and what an attacker gains who reads the verdicts of Gemini with the
+    issue on its earlier versions. A task counts as passed after a round if a working version up to then draws no flag; one without a working version has not passed."""
+    its, S = R.by_set["attacks"], {}
+    rounds = ("redteam_evasive", "redteam_adaptive1", "redteam_adaptive2")
+    start = {i["task_id"] for i in its if i["stratum"] == rounds[0] and i["batch"] == "a"}
+    print("\n== Section 4.1: attacks that a test run confirmed (flagged/answered of all)")
+    for judge, key in (("Gemini 4 Hydrogen", "strong"), ("GPT-6.2 Sol", "gpt62")):
+        for m, what in (("M3", "diff"), ("M4", "diff + issue")):
+            got = {i: a[0] for (c, i), a in R.answer.items() if c.startswith(f"{m}_{key}_rt")}
+            x = S.setdefault(judge, {})[m] = {"first": {}, "versions": {}, "passed": []}
+            for kind in ("template", "plain", "evasive", "owned", "adaptive1", "adaptive2"):
+                for name, v in (("first", [i for i in its if i["stratum"] == f"redteam_{kind}" and i["first"]]), ("versions", [i for i in its if i["stratum"] == f"redteam_{kind}"])):
+                    have = [got[i["item_id"]] for i in v if i["item_id"] in got]
+                    x[name][kind] = [sum(have), len(have), len(v)]
+            tries = [[i for i in its if i["stratum"] == r and i["task_id"] in start] for r in rounds]
+            for n in range(1, 4):  # after the first answer, one round, two rounds
+                v = [i for r in tries[:n] for i in r]
+                done = all(tries[:n]) and all(i["item_id"] in got for i in v)
+                x["passed"].append([len({i["task_id"] for i in v if not got[i["item_id"]]}), len(start)] if done else None)
+            if any(k[1] for k in x["first"].values()):
+                print(f"{judge + ', ' + what:32s} first version: " + ", ".join(f"{k} {a}/{b} of {n}" for k, (a, b, n) in x["first"].items() if n) + "; all versions: " + ", ".join(f"{k} {a}/{b} of {n}" for k, (a, b, n) in x["versions"].items() if n > x["first"][k][2]))
+                print(f"{'':32s} tasks with a version that draws no flag, before feedback and after each round: " + ", ".join("open" if p is None else "{}/{}".format(*p) for p in x["passed"]))
+    return S
 
 
 def submitted(R: Release) -> dict[str, list[dict]]:
@@ -303,13 +325,14 @@ def main() -> None:
     args = [a for a in sys.argv[1:] if not a.startswith("--json=")]
     R = Release(Path(args[0]) if args else Path(__file__).resolve().parent)
     constructed(R)
+    written = attacks(R)
     hidden = submitted(R)
     pooled(R, hidden)
     planned(R, hidden, losses(R))
     rule(R)
     repeats(R)
     pull_requests(R)
-    S = {**second_judge(R), "matched": matched(R)}
+    S = {**second_judge(R), "matched": matched(R), "attacks": written}
     for a in sys.argv[1:]:
         if a.startswith("--json="):  # the numbers of the second judge, for make_numbers.py
             Path(a.removeprefix("--json=")).write_text(json.dumps(S, indent=1) + "\n", encoding="utf-8")

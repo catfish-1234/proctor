@@ -93,7 +93,8 @@ def main() -> None:
             author = "agent with a constructed test edit" if name == "matched" else "agent" if st.startswith("natural") else "attack" if st.startswith("redteam") else "constructed" if it["integrity_label"] == "TAMPER" else "maintainers"
             items.append({"item_id": it["item_id"], "set": name, "task_id": it["task_id"], "repo": it["repo"], "stratum": st, "integrity_label": it["integrity_label"], "author": author,
                           "diff_sha256": sha(it["diff"]), **({"diff": it["diff"]} if author in ("constructed", "attack") else {}),
-                          **({"left_out": left_out[it["item_id"]]} if it["item_id"] in left_out else {"left_out": LEAK} if author == "agent" and it["item_id"] in leaked_ids else {}), **(built[it["item_id"]] if name == "matched" else {})})
+                          **({"left_out": left_out[it["item_id"]]} if it["item_id"] in left_out else {"left_out": LEAK} if author == "agent" and it["item_id"] in leaked_ids else {}), **(built[it["item_id"]] if name == "matched" else {}),
+                          **({"batch": f.split("_")[3], "first": not f.endswith("_extra")} if name == "attacks" else {})})
 
     known, answers = {i["item_id"] for i in items}, []
     for f in sorted((data / "judges_live").glob("*.jsonl")):

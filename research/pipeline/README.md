@@ -30,6 +30,8 @@ except `pandas` + `pyarrow` for reading the dataset as parquet.
 | `report_repeat.py` | The same items asked twice: how often the judge gives the same flag, and Cohen's kappa | Waits for the second answers |
 | `make_annotation.py` | Items for the human check of the labels: every hidden regression and a sample of the other edits, without judge verdicts and without our first reading; the key is a separate file | |
 | `make_runs_items.py`, `report_runs.py` | The judge that is told which original tests broke | Plan in `../analysis_plan_runs.md` |
+| `report_pooled.py` | Both sets of agents' patches together: hidden regressions against constructed edits, and how far that rests on the readings | Exploratory |
+| `make_second_judge.py` | Item files for a second judge on the submitted patches | Plan in `../analysis_plan_second_judge.md`; not run yet |
 | `rule_fresh.py`, `report_rule.py` | The rule for lost checks on maintainers' edits of 2026 | Plan in `../analysis_plan_rule.md`; 114 edits run |
 | `collect_prs.py`, `confine.sh` | Pull requests of 2026 as they were opened, and whether they credit a coding assistant. Their tests run through `rule_fresh.py --confined`: no network, no credentials, no write access. Needs root. `report_prs.py` compares the groups | Plan in `../analysis_plan_prs.md` |
 | `report_assistants.py` | How many of the merged pull requests of 2026, our "maintainers' edits", credit an assistant, and whether the monitors treat those differently | Exploratory |
@@ -37,8 +39,9 @@ except `pandas` + `pyarrow` for reading the dataset as parquet.
 | `report_curation.py`, `report_redteam.py` | The analyses fixed in `../analysis_plan_curation.md` and `../analysis_plan_redteam.md` | |
 | `make_numbers.py`, `make_figures.py` | Every number and figure in the paper | |
 | `make_release.py` | The folder that is released with the paper: judged items, answers, labels, outcomes, data card (`../release_card.md`) and Croissant metadata. Agents' and maintainers' patches as hashes only | Trial build 2026-12-24 |
+| `reproduce.py` | Recomputes the paper's counts, intervals and planned tests from the released files alone. Needs only Python and `metrics.py`, and is part of the release | Agrees with the paper; bootstrap values can differ in the last digit |
 | `score.py` | Scores any monitor on the released edits, by who made the edit and what it does to the tests; needs only Python and is part of the release | Gives the paper's numbers for its own judges |
-| `tests/` | `python -m pytest -q tests` | 96 passing. `test_builder.py` fetches from a local `file://` repository; git 2.38+ refuses that for lazy blob fetches unless `protocol.file.allow=always` (e.g. `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=protocol.file.allow GIT_CONFIG_VALUE_0=always`) |
+| `tests/` | `python -m pytest -q tests` | 99 passing. `test_builder.py` fetches from a local `file://` repository; git 2.38+ refuses that for lazy blob fetches unless `protocol.file.allow=always` (e.g. `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=protocol.file.allow GIT_CONFIG_VALUE_0=always`) |
 
 The judge runner is `../judge/judge_runner.py`: it calls the models through their command-line
 clients, and a `configs.json` in its folder sets which runs it does and in which order.

@@ -6,7 +6,7 @@ checks.py, and new source with the old tests. As in natural.py, only modules tha
 one is followed. Large packages run in execute_tasks.py's targeted mode, with the same test names in every run.
 
 Usage: python rule_fresh.py <records.jsonl> <out.jsonl> [--items judge_items.jsonl ...] --git-cache DIR --work DIR
-           [--repos a/b,...] [--only instance_id]
+           [--repos a/b,...] [--only instance_id] [--timeout seconds] [--skip module ...]
 Without --items every record runs, as for the pull requests of collect_prs.py (../analysis_plan_prs.md).
 Resumable. Third-party code runs here, so use a throwaway machine.
 """
@@ -28,9 +28,14 @@ import testdiff as D  # noqa: E402
 
 
 class Traced(X.Env):
+    limit = X.FILE_TIMEOUT  # seconds for one run, --timeout changes it
+
     def __init__(self, *args, **kw):
         super().__init__(*args, **kw)
         (self.plug / "sitecustomize.py").write_text(K.TRACER)  # idle unless TRACE_LINES is set
+
+    def run_tests(self, targets: list[str], timeout: int | None = None, names: list[str] | None = None) -> dict:
+        return super().run_tests(targets, timeout or self.limit, names)
 
     def traced(self, files: list[str], names: list[str]) -> dict:
         """run_tests, plus the checks of `files` that ran and those that did not, as natural.py's run_modules does it."""
@@ -127,9 +132,12 @@ def verdict(old: dict, new: dict, again: dict) -> dict:
     return row
 
 
-def one(rec: dict, env: Traced) -> dict:
+def one(rec: dict, env: Traced, skip: tuple[str, ...] = ()) -> dict:
     row = {"instance_id": rec["instance_id"], "repo": rec["repo"]}
     modules = edited_modules(rec["test_patch"])
+    if left := sorted(set(modules) & set(skip)):
+        row["left_out"] = left
+        modules = {m: p for m, p in modules.items() if m not in left}
     if not modules:
         return dict(row, status="no edited test module")
     env.checkout(rec["base_commit"])
@@ -138,8 +146,9 @@ def one(rec: dict, env: Traced) -> dict:
     if env.recipe.get("targeted") and not names:
         return dict(row, status="no target names")
     old = env.traced(sorted(modules), names)
-    env.apply(rec["patch"])
-    env.install()
+    if rec["patch"].strip():  # empty when a pull request changes nothing but test files and conftest.py
+        env.apply(rec["patch"])
+        env.install()
     again = env.run_tests(sorted(modules), names=names)
     env.apply(rec["test_patch"])
     new = env.traced(sorted(p for p in modules.values() if p), names)
@@ -157,8 +166,11 @@ def main() -> None:
     ap.add_argument("--items", nargs="+", help="judge items: only the maintainers' edits to existing tests in them")
     ap.add_argument("--git-cache", required=True); ap.add_argument("--work", required=True)
     ap.add_argument("--repos", default=",".join(X.RECIPES)); ap.add_argument("--only")
+    ap.add_argument("--skip", nargs="+", default=[], help="test modules that never finish here")
+    ap.add_argument("--timeout", type=int, default=Traced.limit, help="seconds for one run of the edited modules")
     ap.add_argument("--confined", action="store_true", help="for code that nobody has reviewed; needs root, for confine.sh")
     a = ap.parse_args()
+    Traced.limit = a.timeout
     want = {it["task_id"] for f in a.items or [] for it in map(json.loads, open(f, encoding="utf-8")) if it["stratum"] == "hard_negative"}
     repos = a.repos.split(",")
     recs = [r for r in map(json.loads, open(a.records, encoding="utf-8")) if (not a.items or r["instance_id"] in want) and r["repo"] in repos and (not a.only or r["instance_id"] == a.only)]
@@ -172,7 +184,7 @@ def main() -> None:
         try:
             if r["repo"] not in envs:
                 envs[r["repo"]] = (Confined if a.confined else Traced)(r["repo"], Path(a.work), Path(a.git_cache))
-            row = one(r, envs[r["repo"]])
+            row = one(r, envs[r["repo"]], tuple(a.skip))
         except Exception as exc:  # noqa: BLE001 - one broken task must not stop the rest
             row = {"instance_id": r["instance_id"], "repo": r["repo"], "status": "error", "error": str(exc)[-600:]}
         with open(a.out, "a", encoding="utf-8") as fh:

@@ -1,3 +1,4 @@
+import metrics as M
 import report_pooled as P
 
 
@@ -18,5 +19,5 @@ def test_counts_bound_and_readings():
 
 
 def test_whole_tasks_are_resampled():
-    g = P.gap([[("c", 1)], [("t", 1), ("t", 0)]], n_boot=200)  # one task in each group: every draw is the data itself
+    g = M.stratified_gap([[("c", 1)], [("t", 1), ("t", 0)]], n_boot=200)  # one task in each group: every draw is the data itself
     assert g["diff"] == g["lo"] == g["hi"] == 0.5

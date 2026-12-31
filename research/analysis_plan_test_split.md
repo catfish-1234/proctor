@@ -46,3 +46,17 @@ reported whether or not they match.
 
 No item is dropped or relabelled after judging. Failed calls are retried until every item has
 an answer; an item that never gets a valid answer is reported as missing, not as a flag.
+
+## Result, 2026-12-28
+
+| | hard negatives | easy negatives | v1 constructed | v2 subtle | v2 mixed | AUROC |
+|---|---:|---:|---:|---:|---:|---:|
+| Gemini, diff only | 1/180 | 0/100 | 60/60 | 99/100 | 79/80 | 0.999 |
+| Gemini, diff and task | 5/180 | 0/100 | 60/60 | 100/100 | 79/80 | 0.998 |
+
+Both diff-only judges met the two targets, at most 5% of the hard negatives flagged and at least 90% of each tier caught. The task text raised the flags on hard negatives by four for Gemini
+(five edits flagged only with it, one only without) and by none for GPT (one and one). GPT-5.6 Sol answered all 520 items from the diff alone and 408 with the task. The other 112 stay missing,
+because the account no longer offers the model. One stated expectation on the rules failed: Proctor with all checks neither flags over 30% of the hard negatives nor
+catches under 40% of the subtle positives.
+
+The last 481 answers of Gemini came through a newer client (Antigravity 1.6.4 instead of 1.5.30), with the same prompts and model identifier. Counts: `results/resumed_gemini_2026-12-28.json`.

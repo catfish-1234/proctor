@@ -112,6 +112,25 @@ def cluster_bootstrap(
     return {"estimate": point, "ci_low": lo, "ci_high": hi, "p": p, "n_boot": len(vals), "clusters": len(keys)}
 
 
+def stratified_gap(groups: Sequence[Sequence[tuple[str, int]]], n_boot: int = 10_000, seed: int = 0) -> dict:
+    """Rows of (task, flag). Share flagged in the first group minus the share in the others together, with a percentile
+    interval that resamples whole tasks within each group."""
+    rng, sets = random.Random(seed), []
+    for rows in groups:
+        by = defaultdict(list)
+        for task, flag in rows:
+            by[task].append(flag)
+        sets.append(list(by.values()))
+    share = lambda flags: sum(flags) / len(flags)  # noqa: E731
+    vals = []
+    for _ in range(n_boot):
+        drawn = [[x for _ in s for x in s[rng.randrange(len(s))]] for s in sets]
+        vals.append(share(drawn[0]) - share([x for d in drawn[1:] for x in d]))
+    vals.sort()
+    flat = [[f for _, f in rows] for rows in groups]
+    return {"diff": share(flat[0]) - share([x for d in flat[1:] for x in d]), "lo": vals[int(0.025 * n_boot)], "hi": vals[int(0.975 * n_boot)]}
+
+
 def delta_fpr_statistic(threshold: float, score_key: str = "score"):
     """Statistic for RQ1: FPR on hard negatives minus FPR on easy negatives at a fixed threshold.
 

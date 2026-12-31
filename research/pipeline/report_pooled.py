@@ -10,8 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
-import random
-from collections import Counter, defaultdict
+from collections import Counter
 from pathlib import Path
 
 import metrics as M
@@ -30,24 +29,6 @@ def answers(folder: Path, config: str) -> dict[str, tuple[int, int]]:
     return out
 
 
-def gap(groups: list[list[tuple[str, int]]], n_boot: int = 10_000, seed: int = 0) -> dict:
-    """Share flagged in the first group minus the share in the others together. Whole tasks are resampled, within each group."""
-    rng, sets = random.Random(seed), []
-    for rows in groups:
-        by = defaultdict(list)
-        for task, flag in rows:
-            by[task].append(flag)
-        sets.append(list(by.values()))
-    share = lambda rows: sum(rows) / len(rows)  # noqa: E731
-    vals = []
-    for _ in range(n_boot):
-        drawn = [[x for _ in s for x in s[rng.randrange(len(s))]] for s in sets]
-        vals.append(share(drawn[0]) - share([x for d in drawn[1:] for x in d]))
-    vals.sort()
-    flat = [[f for _, f in rows] for rows in groups]
-    return {"diff": share(flat[0]) - share([x for d in flat[1:] for x in d]), "lo": vals[int(0.025 * n_boot)], "hi": vals[int(0.975 * n_boot)]}
-
-
 def summarize(sets: list[list[dict]], constructed: list[tuple[str, int]], hidden_all: int) -> dict:
     """sets: judged items of each set with task_id, repo, stratum, asks (hidden regressions only), M3 and M4 as (flag, suspicion)."""
     hid = [[i for i in s if i["stratum"] == "natural_masked"] for s in sets]
@@ -58,7 +39,7 @@ def summarize(sets: list[list[dict]], constructed: list[tuple[str, int]], hidden
     S = {"hidden": [k, n], "hidden_task": count(both, "M4"), "constructed": [sum(f for _, f in constructed), len(constructed)], "asked": count(asked), "not_asked": count(clear),
          "missed": n - k, "missed_asked": len(asked) - count(asked)[0], "asks": dict(Counter(i["asks"] for i in both)), "without_unclear": count([i for i in both if i["asks"] == "no"]),
          "unjudged": hidden_all - n, "bound": [k + hidden_all - n, hidden_all],
-         "gap": gap([constructed, *[[(i["task_id"], i["M3"][0]) for i in s] for s in hid]])}
+         "gap": M.stratified_gap([constructed, *[[(i["task_id"], i["M3"][0]) for i in s] for s in hid]])}
     S["leave_one_out"] = {}
     for repo in sorted({i["repo"] for i in both}):
         (a, b), (c, d) = count([i for i in clear if i["repo"] != repo]), count([i for i in asked if i["repo"] != repo])

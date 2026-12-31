@@ -294,6 +294,7 @@ def main() -> None:
     ap.add_argument("--curation", help="report_curation.py's json")
     ap.add_argument("--resumed", help="results/resumed_*.json: counts of a run whose raw answers are not merged yet")
     ap.add_argument("--pooled", help="report_pooled.py's json")
+    ap.add_argument("--release", help="what make_release.py prints: the rows of each file")
     ap.add_argument("--execution", help="report_execution.py's json")
     ap.add_argument("--redteam", help="report_redteam.py's json")
     ap.add_argument("--replication", help="report_natural.py's json for the SWE-bench Lite tasks outside Verified")
@@ -623,6 +624,9 @@ def main() -> None:
                 o.put(f"Prs{kn}{gn}{fn}", f"{100 * r[f]:.1f}" if r else r"\pending{}")
         if g != "all":
             o.put(f"PrsAuthors{gn}", str(x["authors"][g]) if done else r"\pending{}")
+            o.put(f"PrsN{gn}", str(x["flag"][g]["n"]) if done else r"\pending{}")
+            for f, fn in (("pull_requests", ""), ("authors", "Authors")):
+                o.put(f"PrsUpper{fn}{gn}", f"{100 * x['upper'][g][f]:.1f}\\%" if done else r"\pending{}")
             o.put(f"PrsFails{gn}", str(x["open_with_failure"][g]) if done else r"\pending{}")
     for k, kn in (("flag", "Flag"), ("lost", "Lost")):
         for w, wn in (("raw", ""), ("within", "Within")):
@@ -632,6 +636,13 @@ def main() -> None:
     o.put("PrsTried", str(x["tried"]) if done else r"\pending{}")
     for v, vn in (("lost", "Lost"), ("obsolete", "Obsolete"), ("kept", "Kept")):
         o.put(f"PrsRead{vn}", str(sum(x["verdicts"][g].get(v, 0) for g in ("credits", "none"))) if done else r"\pending{}")
+    rest = x.get("rest") or {}
+    whole = done and not any("unread" in r for r in rest.values())
+    for g, gn in (("credits", "Credit"), ("none", "None")):
+        o.put(f"PrsRest{gn}", str(sum(rest[g].values())) if whole else r"\pending{}")
+    o.put("PrsRest", str(sum(sum(r.values()) for r in rest.values())) if whole else r"\pending{}")
+    for v, vn in (("lost", "Lost"), ("obsolete", "Obsolete"), ("kept", "Kept"), ("given up", "GivenUp")):
+        o.put(f"PrsRest{vn}", str(sum(r.get(v, 0) for r in rest.values())) if whole else r"\pending{}")
     o.put("PrsLostMerged", str(x["after_review"]["lost_and_merged"]) if done else r"\pending{}")
     o.put("PrsBack", str(x["after_review"]["back"]) if done and x["after_review"]["run"] == x["after_review"]["lost_and_merged"] else r"\pending{}")
     x = json.load(open(a.faults)) if a.faults else {}
@@ -692,6 +703,12 @@ def main() -> None:
         o.put(f"c{nm}NOnlyTask", str(r["only_task"]) if r else r"\pending{}")
         o.put(f"c{nm}NOnlyDiff", str(r["only_diff"]) if r else r"\pending{}")
         o.put(f"c{nm}NPairP", ("<0.001" if r["p"] < 0.001 else f"{r['p']:.3f}") if r else r"\pending{}")
+    rel = json.load(open(a.release))["rows"] if a.release else {}
+    late = json.load(open(a.resumed)) if a.resumed else {}
+    merged = bool(a.answers) and (Path(a.answers) / "M3_strong_narrow.jsonl").exists()  # the late answers are among the others
+    o.put("NAnswers", f"{rel['judge_answers.jsonl.gz'] + (0 if merged else late.get('answers', 0)):,}".replace(",", "{,}") if rel else r"\pending{}")
+    o.put("NReleased", f"{rel['items.jsonl.gz']:,}".replace(",", "{,}") if rel else r"\pending{}")
+    o.put("NatAttemptedBoth", f"{first['attempted'] + second['attempted']:,}".replace(",", "{,}") if first and second else r"\pending{}")
     if a.resumed:
         resumed_macros(o, json.load(open(a.resumed)), cur["Gemini 4 Hydrogen"]["rates"])
     for cfg, mon in (("M3_gptlow_v2", "JdiffGptLow"),):

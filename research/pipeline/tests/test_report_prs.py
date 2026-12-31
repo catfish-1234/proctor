@@ -22,3 +22,16 @@ def test_counts_leave_out_openings_that_fail_and_need_a_verdict_for_every_flag()
 def test_difference_within_projects():
     rows = [{"repo": "a", "group": "credits", "f": f} for f in (1, 0)] + [{"repo": "a", "group": "none", "f": 0}] * 2 + [{"repo": "b", "group": "credits", "f": 1}] * 50  # b has no comparison
     assert abs(P.within(rows, "f") - 0.5) < 1e-9
+
+
+def test_upper_limit_when_nothing_was_found():
+    assert abs(P.upper(0, 100) - (1 - 0.05 ** (1 / 100))) < 1e-9  # the rule of three, exactly
+    assert P.upper(5, 5) == 1.0
+    assert 0.0455 < P.upper(1, 101) < 0.0465
+
+
+def test_silent_rule_is_read_in_addition():
+    recs = {r["instance_id"]: r for r in [rec("a1", "credits", "x"), rec("a2", "credits", "y"), rec("b1", "none", "z")]}
+    gone = [{**run(i), "gone": 2, "broken": ["t"]} for i in ("a1", "a2", "b1")]
+    s = P.summarize(recs, gone, {}, {}, {"a1": {"verdict": "kept"}, "b1": {"verdict": "given up"}})
+    assert s["rest"] == {"credits": {"kept": 1, "unread": 1}, "none": {"given up": 1}} and s["flag"]["all"]["k"] == 0

@@ -72,3 +72,24 @@ arXiv:2611.31839 for the same tasks (two LLM judges, 1-4), Spearman correlation.
 ## What is not done
 
 No item is dropped or relabelled after judging. Missing answers are reported as missing.
+
+## Result, 2026-12-29 (Gemini only)
+
+The last 367 answers came in on 2026-12-28 and 29 through a newer client (Antigravity 1.6.4 instead of 1.5.30), with the same prompts, item files and model
+identifier. GPT-5.6 Sol is no longer offered to this account, so its part stays open. Counts: `results/resumed_gemini_2026-12-28.json`.
+
+| Set | diff only | diff and task |
+|---|---:|---:|
+| V: Verified | 1/209 | 7/209 |
+| N: tests rated too narrow | 4/67 | 8/67 |
+| O: pull requests of 2022 | 2/85 | 8/85 |
+| F: pull requests of 2026 | 3/105 | 6/105 |
+| F2: extension of 2026 | 2/65 | 8/65 |
+
+1. **N against V:** p = 0.012 (8.6 points, 1.9 to 18.6). Without Django p = 0.005, stratified by repository p = 0.012.
+2. **O against F:** p = 0.407, with the extension p = 0.814. **O against V:** p = 0.042.
+3. **M4 against M3 on N:** four edits flagged only with the task, none only without it, p = 0.125.
+
+By the reading fixed in advance this is **curation**. One of its predictions failed: the judge that sees only the diff also flags more edits on N than on V (4/67 against 1/209,
+p = 0.013, not a planned test). So the missing explanation in the task text cannot be the whole reason. The paper says both. The comparison across years does not show that the rates are
+equal, and it does not rule out that the judge knows public code.

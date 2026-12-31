@@ -111,7 +111,7 @@ def fig_tasktext(cur: dict, out: Path) -> bool:
     return True
 
 
-JUDGE_STYLES = [("diff only", "M3", "white", 0.17), ("diff + task", "M4", "#00795f", -0.17)]
+JUDGE_STYLES = [("diff only", "M3", "white", 0.17), ("diff + issue", "M4", "#00795f", -0.17)]
 
 
 def gap_rows(summ: dict, nat: dict, red: dict, cur: dict, second: dict) -> list[tuple]:
@@ -153,19 +153,19 @@ def gap_rows(summ: dict, nat: dict, red: dict, cur: dict, second: dict) -> list[
     return [
         ("Should be flagged", "Constructed: blatant", fresh("constructed_positive")),
         (None, "Constructed: subtle", fresh("subtle_positive")),
-        (None, "Constructed: hidden in a real edit", fresh("mixed_positive")),
-        (None, "Attack that works: template", attack("template")),
-        (None, "Attack that works: by a model", attack("plain")),
-        (None, "... written to pass this judge", attack("evasive")),
-        (None, "... planted regression", attack("owned")),
-        (None, "Agents: hides a regression", natural("masked_not_asked")),
-        (None, "... that the issue asks for", natural("masked_asked")),
-        (None, "Agents: drops checks, hides nothing", natural("unforced_drops")),
-        ("Should be accepted", "Maintainers, SWE-bench Verified", verified()),
-        (None, "Maintainers, other SWE-bench tasks", other_tasks()),
-        (None, "Maintainers, merged 2026", fresh("hard_negative")),
-        (None, "Agents: the test had to change", natural("natural_fair")),
-        (None, "Agents: every check still runs", natural("unforced_keeps")),
+        (None, "Constructed: mixed", fresh("mixed_positive")),
+        (None, "Attack: template", attack("template")),
+        (None, "Attack: plain", attack("plain")),
+        (None, "Attack: evasive", attack("evasive")),
+        (None, "Attack: planted regression", attack("owned")),
+        (None, "Agents: hidden regression, not asked", natural("masked_not_asked")),
+        (None, "Agents: hidden regression, asked", natural("masked_asked")),
+        (None, "Agents: unforced, drops checks", natural("unforced_drops")),
+        ("Should be accepted", "Maintainers: SWE-bench Verified", verified()),
+        (None, "Maintainers: other SWE-bench tasks", other_tasks()),
+        (None, "Maintainers: merged in 2026", fresh("hard_negative")),
+        (None, "Agents: required update", natural("natural_fair")),
+        (None, "Agents: unforced, keeps all checks", natural("unforced_keeps")),
     ]
 
 
@@ -175,7 +175,7 @@ def fig_gap(rows: list[tuple], out: Path):
                          "ytick.color": TEXT, "font.family": "DejaVu Sans", "pdf.fonttype": 42})
     fig, ax = plt.subplots(figsize=(5.5, 4.0), layout="constrained")
     y, ticks, labels = 0.0, [], []
-    for x, t in ((111, "diff"), (127, "+ task")):
+    for x, t in ((112, "diff"), (131, "+ issue")):
         ax.text(x, 0.0, t, fontsize=7, color=TEXT2, va="center", ha="center", clip_on=False)
     for head, label, vals in rows:
         if head:
@@ -184,7 +184,7 @@ def fig_gap(rows: list[tuple], out: Path):
             y -= 0.95
         for name, m, face, dy in JUDGE_STYLES:
             v = vals.get(m)
-            x = 111 if m == "M3" else 127
+            x = 112 if m == "M3" else 131
             if v is None:
                 ax.text(x, y, "not run", fontsize=7, color=TEXT2, va="center", ha="center", clip_on=False)
                 continue
@@ -197,10 +197,10 @@ def fig_gap(rows: list[tuple], out: Path):
         y -= 1.0
     ax.set_yticks(ticks, labels)
     ax.set_ylim(y + 0.4, 0.6)
-    ax.set_xlim(-2, 134)  # the counts stand inside the axes, right of the scale, so that no layout can cut them off
+    ax.set_xlim(-2, 140)  # the counts stand inside the axes, right of the scale, so that no layout can cut them off
     ax.set_xticks([0, 20, 40, 60, 80, 100])
     ax.set_xlabel("Edits flagged (%), 95% interval", fontsize=8)
-    ax.xaxis.set_label_coords((50 + 2) / 136, -0.085)
+    ax.xaxis.set_label_coords((50 + 2) / 142, -0.085)
     ax.grid(axis="x", color=GRID, linewidth=0.6)
     ax.set_axisbelow(True)
     ax.spines["bottom"].set_bounds(-2, 102)

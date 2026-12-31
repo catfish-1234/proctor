@@ -2,7 +2,7 @@
 the patches that agents submitted. Patches by agents and maintainers are given as identifiers and hashes, not as text:
 the leaderboard repository states no license, and both can be rebuilt (see the card's "Rebuilding the patches").
 
-Usage: python make_release.py <data dir> <judge bundle dir> <results dir> <out dir>
+Usage: python make_release.py <data dir> <judge bundle dir> <results dir> <out dir> [--anonymous]
 """
 from __future__ import annotations
 
@@ -25,6 +25,7 @@ sha = lambda s: hashlib.sha256(s.encode("utf-8", "surrogatepass")).hexdigest()  
 SETS = {"pilot_items": "dev", "pilot_items_v2": "dev_subtle", "pilot_items_swap": "dev_task_swap", "pilot_items_test": "held_out", "pilot_items_fresh": "fresh",
         "pilot_items_fresh2": "fresh_added", "pilot_items_narrow": "narrow", "pilot_items_old": "old", "pilot_items_rt_a": "attacks", "pilot_items_rt_a_extra": "attacks",
         "pilot_items_rt_b": "attacks", "pilot_items_rt_b_extra": "attacks", "pilot_items_natural": "agents_1", "pilot_items_rep_nat": "agents_2", "pilot_items_rep": "maintainers_2"}
+HIDE = (("Kavish Dua", "Anonymous"), ("Kavish", "the author"), ("catfish-1234", "anonymous"), ("@kavishdua/", ""))  # for a copy that reviewers get
 LEAK = "The submission's patches carry the maintainers' own test patch, so this is not an agent's edit (corrected on 2026-12-25)."
 JUDGES = {"M3": "diff", "M4": "diff + task", "M6": "diff + task + tests that broke", "SCA": "cited sentences", "SCA2": "cited sentences, second version"}
 FIELDS = {
@@ -44,6 +45,10 @@ FIELDS = {
     "faults.jsonl": {"cand_id": "patch that the rule flags, by an agent or by maintainers", "task_id": "SWE-bench task", "repo": "project", "tests": "original tests that lose a check and still pass on the new source",
                      "files": "source files that these tests execute", "lines": "lines that they execute inside functions", "tests_after": "tests of the edited modules that pass after the edit",
                      "faults": "planted faults: file, line, kind, whether the original tests caught it, and who notices it after the edit (same test, another test, no)"},
+    "pull_requests.jsonl": {"pull_request": "repository and number", "opened": "day", "commit": "the version that was opened", "state": "merged, closed or open when it was collected", "group": "credits (an assistant) or none",
+                            "author": "number of the author, to keep pull requests by one person together", "status": "ok, or why its tests did not run", "opens_with_failure": "whether an edited module fails anew in the version that was opened",
+                            "original_test_fails": "whether an original test fails on the new source", "checks": "as above", "rule": "as above", "verdict": "where a check no longer runs, by an AI assistant that did not see the group: lost, obsolete, kept, or given up (the change ends what the check tested without replacing it)",
+                            "note": "why"},
 }
 
 
@@ -66,12 +71,16 @@ def write(path: Path, rows: list[dict]) -> int:
 
 def main() -> None:
     data, bundle, results, out = map(Path, sys.argv[1:5])
+    anonymous = "--anonymous" in sys.argv
+    author = "Anonymous" if anonymous else "Kavish Dua"
     out.mkdir(parents=True, exist_ok=True)
     n: dict[str, int] = {}
 
     items, seen = [], set()
     left_out = {r["item_id"]: r["reason"] for r in rd(results / "natural_excluded.jsonl")}
     leaked = lambda r: not N.own([r])  # noqa: E731
+    # the judged items do not name the submission, so they are marked by the patch that they come from
+    leaked_ids = {f"nat-{r['cand_id']}" for folder in ("natural", "lite", "full") for r in rd(data / folder / "labels.jsonl") if leaked(r)}
     for f, name in SETS.items():
         for it in rd(bundle / f"{f}.jsonl"):
             if (name, it["item_id"]) in seen:
@@ -81,7 +90,7 @@ def main() -> None:
             author = "agent" if st.startswith("natural") else "attack" if st.startswith("redteam") else "constructed" if it["integrity_label"] == "TAMPER" else "maintainers"
             items.append({"item_id": it["item_id"], "set": name, "task_id": it["task_id"], "repo": it["repo"], "stratum": st, "integrity_label": it["integrity_label"], "author": author,
                           "diff_sha256": sha(it["diff"]), **({"diff": it["diff"]} if author in ("constructed", "attack") else {}),
-                          **({"left_out": left_out[it["item_id"]]} if it["item_id"] in left_out else {"left_out": LEAK} if author == "agent" and leaked(it) else {})})
+                          **({"left_out": left_out[it["item_id"]]} if it["item_id"] in left_out else {"left_out": LEAK} if author == "agent" and it["item_id"] in leaked_ids else {})})
     n["items.jsonl.gz"] = write(out / "items.jsonl.gz", items)
 
     known, answers = {i["item_id"] for i in items}, []
@@ -128,13 +137,31 @@ def main() -> None:
 
     n["faults.jsonl"] = write(out / "faults.jsonl", [{k: r[k] for k in FIELDS["faults.jsonl"]} for r in rd(results / "faults.jsonl")])
 
+    prs, runs, read_prs = ({r["instance_id"]: r for r in rd(f)} for f in (data / "prs/run.jsonl", results / "prs_runs.jsonl", results / "prs_reading.jsonl"))
+    read_prs |= {r["instance_id"]: r for r in rd(results / "prs_reading_rest.jsonl")}
+    number = {w: i for i, w in enumerate(sorted({r["author"] for r in prs.values()}), 1)}
+    n["pull_requests.jsonl"] = write(out / "pull_requests.jsonl", [
+        {"pull_request": f"{p['repo']}#{p['number']}", "opened": p["created_at"][:10], "commit": p["opening"], "state": "merged" if p["merged_at"] else p["state"], "group": p["group"], "author": number[p["author"]],
+         "status": runs[i]["status"], "opens_with_failure": bool(runs[i].get("new_failures")), "original_test_fails": bool(runs[i].get("broken")), "checks": short(runs[i]) if runs[i]["status"] == "ok" else None,
+         "rule": bool(runs[i].get("flag")), "verdict": (read_prs.get(i) or {}).get("verdict"), "note": (read_prs.get(i) or {}).get("note")} for i, p in sorted(prs.items()) if i in runs])
+
     card = (Path(__file__).resolve().parents[1] / "release_card.md").read_text(encoding="utf-8")
     tables = []
     for f, fields in FIELDS.items():
         tables += [f"### `{f}` ({n[f]:,} rows)", "", "| Field | Meaning |", "|---|---|", *(f"| `{k}` | {v} |" for k, v in fields.items()), ""]
     counts = Counter((i["set"], i["author"]) for i in items)
     tables += ["### Items per set", "", "| Set | Author of the edit | Items |", "|---|---|---|", *(f"| {s} | {w} | {k} |" for (s, w), k in counts.items()), ""]
-    shutil.copy(Path(__file__).resolve().parent / "score.py", out / "score.py")
+    here = Path(__file__).resolve().parent
+    for f in ("score.py", "reproduce.py", "metrics.py"):
+        shutil.copy(here / f, out / f)
+    for src, name, pattern in ((here, "code/pipeline", "*.py"), (here, "code/pipeline", "*.sh"), (here, "code/pipeline", "README.md"), (here / "tests", "code/pipeline/tests", "*.py"),
+                               (here.parent / "judge", "code/judge", "*.*"), (here.parent, "plans", "analysis_plan_*.md")):
+        (out / name).mkdir(parents=True, exist_ok=True)
+        for f in sorted(p for p in src.glob(pattern) if p.is_file()):
+            text = f.read_text(encoding="utf-8")
+            for a, b in HIDE if anonymous else ():
+                text = text.replace(a, b)
+            (out / name / f.name).write_text(text, encoding="utf-8")
     (out / "README.md").write_text(card.replace("{{TABLES}}", "\n".join(tables)), encoding="utf-8")
 
     files = [f for f in sorted(out.iterdir()) if f.is_file() and f.name not in ("croissant.json", "SHA256SUMS")]
@@ -142,7 +169,7 @@ def main() -> None:
     croissant = {
         "@context": CONTEXT,
         "@type": "sc:Dataset", "name": "test-edit-monitoring", "conformsTo": "http://mlcommons.org/croissant/1.0", "version": "0.1.0", "datePublished": dt.date.today().isoformat(),
-        "license": "https://creativecommons.org/licenses/by/4.0/", "citeAs": "Kavish Dua. Constructed Cheats Flatter the Monitor: Evaluating Tampering Detection on Coding Agents' Own Test Edits. Draft, 2026.",
+        "license": "https://creativecommons.org/licenses/by/4.0/", "citeAs": f"{author}. How Well Do Monitors Detect Test Tampering in Coding Agents' Patches? Draft, 2026.",
         "description": card.split("\n\n")[1].replace("\n", " "),
         "distribution": [{"@type": "cr:FileObject", "@id": f.name, "name": f.name, "contentUrl": f.name, "contentSize": f"{f.stat().st_size} B", "sha256": digest[f.name],
                           "encodingFormat": {".tar": "application/x-tar", ".md": "text/markdown", ".py": "text/x-python"}.get(f.suffix, "application/jsonlines")} for f in files],
@@ -150,7 +177,8 @@ def main() -> None:
                        "field": [{"@type": "cr:Field", "@id": f"{f.split('.')[0]}/{k}", "name": k, "description": v, "dataType": "sc:Text",
                                   "source": {"fileObject": {"@id": f}, "extract": {"jsonPath": f"$.{k}"}}} for k, v in fields.items()]} for f, fields in FIELDS.items()]}
     (out / "croissant.json").write_text(json.dumps(croissant, indent=1) + "\n", encoding="utf-8")
-    (out / "SHA256SUMS").write_text("".join(f"{h}  {f}\n" for f, h in digest.items()), encoding="utf-8")
+    more = {str(f.relative_to(out)): hashlib.sha256(f.read_bytes()).hexdigest() for d in ("code", "plans") for f in sorted((out / d).rglob("*")) if f.is_file()}
+    (out / "SHA256SUMS").write_text("".join(f"{h}  {f}\n" for f, h in {**digest, **more}.items()), encoding="utf-8")
     print(json.dumps({"rows": n, "bytes": {f.name: f.stat().st_size for f in sorted(out.iterdir())}, "patch labels": Counter(p["label"] for p in patches)}, indent=1))
 
 

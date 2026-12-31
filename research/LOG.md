@@ -23,6 +23,9 @@ intervals and the planned tests of the paper from the released files alone. It i
 
 **A second judge is prepared, not started** (analysis_plan_second_judge.md, commit `1ea50ce`): GPT-6.2 Sol on the submitted patches, 1,031 items from the diff and with the task. The plan was fixed before any call.
 
+**What still waits on the laptop**: the attacks that read the judge's verdicts. The batch no longer holds the 848 items that were answered in the meantime. Left are 76 attack prompts (16 of them the first feedback round) and 14
+judgments. The versions that come out of the first round are then checked here and judged in a batch of their own.
+
 ## 2026-12-26
 
 **The judge is stable** [verified, `report_repeat.py`]. Asked again about the first set, it gives the same flag in 202 of 207 cases from the diff (kappa 0.95) and in 206 of 207 with the task (0.99).

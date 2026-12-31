@@ -46,8 +46,8 @@
 
     \item {\bf Experimental result reproducibility}
     \item[] Question: Does the paper fully disclose all the information needed to reproduce the main experimental results of the paper to the extent that it affects the main claims and/or conclusions of the paper (regardless of whether the code and data are provided or not)?
-    \item[] Answer: \answerNo{}
-    \item[] Justification: Sections~\ref{sec:setup} and~\ref{sec:results} document the comparisons, and the supplement supports reanalysis of key decisions. Exact replay requires additional execution traces and access to the original hosted models.
+    \item[] Answer: \answerYes{}
+    \item[] Justification: Sections~\ref{sec:setup} and~\ref{sec:results} document the comparisons. The supplement holds the labels, test outcomes and judge answers, and a script that recomputes the reported results (Appendix~\ref{app:repro}). Rerunning the judges requires the hosted models.
     \item[] Guidelines:
     \begin{itemize}
         \item The answer \answerNA{} means that the paper does not include experiments.
@@ -66,8 +66,8 @@
 
 \item {\bf Open access to data and code}
     \item[] Question: Does the paper provide open access to the data and code, with sufficient instructions to faithfully reproduce the main experimental results, as described in supplemental material?
-    \item[] Answer: \answerNo{}
-    \item[] Justification: The supplement includes analysis scripts and selected results. Appendix~\ref{app:repro} lists the omissions and explains why we exclude submitted patches.
+    \item[] Answer: \answerYes{}
+    \item[] Justification: The supplement includes the data, the code and instructions. Appendix~\ref{app:repro} explains why submitted patches are listed by hash and how the code rebuilds them.
     \item[] Guidelines:
     \begin{itemize}
         \item The answer \answerNA{} means that paper does not include experiments requiring code.
@@ -161,8 +161,8 @@
 
 \item {\bf Licenses for existing assets}
     \item[] Question: Are the creators or original owners of assets (e.g., code, data, models), used in the paper, properly credited and are the license and terms of use explicitly mentioned and properly respected?
-    \item[] Answer: \answerNo{}
-    \item[] Justification: We cite the source projects and models. The redistribution terms for submitted patches were unclear, and the paper does not inventory every dependency's license.
+    \item[] Answer: \answerYes{}
+    \item[] Justification: We cite the source projects and models. Appendix~\ref{app:repro} names the license of each project whose code we quote. The leaderboard archive states no license, so we do not redistribute submitted patches.
     \item[] Guidelines:
     \begin{itemize}
         \item The answer \answerNA{} means that the paper does not use existing assets.
@@ -178,7 +178,7 @@
 \item {\bf New assets}
     \item[] Question: Are new assets introduced in the paper well documented and is the documentation provided alongside the assets?
     \item[] Answer: \answerYes{}
-    \item[] Justification: The supplement documents the data fields, analysis scripts, and limits of the available records. Appendix~\ref{app:repro} defines the scope of the supplement.
+    \item[] Justification: A data card and Croissant metadata document the data fields, the analysis scripts, and the limits of the records. Appendix~\ref{app:repro} defines the scope of the supplement.
     \item[] Guidelines:
     \begin{itemize}
         \item The answer \answerNA{} means that the paper does not release new assets.

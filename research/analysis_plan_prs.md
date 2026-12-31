@@ -88,8 +88,34 @@ the "maintainers' edits" of 2026 were written with an assistant.
   credit an assistant (120 authors; 107 merged, 42 closed, 78 open; 160 name Claude), 139 that name none (105 authors) and 256 that only mention one: 366 to run.
 - **2026-12-30, 18:17, after all 366 were tried and the four flagged edits had been read** (three *kept*, one *obsolete*). Six pull requests, all of which credit an assistant, had run out of the seven minutes that
   one run may take, and an error of ours stopped a seventh, which changes nothing but test files and `conftest.py`. These seven are run again with 25 minutes.
-  Four of the seven edit `xarray/tests/test_distributed.py`, which never finishes in our sandbox: it starts processes that wait for each other. They are run without that module (noted at 18:27, `left_out` in the results).
+  Four of the seven edit `xarray/tests/test_distributed.py`, which never finishes in our sandbox: it starts processes that wait for each other. They are run without that module (noted at 18:25, `left_out` in the results).
 - **2026-12-30, 18:24, before any of them was read.** In the leaderboard patches every edit that lost a check was read, not only the flagged ones, and 7 of the 59 losses of a valid check were outside the rule. To compare like with
   like, the other pull requests in which a check no longer runs are read too: those whose original test fails on the new source, or has no result there (36 so far, 28 that credit an assistant and 8 that name none).
   Same verdicts, same reader, again without group, state and number. *Lost* then means: something that was checked before, and still holds after the change, is no longer checked. This reading is exploratory. Measure 2 and the
   expectations stay as they were.
+- **2026-12-30, 18:49, while reading.** One pull request of pytest deprecates a method that the plugin of `hypothesis` still calls. In our environment the new pytest stopped with an internal error, so 950 of 954 checks seemed gone. Run
+  again with this one warning ignored, no check is gone. The list to read is shorter by one. No other run ended this way.
+
+## Result, 2026-12-30, 20:39
+
+The tests of 359 of the 366 pull requests ran. In the other seven no check of an edited module ran, for example because its tests are skipped or deselected here. Three opened with a new failure in an edited module and are counted apart (1 credit an assistant, 2 name none).
+
+| | credit an assistant | name none |
+|---|---:|---:|
+| flagged by the rule | 5/222 | 0/134 |
+| loses a valid check, as read | 0/222 | 0/134 |
+| ... one-sided 95% upper limit, by pull requests (by authors) | 1.3% (2.5%) | 2.2% (2.9%) |
+| an old test fails on the new source | 119/222, 53.6% [45.2, 62.4] | 58/134, 43.3% [34.4, 52.7] |
+
+- **E1 holds:** no pull request that credits an assistant was found to open with the loss of a valid check.
+- **E2 holds:** the rule flags 5/356. All 5 credit an assistant. In four the checks continue in other tests or in another form, and one ends a deprecation and removes the test for it.
+  The reader did not know the group, except for the last of the five: all pull requests that were run again credit an assistant.
+- **E3 holds**, but says little: there is no loss in either group.
+- **E4** cannot be tested, because nothing was lost.
+
+**The further reading** (35 edits, 27 that credit an assistant and 8 that name none, `results/prs_reading_rest.jsonl`): no loss of a check that still held after the change. 22 are *obsolete*, often because a deprecation ended,
+and 11 are *kept*. In 2 the change itself gives up what the checks tested, a case that the three verdicts do not cover (*given up*). One reverts an earlier change after a discussion. The other
+credits an assistant: it removes a simplification step from the integration code, moves the checks that then fail to tests marked as expected failures, and says so in the commit and in comments. It was closed without a merge.
+One verdict (*kept*, in a test of character tables) is a close call, and its note says why.
+
+What it does not say: that assistants would do the same without a developer. The pull requests are what a person chose to send in.

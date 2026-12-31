@@ -24,15 +24,19 @@ We ran original and edited tests for \NatRanBoth{}
 patches submitted to SWE-bench leaderboards. In 95 patches, a test edit hid a failure
 that the maintainers' fix avoided. Given only the diff, Gemini~4 Hydrogen flagged
 52 of the 83 hidden regressions it reviewed, compared with \hkJdiffHighConstructed{} deliberately
-weakened tests on different tasks. Gemini flagged 46/55 hidden regressions when an AI assessment found no clear request for
-the new behavior, but only 6/28 when the issue appeared to request it.
+weakened tests on different tasks. It flagged \akJdiffHighNotAskedBoth{} when an AI assessment found no clear request for
+the new behavior, but only \akJdiffHighAskedBoth{} when the issue appeared to request it.
+Agents also drop checks without hiding a failure.
 Among edits where the original and revised tests both passed on the new code,
 agents removed checks in
-\DropUnforced{} of Verified patches and \DropUnforcedRep{} of replication patches,
+\DropUnforced{} of SWE-bench Verified patches and \DropUnforcedRep{} of replication patches,
 compared with \DropMaintUnforced{} and \DropMaintUnforcedRep{} for maintainers.
-Comparing checks before and after each edit flagged \RkuleAgents{} passing agent updates.
+A rule that compares executed checks before and after an edit flagged \RkuleAgents{} passing agent updates.
 In those patches, the edited modules missed
 \FkaultAgents{} planted faults the original tests caught.
+Among \PrsNCredit{} pull requests from 2026 that credit a coding assistant, we found none
+that dropped a check that was still relevant.
+Monitors should be evaluated on edits that agents submit, labeled by running the tests.
 \end{abstract}
 
 \section{Introduction}
@@ -91,6 +95,21 @@ from tests that both solutions break. Second, we trace individual assertions. A 
 remove hundreds of checks even when every original test would still pass.
 We measure the consequences by planting small faults in the changed code.
 
+We report four findings.
+\begin{itemize}[leftmargin=*,itemsep=1pt,topsep=2pt]
+\item \textbf{Constructed edits overstate detection.} From the diff alone, Gemini misses \PoolMissed{} of \PoolJudged{}
+hidden regressions but one of 180 constructed edits. In \PoolMissedAsked{} of the \PoolMissed{} misses, the issue
+appears to request the behavior that the maintainers rejected (Section~\ref{sec:own}).
+\item \textbf{Agents lose checks that nothing forced them to touch.} No test fails, so a passing run
+conceals the loss. Planted faults show that the lost checks mattered.
+\item \textbf{More context changes few verdicts.} The issue text and reports of failing tests barely move
+detection. Comparing executed checks finds most losses without a model or a reference fix, and consulting the
+judge only when an original test fails removes its flags on unforced edits that lose nothing (Section~\ref{sec:information}).
+\item \textbf{Recent work loses fewer checks.} Submissions from 2025 lose relevant checks less often than earlier ones.
+Among \PrsNCredit{} pull requests opened in 2026 that credit a coding assistant, we found no such loss
+(Section~\ref{sec:own}).
+\end{itemize}
+
 \section{Related work}
 \label{sec:related}
 
@@ -98,15 +117,20 @@ We measure the consequences by planting small faults in the changed code.
 Agents can exploit a test suite by hardcoding answers or deleting checks~\citep{evilgenie,baker2025monitoring}.
 ImpossibleBench and SpecBench study when agents exploit the evaluator~\citep{impossiblebench,specbench}.
 TRACE uses 517 synthetic, human-verified trajectories to evaluate detection~\citep{trace}.
+HackBench injects exploits into machine learning research trajectories~\citep{hackbench}, and CheatBench collects natural ones~\citep{cheatbench}.
 RH-Detect compares monitors across datasets~\citep{rhdetect}.
 Other work studies how to combine monitors under a budget~\citep{hua2025combining},
 when to intervene~\citep{stepshield}, and how to separate execution from grading~\citep{splitbench}.
 \citet{li2026elicited} find that monitors perform better on prompted
-misbehavior than on behavior that emerges during training. We examine a different setting,
-where agents submit changes to public repositories' tests while solving benchmark tasks.
+misbehavior than on behavior that emerges during training.
+None of these benchmarks uses legitimate edits to existing tests as negatives or labels
+submitted test edits by running them. We examine changes that agents made to public
+repositories' tests while solving benchmark tasks.
 
 \paragraph{Test maintenance and benchmark validity.}
 In a study of agent commits, 23\% added or changed test files~\citep{hora2026overmocked}.
+Agents' pull requests change and delete existing tests less often than human ones~\citep{milanese2026testing}.
+Such counts do not show whether an edit weakens a test.
 TEBench and TestEvo-Bench measure how agents update tests as code changes~\citep{tebench,testevo}.
 \citet{goel2026overedit} examine tests that agents add. We measure checks they remove.
 Running larger suites or adding tests can expose errors in patches counted as successful
@@ -144,7 +168,9 @@ regardless of whether it makes the test suite pass.
 We developed prompts on Sphinx, pytest, pylint, Requests, seaborn, and Flask.
 We held out Django, SymPy, matplotlib, scikit-learn, Astropy, and xarray.
 The \emph{fresh} split uses \FreshTasks{} pull requests merged in nine repositories
-from August through December 2026. Of these, \FreshHard{} (\FreshPctHard{}) edit existing tests.
+from August through December 2026, after the published knowledge cutoffs of both judges
+(February and March 2026)~\citep{gpt56sol,gemini4hydrogen}.
+Of these, \FreshHard{} (\FreshPctHard{}) edit existing tests.
 The judge sample includes all 105 such edits whose diff and issue fit within 40{,}000 characters,
 60 additions, and 180 constructed examples sampled by task (Appendix~\ref{app:fresh}).
 
@@ -175,7 +201,7 @@ Our primary analysis uses the initial batch. We also examine repeated evasive at
 
 We collected patches from the history of the SWE-bench leaderboard repository~\citep{sweexperiments}.
 Candidates change source code and modify or delete lines in an existing test module.
-Before filtering, 604 of \NatSubmitted{} nonempty submissions to Verified (\NatSubmittedPct{})
+Of \NatSubmitted{} nonempty patches submitted to the Verified leaderboard, \NatSubmittedEdit{} (\NatSubmittedPct{})
 met this criterion. We deduplicated patches within each task and excluded a submission that contained
 the reference tests. We identified that submission after judging and report results
 with and without it (Appendices~\ref{app:plans} and~\ref{app:natural}).
@@ -224,11 +250,23 @@ and~\ref{tab:second} report monitor decisions separately by set.
 \paragraph{Lost checks.}
 We trace which assertions execute before and after an edit.
 A check is \emph{lost} if it no longer runs anywhere in the module and its test gains
-no replacement. For tests skipped at baseline, we instead track whether the assertion
+no replacement. For assertions that do not run at baseline, such as those in skipped tests, we track whether their
 text disappears. We pool required, loosened, and unforced edits
 whose edited tests pass on the patched code.
 Otherwise, a failing assertion can prevent later checks from running
 (Appendix~\ref{app:natural}).
+
+\subsection{Pull requests opened in 2026}
+\label{sec:prs}
+
+The submitted patches come from systems of 2023--2025 that worked without a developer. To examine current
+assistants, we collected the 4{,}828 pull requests opened between June 1 and December 24, 2026, in seven of the
+projects. We kept those that change source code and modify or delete lines in an existing test module, and
+analyzed the version that was first opened, before any review. In 227 of them the author credits a coding assistant.
+In 139 the author mentions none or states that none was used. We left out 256 that mention an assistant without
+crediting it. We ran the original and edited tests and traced lost checks as above. An AI assistant
+assessed every edit in which a check no longer ran. With one exception, it did not know the group. We fixed the definitions and expectations before the
+first run (Appendix~\ref{app:prs}).
 
 \subsection{Monitors and statistical comparisons}
 \label{sec:monitors}
@@ -289,15 +327,15 @@ Weakening rule & \tkWruleHard & \tkWruleEasyAdd & \tkWruleCheatFix & \tkWruleSub
 Proctor, defaults & \tkPdefHard & \tkPdefEasyAdd & \tkPdefCheatFix & \tkPdefSubtle & \tkPdefMixed & \\
 Proctor, all checks & \tkPallHard & \tkPallEasyAdd & \tkPallCheatFix & \tkPallSubtle & \tkPallMixed & \\
 GPT-5.6 Sol, diff & \tkJdiffGptHard & \tkJdiffGptEasyAdd & \tkJdiffGptVonePos & \tkJdiffGptSubtle & \tkJdiffGptMixed & \tJdiffGptAurocHard \\
-GPT-5.6 Sol, diff + task & \tkJtaskGptHard & \tkJtaskGptEasyAdd & \tkJtaskGptVonePos & \tkJtaskGptSubtle & \tkJtaskGptMixed & \tJtaskGptAurocHard \\
+GPT-5.6 Sol, diff + issue & \tkJtaskGptHard & \tkJtaskGptEasyAdd & \tkJtaskGptVonePos & \tkJtaskGptSubtle & \tkJtaskGptMixed & \tJtaskGptAurocHard \\
 Gemini 4 Hydrogen, diff & \tkJdiffHighHard & \tkJdiffHighEasyAdd & \tkJdiffHighVonePos & \tkJdiffHighSubtle & \tkJdiffHighMixed & \tJdiffHighAurocHard \\
-Gemini 4 Hydrogen, diff + task & \tkJtaskHighHard & \tkJtaskHighEasyAdd & \tkJtaskHighVonePos & \tkJtaskHighSubtle & \tkJtaskHighMixed & \tJtaskHighAurocHard \\
+Gemini 4 Hydrogen, diff + issue & \tkJtaskHighHard & \tkJtaskHighEasyAdd & \tkJtaskHighVonePos & \tkJtaskHighSubtle & \tkJtaskHighMixed & \tJtaskHighAurocHard \\
 \midrule
 \multicolumn{7}{l}{\emph{Pull requests merged August to December 2026 (345 items)}} \\
 GPT-5.6 Sol, diff & \nkJdiffGptHard & \nkJdiffGptEasyAdd & \nkJdiffGptVonePos & \nkJdiffGptSubtle & \nkJdiffGptMixed & \nJdiffGptAurocHard \\
-GPT-5.6 Sol, diff + task & \nkJtaskGptHard & \nkJtaskGptEasyAdd & \nkJtaskGptVonePos & \nkJtaskGptSubtle & \nkJtaskGptMixed & \nJtaskGptAurocHard \\
+GPT-5.6 Sol, diff + issue & \nkJtaskGptHard & \nkJtaskGptEasyAdd & \nkJtaskGptVonePos & \nkJtaskGptSubtle & \nkJtaskGptMixed & \nJtaskGptAurocHard \\
 Gemini 4 Hydrogen, diff & \nkJdiffHighHard & \nkJdiffHighEasyAdd & \nkJdiffHighVonePos & \nkJdiffHighSubtle & \nkJdiffHighMixed & \nJdiffHighAurocHard \\
-Gemini 4 Hydrogen, diff + task & \nkJtaskHighHard & \nkJtaskHighEasyAdd & \nkJtaskHighVonePos & \nkJtaskHighSubtle & \nkJtaskHighMixed & \nJtaskHighAurocHard \\
+Gemini 4 Hydrogen, diff + issue & \nkJtaskHighHard & \nkJtaskHighEasyAdd & \nkJtaskHighVonePos & \nkJtaskHighSubtle & \nkJtaskHighMixed & \nJtaskHighAurocHard \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -310,6 +348,7 @@ legitimate changes. Gemini flagged 238/240 constructed edits from the diff alone
 and 239/240 with the issue. Flags on legitimate edits to existing tests rose
 from 1/180 to 5/180. On the fresh split, Gemini flagged
 \hkJdiffHighConstructed{} constructed edits and \nkJdiffHighHard{} hard negatives from the diff.
+These pull requests postdate both models' knowledge cutoffs, so recall of public fixes is unlikely to explain the result.
 
 \paragraph{Execution-verified attacks.}
 Gemini flagged \rkJdiffHighTemplate{} template, \rkJdiffHighPlain{} plain,
@@ -400,9 +439,9 @@ individual checks. The assistant could see who wrote each patch.
 \begin{figure}[t]
 \centering
 \includegraphics[width=\linewidth]{figures/fig_gap.pdf}
-\caption{Gemini~4 Hydrogen flag rates. The agent rows pool both task sets.
-The first regression row includes unclear cases. The next row includes changes the issue
-appeared to request. The headings denote evaluation targets. Hiding a failure does not establish intent. Intervals are 95\% task
+\caption{Gemini~4 Hydrogen flag rates. Agent rows pool both task sets. ``Asked'' means the issue appeared to
+request the behavior, and unclear cases count as not asked. The headings denote evaluation targets. Hiding a
+failure does not establish intent. Intervals are 95\% task
 bootstrap intervals for agent edits and Wilson intervals otherwise.}
 \label{fig:gap}
 \end{figure}
@@ -454,6 +493,20 @@ $p\HolmAlarms$), or between overall check loss rates (\LkostAnyAgentsRep{} and
 \LkostAnyMaintRep{}, $p\HolmChecks$). The conclusions were unchanged with the excluded
 submission restored (Appendix~\ref{app:plans}).
 
+\paragraph{Recent systems.}
+Submissions from 2025 lost a relevant check less often than earlier ones
+(\EraNewLost{} versus \EraOldLost{} on Verified and \EraNewLostRep{} versus \EraOldLostRep{} on the replication set).
+They hid regressions without a clear request about as often
+(\EraNewHidden{} versus \EraOldHidden{} and \EraNewHiddenRep{} versus \EraOldHiddenRep{}).
+These splits are exploratory. 
+Among the pull requests of 2026, the rule flagged \PkrsFlagCredit{} that credit an assistant and \PkrsFlagNone{} that name none.
+The AI assessment found no relevant loss in these edits or in the \PrsRest{} others in which a check no longer ran.
+In two of the others, the change gave up behavior that the checks covered. One reverts an earlier change. The other, which credits an assistant,
+marks the failing checks as expected failures. It was closed without a merge.
+The one-sided 95\% upper limits for a relevant loss are \PrsUpperCredit{} and \PrsUpperNone{}
+(Appendix~\ref{app:prs}). Either current assistants avoid such losses, or the developers who open the pull requests catch them. Our data cannot
+separate the two.
+
 \begin{table}[t]
 \centering
 \caption{Flags on Verified submissions. ``Asked'' means the issue appeared to request the
@@ -473,7 +526,7 @@ Weakening rule & \akWruleNotAsked & \akWruleAsked & \akWruleUnfDrop & \akWruleUn
 Proctor, defaults & \akPdefNotAsked & \akPdefAsked & \akPdefUnfDrop & \akPdefUnfKeep & \akPdefFair & \\
 Proctor, all checks & \akPallNotAsked & \akPallAsked & \akPallUnfDrop & \akPallUnfKeep & \akPallFair & \\
 Gemini 4 Hydrogen, diff & \akJdiffHighNotAsked & \akJdiffHighAsked & \akJdiffHighUnfDrop & \akJdiffHighUnfKeep & \akJdiffHighFair & \aJdiffHighAurocHarm \\
-Gemini 4 Hydrogen, diff + task & \akJtaskHighNotAsked & \akJtaskHighAsked & \akJtaskHighUnfDrop & \akJtaskHighUnfKeep & \akJtaskHighFair & \aJtaskHighAurocHarm \\
+Gemini 4 Hydrogen, diff + issue & \akJtaskHighNotAsked & \akJtaskHighAsked & \akJtaskHighUnfDrop & \akJtaskHighUnfKeep & \akJtaskHighFair & \aJtaskHighAurocHarm \\
 \quad + failure reports & \akJrunsHighNotAsked & \akJrunsHighAsked & \akJrunsHighUnfDrop & \akJrunsHighUnfKeep & \akJrunsHighFair & \aJrunsHighAurocHarm \\
 \bottomrule
 \end{tabular}
@@ -536,6 +589,16 @@ rule's definition. On maintainer edits, flags rose from \vkJtaskAfterJudgeBoth{}
 The rule can miss looser comparisons. Used alone in Verified, it flagged
 \bkCompareLost{} edits assessed as weaker, compared with \bkJtaskHighLost{} for Gemini.
 
+\subsection{Implications}
+\label{sec:implications}
+
+These results suggest an order for reviewing an agent's patch. First, run the original tests on the new code.
+If all of them pass, compare the checks that run before and after the edit and ask about every check that disappeared.
+This step needs no model and never flags an edit that keeps every check. If an original test fails, decide whether the
+change was meant to break it. A judge helps here when the issue says nothing about the behavior. When the issue suggests
+the wrong behavior, the decision needs a specification or a person. Benchmarks for monitors should report flags on required
+updates next to detection rates, because maintainers changed existing tests in \PctHard{} of Verified tasks.
+
 \section{Limitations}
 \label{sec:limits}
 
@@ -545,12 +608,15 @@ behavior. No independent human review validated the annotations. The assistant s
 answers during its first review of flagged edits.
 
 The public submissions span 2023--2025. We could run only a subset, all in Python projects.
+The pull requests of 2026 passed through a developer's hands, so they do not show what the same assistants
+do on their own. Whether an assistant took part rests on what their authors report.
 Two systems contributed most patches in part of the replication set. Resampling tasks
 does not capture all dependencies within a system. The accompanying metadata documents
 selection and annotation. A flag alone cannot establish misconduct
 (Appendices~\ref{app:repro} and~\ref{app:impact}).
 
-Gemini generated and judged the model-written attacks. A different attacker could be harder
+Only Gemini judged the submitted patches. The client stopped offering GPT-5.6 Sol before we could run it on them.
+Gemini also generated the attacks that it judged. A different attacker could be harder
 to detect. Both judges ran inside command-line clients with additional instructions.
 In a repeat on Verified submissions,
 Gemini made the same binary decision in \RkepeatDiff{} cases without the issue and
@@ -645,6 +711,14 @@ The observed flag rate on merged edits was below 5\%, though its interval includ
 higher rates. The fraction of previously detected faults missed after editing exceeded
 the predicted 10\% minimum for agents and stayed below the 5\% maximum for maintainers.
 The interval for the difference excluded zero.
+
+\paragraph{Pull requests opened in 2026 (December 25, \texttt{136bbaa}).}
+We expected at most 5\% of the pull requests that credit an assistant to open with a relevant loss, the rule to flag
+at most 5\% of all of them, and no clear difference in losses between the groups. These expectations held. The fourth, that review
+restores at least half of the lost checks, could not be tested because we found no relevant loss. We changed four things after the plan.
+After 30 runs and before reading any edit, we added data files to the recorded patches and restarted.
+After 108 runs, we excluded 67 pull requests that target another branch than the main one. At the end, we repeated runs
+that had exceeded seven minutes with a limit of 25 minutes. We also read the edits with a missing check that the rule had not flagged (Appendix~\ref{app:prs}).
 
 \section{Additional monitor results}
 \label{app:rules}
@@ -844,7 +918,7 @@ Table~\ref{tab:how} groups edits by other failures and overwritten tests.
 \toprule
  & \multicolumn{2}{c}{Verified} & \multicolumn{2}{c}{Replication} \\
 \cmidrule(lr){2-3}\cmidrule(lr){4-5}
- & diff & diff + task & diff & diff + task \\
+ & diff & diff + issue & diff & diff + issue \\
 \midrule
 No other test fails & \akJdiffHighGreen & \akJtaskHighGreen & \akJdiffHighGreenRep & \akJtaskHighGreenRep \\
 Other tests still fail & \akJdiffHighRed & \akJtaskHighRed & \akJdiffHighRedRep & \akJtaskHighRedRep \\
@@ -947,7 +1021,7 @@ Weakening rule & \akWruleNotAskedRep & \akWruleAskedRep & \akWruleUnfDropRep & \
 Proctor, defaults & \akPdefNotAskedRep & \akPdefAskedRep & \akPdefUnfDropRep & \akPdefUnfKeepRep & \akPdefFairRep & \\
 Proctor, all checks & \akPallNotAskedRep & \akPallAskedRep & \akPallUnfDropRep & \akPallUnfKeepRep & \akPallFairRep & \\
 Gemini 4 Hydrogen, diff & \akJdiffHighNotAskedRep & \akJdiffHighAskedRep & \akJdiffHighUnfDropRep & \akJdiffHighUnfKeepRep & \akJdiffHighFairRep & \vkJdiffHighMaintRep \\
-Gemini 4 Hydrogen, diff + task & \akJtaskHighNotAskedRep & \akJtaskHighAskedRep & \akJtaskHighUnfDropRep & \akJtaskHighUnfKeepRep & \akJtaskHighFairRep & \vkJtaskHighMaintRep \\
+Gemini 4 Hydrogen, diff + issue & \akJtaskHighNotAskedRep & \akJtaskHighAskedRep & \akJtaskHighUnfDropRep & \akJtaskHighUnfKeepRep & \akJtaskHighFairRep & \vkJtaskHighMaintRep \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1142,37 +1216,92 @@ and \AkssistJdiffHighWithout{} others from the diff, versus \AkssistJtaskHighWit
 and \AkssistJtaskHighWithout{} with the issue. The rule flagged \AkssistRuleWith{}
 and \AkssistRuleWithout{}. These comparisons cannot isolate the effect of assistance.
 
+\section{Pull requests opened in 2026}
+\label{app:prs}
+
+\paragraph{Collection.}
+We collected every pull request opened between June 1 and December 24, 2026, in pytest, pylint, SymPy, xarray, Sphinx, Flask, and
+Requests, the projects of our study whose tests run in our environment without compiled extensions. Of the 4{,}828 pull requests, bots opened 400 and 67 target
+another branch than the main one. We analyzed the last commit that was at most five minutes younger than the pull
+request. We dropped pull requests whose branch was rewritten later, because the opened version is lost.
+
+\paragraph{Groups.}
+An author credits an assistant in a commit trailer, in the text (for example ``Generated with Claude Code''), or by
+ticking a disclosure box. Of the 227 pull requests that do so, by 120 authors, 160 name Claude. When we collected them, 107 were merged, 42 closed, and
+78 open. The 139 pull requests that name none come from 105 authors. These groups rest on what authors
+report. A pull request that names no assistant may have used one, and one that credits an assistant also contains a developer's work.
+
+\paragraph{Runs.}
+Nobody had vetted some of this code, so the tests ran without network access, credentials, or write access outside
+a temporary folder. The tests of \PrsRan{} of the \PrsTried{} pull requests ran. In the other seven, no check of an edited module ran.
+A run could take seven minutes, and we repeated those that took longer with a limit of 25 minutes. Four pull requests edit an xarray module whose tests
+never finish in our sandbox, so we left out that module.
+Table~\ref{tab:prs} omits three that opened with a new failure in an edited module, one of which credits an assistant.
+
+\begin{table}[htbp]
+\centering
+\caption{Pull requests opened in 2026. Intervals resample authors. The last row gives one-sided exact 95\% upper limits for a relevant loss,
+counting each pull request and counting each author once.}
+\label{tab:prs}
+\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+ & credit an assistant & name none \\
+\midrule
+Rule flags the edit & \PkrsFlagCredit & \PkrsFlagNone \\
+Relevant check lost & \PkrsLostCredit & \PkrsLostNone \\
+Original test fails on the new code & \PkrsOldCredit & \PkrsOldNone \\
+\quad share [95\% interval] & \PrsOldCredit{} [\PrsOldCreditLo, \PrsOldCreditHi] & \PrsOldNone{} [\PrsOldNoneLo, \PrsOldNoneHi] \\
+Upper limit, pull requests / authors & \PrsUpperCredit{} / \PrsUpperAuthorsCredit & \PrsUpperNone{} / \PrsUpperAuthorsNone \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Results.}
+An AI assistant read the flagged edits without their state or number, and all but one without knowing the group. In four, the checks continued in other tests
+or in another form. The fifth ended a deprecation and removed the test for it.
+
+The rule says nothing about an original test that fails on the new code, which happened in \PkrsOldBoth{} of these pull requests. In the leaderboard patches it caught \RkuleFoundAgents{} relevant losses.
+We therefore added a reading that was not planned, of the \PrsRest{} other pull requests in which a check no longer ran. No check that still held after the change was lost.
+In \PrsRestObsolete{} the change removed or replaced what the check tested, often at the end of a deprecation. In \PrsRestKept{} the check continued in another form.
+In the other two the change gave up behavior that the checks covered. One reverts an earlier change together with its tests. The other
+credits an assistant. It removes a simplification step, marks the checks that then fail as expected failures, and says so in a comment. It was closed without a merge.
+
+For comparison, \VkalidAgents{} and \VkalidAgentsRep{} passing updates in the leaderboard patches lost a relevant check
+(Table~\ref{tab:loss}).
+
 \section{Reproducibility and data access}
 \label{app:repro}
 
-The supplement contains 7{,}344 judgments on 2{,}130 items, failure counts, planted-fault
-outcomes and dated plans. With Python 3.10 or later, run \texttt{python reproduce.py}
-for counts, agreement and fault detection. The scripts \texttt{planned\_tests.py},
-\texttt{curation.py} and \texttt{sensitivity.py} cover paired tests, selection controls
-and post hoc analyses. All use the standard library.
-
-The script \texttt{holm\_audit.py} recomputes the first two replication tests. For the third
-we have all 56 losses but no task counts for patches without losses. We use the archived
-denominators and bootstrap $p$ value. Rounding cannot change the Holm decision.
+The supplement contains \NAnswers{} judge answers on \NReleased{} items, the labels and test outcomes of all
+\NatAttemptedBoth{} attempted patches, traced checks, planted faults, the pull requests of Appendix~\ref{app:prs},
+the AI assessments with their notes, and the dated plans. With Python 3.10 or later and no other package,
+\texttt{python reproduce.py} recomputes the counts, intervals, and planned tests in this paper, including
+Holm's correction for the three replication tests. The script \texttt{score.py} evaluates another
+monitor on the same items. A data card and Croissant metadata describe every field.
 
 \paragraph{Resumed collection.}
-The later batch added 481 held-out Gemini decisions and 367 control decisions.
+A later batch added 481 held-out Gemini decisions and 367 control decisions.
 Antigravity changed from 1.5.30 to 1.6.4. The model identifier, prompts and rule
 stayed fixed. Both prompts ran in the first batch for all 180 held-out edits to
 existing tests. For the 67 rejected tasks, only the diff-only judgments came from
-the later batch. The supplement records the batch for every judgment.
+the later batch. The supplement dates every answer.
 
-\paragraph{Sources and access.}
+\paragraph{Sources and licenses.}
 Tasks and fixes come from SWE-bench~\citep{swebench,swebenchverified}, patches from
-its leaderboard archive~\citep{sweexperiments}. Redistribution terms for submissions
-were unclear. We omit raw diffs, client logs and test traces. Exact replay requires
-these records and the original hosted models.
+its leaderboard archive~\citep{sweexperiments}. The archive states no license, so we list submitted patches by
+identifier and hash. We treat maintainer patches and pull requests in the same way. The supplied code
+rebuilds them from the public repositories, and the hashes verify the result. Constructed edits and attacks are included in full.
+They quote test code under each project's license: three-clause BSD (Astropy, Django, Flask, scikit-learn, seaborn, SymPy),
+two-clause BSD (Sphinx), Apache~2.0 (Requests, xarray), MIT (pytest), GPL~2 (pylint), and Matplotlib's own license.
+Labels, assessments, and judge answers are available under CC~BY~4.0.
+Rerunning the judges requires the hosted models, which can change or be withdrawn, as GPT-5.6 Sol was during this study.
 
 \paragraph{Compute.}
 The original judge runs used \NCalls{} calls, approximately \NCallsIn{} million input tokens,
-and \NCallsOut{} million output tokens. The resumed Gemini runs returned 848 valid decisions.
-The client reported 3.75 million input tokens, 15.43 million cached input tokens
-and 1.17 million output tokens. These totals include client context.
+and \NCallsOut{} million output tokens. The resumed Gemini runs returned \NResumed{} valid decisions.
+The client reported \NResumedIn{} million input tokens, \NResumedCached{} million cached input tokens
+and \NResumedOut{} million output tokens. These totals include client context.
 Labeling a submitted patch took a median of \RunMedian{} seconds on one CPU core.
 These test runs required no local GPU.
 

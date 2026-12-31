@@ -174,6 +174,8 @@ def pull_requests(R: Release) -> None:
         for g, name in (("credits", "credit an assistant"), ("none", "name none")):
             rows = [p for p in ran if p["group"] == g]
             print(f"{name}: rule flags {frac([int(p['rule']) for p in rows])}, relevant loss {frac([int(p['verdict'] == 'lost') for p in rows])}, an original test fails {frac([int(p['original_test_fails']) for p in rows])}")
+        rest = [p["verdict"] for p in ran if p["checks"]["gone"] and not p["rule"]]
+        print(f"other edits in which a check no longer runs: {len(rest)} ({', '.join(f'{rest.count(v)} {v}' for v in sorted(set(rest)))})")
 
 
 def main() -> None:

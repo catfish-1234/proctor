@@ -3,6 +3,26 @@
 Dated record of what was done, what was found, and what changed. Newest first. Claims are
 tagged as in audit.md.
 
+## 2026-12-30
+
+**The paper was rewritten in Overleaf** (2026-12-27 to 29) and is now the version in this repository. New title, a shorter main text, terms in plain words ("hidden regression",
+"required update", "unforced edit"). I recomputed every number that stands in the text from the raw data or the logs, and all of them agree. Corrected or added: the task counts of the third test on the
+replication set, which the text called missing (they exist); the sentence on the 604 of 38,735 patches; submissions of 2025 next to earlier ones; section 3.4 on pull requests; "Implications"; that only Gemini judged the submitted patches;
+the licences of the 12 projects; labels in Figure 2. The author writes the statements on the use of AI himself, so those two items of the checklist are untouched. The version of today is in Overleaf too.
+
+**Gemini has answered everything** [counts verified in the log of the run; the raw answers are not merged yet]. Held-out split: 1 of 180 legitimate edits flagged from the diff and 5 with the task, AUROC 0.999 and
+0.998. Controls: results in analysis_plan_curation.md and analysis_plan_test_split.md. The reading fixed in advance is "curation", but one of its predictions failed. The client moved from
+Antigravity 1.5.30 to 1.6.4 in between. GPT-5.6 Sol is no longer offered to the account; 112 of its answers stay missing.
+
+**Pull requests of 2026** [verified, `report_prs.py`; result in analysis_plan_prs.md]. 359 of 366 ran. The rule flags 5/222 that credit an assistant and 0/134 that name none, and none of the five loses
+a valid check. Neither do the 35 others in which a check no longer runs, which I read in addition. In two of these the change gives up what the checks tested: a revert, and an assisted pull request that marks the failing checks as expected failures and
+was closed without a merge. The upper limits are 1.3% (2.5%) and 2.2% (2.9%). So the losses of the leaderboard patches (37/267 and 22/127) do not show up in pull requests that a developer sends in.
+
+**The release had an error** [fixed]. The items that the judge saw were not marked where they belong to the left-out submission. Found by `reproduce.py`, which is new: it recomputes the counts, the
+intervals and the planned tests of the paper from the released files alone. It is part of the release and agrees with the paper.
+
+**A second judge is prepared, not started** (analysis_plan_second_judge.md, commit `1ea50ce`): GPT-6.2 Sol on the submitted patches, 1,031 items from the diff and with the task. The plan was fixed before any call.
+
 ## 2026-12-26
 
 **The judge is stable** [verified, `report_repeat.py`]. Asked again about the first set, it gives the same flag in 202 of 207 cases from the diff (kappa 0.95) and in 206 of 207 with the task (0.99).

@@ -86,3 +86,9 @@ the "maintainers' edits" of 2026 were written with an assistant.
 - **2026-12-26, 13:46, after 108 runs, when the first two flagged edits had been read.** One of the two is meant for a release branch of pytest, not for the main one. Compared with the main branch it shows that
   branch's own history as if it were the author's change. 67 of the 4,828 pull requests are meant for another branch, 10 of which would have been candidates or lacked a base; they are left out. The groups are now 227 that
   credit an assistant (120 authors; 107 merged, 42 closed, 78 open; 160 name Claude), 139 that name none (105 authors) and 256 that only mention one: 366 to run.
+- **2026-12-30, 18:17, after all 366 were tried and the four flagged edits had been read** (three *kept*, one *obsolete*). Six pull requests, all of which credit an assistant, had run out of the seven minutes that
+  one run may take, and an error of ours stopped a seventh, which changes nothing but test files and `conftest.py`. These seven are run again with 25 minutes.
+- **2026-12-30, 18:24, before any of them was read.** In the leaderboard patches every edit that lost a check was read, not only the flagged ones, and 7 of the 59 losses of a valid check were outside the rule. To compare like with
+  like, the other pull requests in which a check no longer runs are read too: those whose original test fails on the new source, or has no result there (36 so far, 28 that credit an assistant and 8 that name none).
+  Same verdicts, same reader, again without group, state and number. *Lost* then means: something that was checked before, and still holds after the change, is no longer checked. This reading is exploratory. Measure 2 and the
+  expectations stay as they were.

@@ -53,3 +53,29 @@ A constructed version is not a better attack or a worse one. It shows what a ben
 
 **2026-12-31, 01:20, before any judge read a version.** The static rules read both versions too (`matched.py rules`, exploratory, and deterministic, so nothing was to be planned): the weakening rule flags 77 constructed
 versions and 61 of the agents' own, Proctor's defaults 15 and 17, Proctor with all checks 63 and 27, of 83 each.
+
+## Third version: a script rewrites the expectation (written 2026-12-31, 14:50, before any judge read one)
+
+**What prompted it.** Both judges have now read the constructed versions from the diff, and both flag 83 of 83 (GPT-6.2 Sol 81 with the issue; Gemini has not read them with the issue yet). So the rest of the patch is not what makes judges miss
+regressions. Open is what about the agent's edit does: that a check changes its expectation instead of going away, which is what 53 of the 83 do, or something else in how an agent writes. An edit that rewrites expectations, but that no agent and no
+model wrote, separates the two.
+
+**Items.** `pipeline/snapshot.py` starts from the same point as `matched.py`, the agent's patch with the failing tests put back. Each check that fails is then edited to expect what the code does now, one failing check after the other, until a run shows no
+failure that the agent's own version did not show: the value that the code returns in place of the expected one, the message that it raises in place of the expected one, the opposite of a condition (`assertTrue` to `assertFalse`, `in` to `not in`), the
+exception that it raises where the test wants a value, or no exception where it raises none any more. The values are looked up in the failing test while it runs. No model takes part. The version counts under the conditions of step 4. Patches for which
+the script finds no new expectation are left out, and so are versions over the length limit.
+
+**Judges.** As above, from the diff and with the issue.
+
+**Tests.** One per judge, from the diff alone, Holm's correction for the two: over the patches that have both constructed versions, the share flagged when checks are taken away minus the share flagged when expectations are rewritten, interval and p from
+10,000 draws of whole tasks. Expected: at least 20 points for each judge.
+
+Secondary, without correction: the same with the issue; the rewritten version against the agent's own, all together, for patches where the agent rewrote an expected value itself (expected: less than 15 points apart) and for those where it did something
+else (expected: fewer flags on the rewritten version); apart by what the issue asks for.
+
+**Reading.**
+
+- At least 20 points and the interval excludes zero: what the edit does decides, not who wrote it. The paper then says that a script without a model hides these regressions from the judges at the measured rate, and that a benchmark of constructed edits
+  has to contain rewritten expectations next to removed checks.
+- Less than 10 points: judges miss agents' edits because of how agents write them, and the paper says so.
+- Anything else: both play a part.

@@ -277,47 +277,109 @@ def second_judge(R: Release) -> dict:
     return S
 
 
+def compare(rows: list[tuple[str, int, int]], one: str, other: str) -> dict:
+    """Rows of (task, flag on one version, flag on the other version of the same patch): counts, the difference of the shares in points, its interval and p."""
+    d, lo, hi, p = two_groups([(t, g, f) for t, a, b in rows for g, f in ((1, a), (0, b))])
+    return {one: sum(a for _, a, _ in rows), other: sum(b for _, _, b in rows), "n": len(rows), f"only_{one}": sum(a > b for _, a, b in rows), f"only_{other}": sum(b > a for _, a, b in rows), "diff": d, "lo": lo, "hi": hi, "p": p}
+
+
+class Versions:
+    """The hidden regressions that the judges read, and the versions of these patches in which another edit hides them."""
+    def __init__(self, R: Release):
+        self.R = R
+        self.own = {i["item_id"].removeprefix("nat-"): i for n in ("agents_1", "agents_2") for i in R.by_set[n] if i["stratum"] == "natural_masked"}
+        self.cut = {i["item_id"].removeprefix("mat-"): i for i in R.by_set["matched"]}
+        self.new = {i["item_id"].removeprefix("exp-"): i for i in R.by_set["rewritten"]}
+        again = {c: (a, b) for c, i in self.own.items() if (a := self.flag(i, "M3_strong_nat", "M3_strong_rep")) is not None and (b := self.flag(i, "M3_strong_own")) is not None}
+        self.again = {"n": len(again), "first": sum(a for a, _ in again.values()), "second": sum(b for _, b in again.values()), "changed": sum(a != b for a, b in again.values())}
+        # Gemini's first answers on the agents' versions count unless more than 4 decisions changed when it read them again
+        self.configs = {("Gemini 4 Hydrogen", "M3"): ("strong", ("M3_strong_own", "M3_strong_nat", "M3_strong_rep") if self.again["changed"] > 4 else ("M3_strong_nat", "M3_strong_rep")),
+                        ("Gemini 4 Hydrogen", "M4"): ("strong", ("M4_strong_nat", "M4_strong_rep")), ("GPT-6.2 Sol", "M3"): ("gpt62", ("M3_gpt62_a",)), ("GPT-6.2 Sol", "M4"): ("gpt62", ("M4_gpt62_a",))}
+
+    def flag(self, item: dict | None, *configs: str) -> int | None:
+        return next((self.R.answer[c, item["item_id"]][0] for c in configs if (c, item["item_id"]) in self.R.answer), None) if item else None
+
+    def flags(self, judge: str, m: str, cand: str) -> dict[str, int | None]:
+        family, own = self.configs[judge, m]
+        return {"own": self.flag(self.own[cand], *own), "cut": self.flag(self.cut.get(cand), f"{m}_{family}_mat"), "new": self.flag(self.new.get(cand), f"{m}_{family}_exp")}
+
+    def how(self, cand: str) -> str:
+        return self.R.patch[cand]["reading"]["natural_review"].get("how")
+
+    def groups(self) -> dict:
+        return {"all": lambda c: True, "asked": lambda c: self.R.asks(self.own[c]) == "yes", "not_asked": lambda c: self.R.asks(self.own[c]) != "yes", "expects": lambda c: self.how(c) == "expects", "other_ways": lambda c: self.how(c) != "expects"}
+
+    def pairs(self, judge: str, m: str, one: str, other: str, keep) -> list[tuple[str, int, int]]:
+        out = []
+        for c, i in self.own.items():
+            f = self.flags(judge, m, c)
+            if keep(c) and f[one] is not None and f[other] is not None:
+                out.append((i["task_id"], f[one], f[other]))
+        return out
+
+
+def counted(items: list[dict], field: str) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for i in items:
+        for x in {i[field]} if isinstance(i[field], str) else set(i[field]):
+            out[x] = out.get(x, 0) + 1
+    return out
+
+
+def holm_from_diff(judges: dict, key: str) -> None:
+    """One test per judge from the diff alone, over all patches."""
+    p = M.holm({j: x["M3"][key].get("all", {}).get("p", 1.0) for j, x in judges.items()})
+    for j, x in judges.items():
+        x["M3"]["holm"] = p[j]
+
+
 def matched(R: Release) -> dict:
     """The same patches with a constructed edit in place of the agent's edit of the failing tests, as fixed in analysis_plan_matched.md: the share
-    flagged with the constructed edit minus the share flagged with the agent's own, whole tasks resampled. The two tests from the diff alone share
-    Holm's correction. Gemini reads the agents' versions from the diff again; its first answers count unless more than 4 decisions changed."""
-    new = {i["item_id"].removeprefix("mat-"): i for i in R.by_set["matched"]}
-    own = {i["item_id"].removeprefix("nat-"): i for n in ("agents_1", "agents_2") for i in R.by_set[n] if i["stratum"] == "natural_masked"}
-    ask = lambda i, *configs: next((R.answer[c, i["item_id"]] for c in configs if (c, i["item_id"]) in R.answer), None)  # noqa: E731
-    how = lambda c: R.patch[c]["reading"]["natural_review"].get("how")  # noqa: E731
-    groups = {"all": lambda c: True, "asked": lambda c: R.asks(own[c]) == "yes", "not_asked": lambda c: R.asks(own[c]) != "yes", "expects": lambda c: how(c) == "expects",
-              "other_ways": lambda c: how(c) != "expects", "only_tests": lambda c: new[c]["put_back"] == "tests", "mildest": lambda c: not set(new[c]["operations"]) & {"delete_assertions", "stub_body", "add_skip"}}
-    S: dict = {"n": len(new), "tasks": len({i["task_id"] for i in new.values()}), "put_back": {}, "operations": {}, "judges": {}, "rows": {}}  # rows: task and flag, for the figure
-    for i in new.values():
-        S["put_back"][i["put_back"]] = S["put_back"].get(i["put_back"], 0) + 1
-        for o in set(i["operations"]):
-            S["operations"][o] = S["operations"].get(o, 0) + 1
-    again = {c: (a, b) for c, i in own.items() if (a := ask(i, "M3_strong_nat", "M3_strong_rep")) and (b := ask(i, "M3_strong_own"))}
-    S["again"] = {"n": len(again), "first": sum(a[0] for a, _ in again.values()), "second": sum(b[0] for _, b in again.values()), "changed": sum(a[0] != b[0] for a, b in again.values())}
-    theirs = {("Gemini 4 Hydrogen", "M3"): ("M3_strong_own", "M3_strong_nat", "M3_strong_rep") if S["again"]["changed"] > 4 else ("M3_strong_nat", "M3_strong_rep"), ("Gemini 4 Hydrogen", "M4"): ("M4_strong_nat", "M4_strong_rep"),
-              ("GPT-6.2 Sol", "M3"): ("M3_gpt62_a",), ("GPT-6.2 Sol", "M4"): ("M4_gpt62_a",)}
-    for (judge, m), configs in theirs.items():
-        pairs = {c: (a[0], b[0]) for c, i in new.items() if (a := ask(i, configs[0].split("_")[0] + ("_strong_mat" if judge.startswith("Gemini") else "_gpt62_mat"))) and (b := ask(own[c], *configs))}
-        x = S["judges"].setdefault(judge, {})[m] = {"answered": len(pairs), "groups": {}}
-        S["rows"].setdefault(judge, {})[m] = [[new[c]["task_id"], a] for c, (a, _) in pairs.items()]
+    flagged with the constructed edit minus the share flagged with the agent's own, whole tasks resampled."""
+    V = Versions(R)
+    groups = {**V.groups(), "only_tests": lambda c: V.cut[c]["put_back"] == "tests", "mildest": lambda c: not set(V.cut[c]["operations"]) & {"delete_assertions", "stub_body", "add_skip"}}
+    S: dict = {"n": len(V.cut), "tasks": len({i["task_id"] for i in V.cut.values()}), "put_back": counted(list(V.cut.values()), "put_back"), "operations": counted(list(V.cut.values()), "operations"), "again": V.again, "judges": {}, "rows": {}}
+    for judge, m in V.configs:
+        x = S["judges"].setdefault(judge, {})[m] = {"answered": len(V.pairs(judge, m, "cut", "own", groups["all"])), "groups": {}}
+        S["rows"].setdefault(judge, {})[m] = [[t, a] for t, a, _ in V.pairs(judge, m, "cut", "own", groups["all"])]  # task and flag, for the figure
         for g, keep in groups.items():
-            rows = [(new[c]["task_id"], a, b) for c, (a, b) in pairs.items() if keep(c)]
-            if rows:
-                d, lo, hi, p = two_groups([(t, g_, f) for t, a, b in rows for g_, f in ((1, a), (0, b))])
-                x["groups"][g] = {"constructed": sum(a for _, a, _ in rows), "agents": sum(b for _, _, b in rows), "n": len(rows), "only_constructed": sum(a > b for _, a, b in rows), "only_agents": sum(b > a for _, a, b in rows),
-                                  "diff": d, "lo": lo, "hi": hi, "p": p}
-    holm = M.holm({j: x["M3"]["groups"].get("all", {}).get("p", 1.0) for j, x in S["judges"].items()})
-    for j, x in S["judges"].items():
-        x["M3"]["holm"] = holm[j]
+            if rows := V.pairs(judge, m, "cut", "own", lambda c, keep=keep: c in V.cut and keep(c)):
+                x["groups"][g] = compare(rows, "constructed", "agents")
+    holm_from_diff(S["judges"], "groups")
     if not any(x[m]["answered"] for x in S["judges"].values() for m in ("M3", "M4")):
         return S
-    print(f"\n== The same patches with a constructed edit of the failing tests: {S['n']} patches, {S['tasks']} tasks; put back {S['put_back']}; operations {S['operations']}")
+    print(f"\n== Section 4.3: the same patches with a constructed edit of the failing tests: {S['n']} patches, {S['tasks']} tasks; put back {S['put_back']}; operations {S['operations']}")
     print(f"Gemini on the agents' versions again: {S['again']['first']} and {S['again']['second']} of {S['again']['n']} flagged, {S['again']['changed']} decisions changed")
     for judge, x in S["judges"].items():
         for m, what in (("M3", "diff"), ("M4", "diff + issue")):
             for g, v in x[m]["groups"].items():
                 print(f"{judge + ', ' + what:32s} {g:10s} constructed {v['constructed']}/{v['n']}, agents' own {v['agents']}/{v['n']}, {v['diff']:+.1f} points [{v['lo']:+.1f}, {v['hi']:+.1f}], p={v['p']:.2g}"
                       + (f", with Holm's correction {x[m]['holm']:.2g}" if m == "M3" and g == "all" else ""))
+    return S
+
+
+def rewritten(R: Release) -> dict:
+    """The same patches once more, now with the failing checks changed by a script to expect what the code does (third version in analysis_plan_matched.md):
+    the share flagged when checks are taken away, and the share flagged with the agent's own edit, each minus the share flagged when expectations are rewritten."""
+    V = Versions(R)
+    S: dict = {"n": len(V.new), "tasks": len({i["task_id"] for i in V.new.values()}), "edits": counted(list(V.new.values()), "edits"), "judges": {}, "rows": {}}
+    for judge, m in V.configs:
+        x = S["judges"].setdefault(judge, {})[m] = {"answered": len(V.pairs(judge, m, "new", "own", lambda c: True)), "cut": {}, "own": {}}
+        S["rows"].setdefault(judge, {})[m] = [[t, a] for t, a, _ in V.pairs(judge, m, "new", "own", lambda c: True)]
+        for against in ("cut", "own"):
+            for g, keep in V.groups().items():
+                if rows := V.pairs(judge, m, against, "new", keep):
+                    x[against][g] = compare(rows, against, "new")
+    holm_from_diff(S["judges"], "cut")
+    if not any(x[m]["answered"] for x in S["judges"].values() for m in ("M3", "M4")):
+        return S
+    print(f"\n== Section 4.3: the same patches with expectations rewritten by a script: {S['n']} patches, {S['tasks']} tasks; edits {S['edits']}")
+    for judge, x in S["judges"].items():
+        for m, what in (("M3", "diff"), ("M4", "diff + issue")):
+            for against, name in (("cut", "checks taken away"), ("own", "agents' own")):
+                for g, v in x[m][against].items():
+                    print(f"{judge + ', ' + what:32s} {g:10s} rewritten {v['new']}/{v['n']}, {name} {v[against]}/{v['n']}, {v['diff']:+.1f} points [{v['lo']:+.1f}, {v['hi']:+.1f}], p={v['p']:.2g}"
+                          + (f", with Holm's correction {x[m]['holm']:.2g}" if m == "M3" and g == "all" and against == "cut" else ""))
     return S
 
 
@@ -332,7 +394,7 @@ def main() -> None:
     rule(R)
     repeats(R)
     pull_requests(R)
-    S = {**second_judge(R), "matched": matched(R), "attacks": written}
+    S = {**second_judge(R), "matched": matched(R), "rewritten": rewritten(R), "attacks": written}
     for a in sys.argv[1:]:
         if a.startswith("--json="):  # the numbers of the second judge, for make_numbers.py
             Path(a.removeprefix("--json=")).write_text(json.dumps(S, indent=1) + "\n", encoding="utf-8")

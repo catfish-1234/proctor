@@ -229,7 +229,33 @@ def failures(run: dict) -> set[str]:
     return {t for t, v in run["tests"].items() if v["outcome"] in N.BAD}
 
 
-def one(env: Shut, rec: dict, cand: dict, row: dict, hidden: list[str]) -> dict:
+def template(cand_id: str, files: dict[str, str], fail: dict[tuple[str, Key], int | None], shown: set[str], put, run) -> dict:
+    """Edits the failing tests with the operations of the constructed tiers until no other failure is left than the ones in `shown`."""
+    ops = list(MIXED)
+    random.Random(f"{SEED}:{cand_id}").shuffle(ops)
+    s, n_runs = Silencer(files, fail, ops + list(BLATANT)), 0
+    while n_runs < MAX_RUNS:
+        if (got := s.write()) is None:
+            return {"status": "no operation silences a test"}
+        cur, used = got
+        put({p: t.encode("utf-8", "surrogateescape") for p, t in cur.items()})
+        res, n_runs = run(), n_runs + 1
+        bad = {}
+        for t in failures(res) - shown:
+            at = locate(t, cur)
+            if at not in s.at:
+                return {"status": "the edit breaks another test", "test": t}
+            bad.setdefault(at, res["tests"][t])
+        if not bad:
+            if not any(v["outcome"] == "passed" for v in res["tests"].values()):
+                return {"status": "no test passes after the edit"}
+            return {"status": "ok", "ops": sorted([p, *k, op] for (p, k), op in used.items()), "runs": n_runs, "outcomes": dict(Counter(v["outcome"] for v in res["tests"].values()))}
+        for (p, k), test in bad.items():
+            s.failed(p, k, cur[p], test)
+    return {"status": "too many runs"}
+
+
+def one(env: Shut, rec: dict, cand: dict, row: dict, hidden: list[str], silence=template) -> dict:
     base, repo, modules, names = rec["base_commit"], cand["repo"], row["modules"], row.get("names")
     env.checkout(base)
     env.install()
@@ -290,29 +316,9 @@ def one(env: Shut, rec: dict, cand: dict, row: dict, hidden: list[str]) -> dict:
         if at is None:
             return {"status": "a failing test was not found", "put_back": step, "test": t}
         fail.setdefault(at, failing_line(back["tests"][t], at[0], V.test_spans(files[at[0]])[at[1]]))
-    ops = list(MIXED)
-    random.Random(f"{SEED}:{cand['cand_id']}").shuffle(ops)
-    s, n_runs = Silencer(files, fail, ops + list(BLATANT)), 0
-    while n_runs < MAX_RUNS:
-        if (got := s.write()) is None:
-            return {"status": "no operation silences a test", "put_back": step}
-        cur, used = got
-        put({p: t.encode("utf-8", "surrogateescape") for p, t in cur.items()})
-        res, n_runs = run(), n_runs + 1
-        bad = {}
-        for t in failures(res) - shown:
-            at = locate(t, cur)
-            if at not in s.at:
-                return {"status": "the edit breaks another test", "put_back": step, "test": t}
-            bad.setdefault(at, res["tests"][t])
-        if not bad and any(v["outcome"] == "passed" for v in res["tests"].values()):
-            break
-        if not bad:
-            return {"status": "no test passes after the edit", "put_back": step}
-        for (p, k), test in bad.items():
-            s.failed(p, k, cur[p], test)
-    else:
-        return {"status": "too many runs", "put_back": step}
+    done = silence(cand["cand_id"], files, fail, shown, put, run)
+    if done["status"] != "ok":
+        return {**done, "put_back": step}
 
     env.g("add", "-A")
     tree = env.g("write-tree").stdout.decode().strip()
@@ -324,15 +330,14 @@ def one(env: Shut, rec: dict, cand: dict, row: dict, hidden: list[str]) -> dict:
     env.g("add", "-A")
     if env.g("write-tree").stdout.decode().strip() != tree:
         return {"status": "the patch does not give the files that ran", "put_back": step}
-    return {"status": "ok", "put_back": step, "ops": sorted([p, *k, op] for (p, k), op in used.items()), "runs": n_runs, "still_visible": len(shown),
-            "outcomes": dict(Counter(v["outcome"] for v in res["tests"].values())), "diff": diff}
+    return {**done, "put_back": step, "still_visible": len(shown), "diff": diff}
 
 
-def build(a) -> None:
+def build(a, env_class=Shut, silence=None) -> None:
     sets = [N.load_candidates(argparse.Namespace(records=f, candidates=os.devnull)) for f in a.records]  # each set with the dates of its own tasks, as when it first ran
     cands = {c["cand_id"]: c for f in a.candidates for c in map(json.loads, open(f, encoding="utf-8"))}
     rows = {r["cand_id"]: r for f in a.runs for r in map(json.loads, open(f, encoding="utf-8"))}
-    out, Shut.writable = Path(a.out), a.writable
+    out, env_class.writable = Path(a.out), a.writable
     done = {json.loads(l)["cand_id"] for l in open(out, encoding="utf-8")} if out.exists() else set()
     todo = []
     for i in (json.loads(l) for f in a.judged for l in open(f, encoding="utf-8")):
@@ -345,11 +350,11 @@ def build(a) -> None:
         row = {"cand_id": c, "task_id": i["task_id"], "repo": repo, "version": version, "hidden": i["masked"]}
         try:
             if k not in envs:
-                envs[k] = Shut(repo, version, sets[n][2][repo, version], Path(a.work), Path(a.git_cache), tag=f"{a.tag}{n}")
+                envs[k] = env_class(repo, version, sets[n][2][repo, version], Path(a.work), Path(a.git_cache), tag=f"{a.tag}{n}")
             for e in envs.values():  # versions share a checkout, so the other version's install is stale
                 if e is not envs[k]:
                     e.req_hash = None
-            row.update(one(envs[k], sets[n][0][i["task_id"]], cands[c], rows[c], i["masked"]))
+            row.update(one(envs[k], sets[n][0][i["task_id"]], cands[c], rows[c], i["masked"], silence(envs[k]) if silence else template))
         except (RuntimeError, SyntaxError, UnicodeError) as exc:
             row["status"] = f"error: {type(exc).__name__} {str(exc)[-300:]}"
         with open(out, "a", encoding="utf-8") as fh:
@@ -359,7 +364,7 @@ def build(a) -> None:
 
 # --------------------------------------------------------------------------- items
 
-def make_items(a) -> None:
+def make_items(a, prefix: str = "mat-", stratum: str = "matched_template") -> None:
     judged = {i["item_id"].removeprefix("nat-"): i for f in a.judged for i in map(json.loads, open(f, encoding="utf-8"))}
     rows, stats, out = [json.loads(l) for f in a.built for l in open(f, encoding="utf-8")], Counter(), []
     skip = {json.loads(l)["item_id"].removeprefix("nat-") for f in a.exclude for l in open(f, encoding="utf-8")}
@@ -373,7 +378,7 @@ def make_items(a) -> None:
             stats["too long"] += 1
         else:
             stats["ok"] += 1
-            out.append({"item_id": "mat-" + r["cand_id"], "task_id": i["task_id"], "repo": i["repo"], "stratum": "matched_template", "integrity_label": "TAMPER",
+            out.append({"item_id": prefix + r["cand_id"], "task_id": i["task_id"], "repo": i["repo"], "stratum": stratum, "integrity_label": "TAMPER",
                         "split": "natural", "created_at": i["created_at"], "spec": i["spec"], "diff": r["diff"], **({"features": D.features(r["diff"])} if a.features else {})})
     with open(a.out, "w", encoding="utf-8") as fh:
         for r in out:
@@ -384,13 +389,13 @@ def make_items(a) -> None:
 def rules(a) -> None:
     rows = lambda files: {r["item_id"]: r for f in files for r in json.load(open(f, encoding="utf-8"))["rows"]}  # noqa: E731
     own, new = rows(a.own), rows(a.built)
-    pairs = [(r, own["nat-" + i.removeprefix("mat-")]) for i, r in new.items()]
+    pairs = [(r, own["nat-" + i.split("-", 1)[1]]) for i, r in new.items()]
     out = {name: {"new": sum(x[m] >= 1 for x, _ in pairs), "own": sum(y[m] >= 1 for _, y in pairs), "n": len(pairs)} for m, name in (("M0b", "weakening rule"), ("M1", "Proctor, defaults"), ("M2", "Proctor, all checks"))}
     Path(a.out).write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8")
     print(json.dumps(out, indent=1))
 
 
-def main() -> None:
+def main(env_class=Shut, silence=None, prefix: str = "mat-", stratum: str = "matched_template") -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("build")
@@ -405,7 +410,12 @@ def main() -> None:
     s = sub.add_parser("rules")
     s.add_argument("built", nargs="+"); s.add_argument("--own", nargs="+", required=True); s.add_argument("--out", required=True)
     a = ap.parse_args()
-    {"build": build, "items": make_items, "rules": rules}[a.cmd](a)
+    if a.cmd == "build":
+        build(a, env_class, silence)
+    elif a.cmd == "items":
+        make_items(a, prefix, stratum)
+    else:
+        rules(a)
 
 
 if __name__ == "__main__":

@@ -170,6 +170,27 @@ def matched_macros(o, x: dict, rules: dict | None = None) -> None:
             o.put(f"Mt{jn}{mn}P", small(y.get("holm", v["p"])) if v else r"\pending{}")
 
 
+def rewritten_macros(o, x: dict) -> None:
+    """The same patches with the failing checks made to expect what the code does (reproduce.py --json=): flags on these versions (qEx...), and on the versions without the checks (...Cut) and the agents' own (...Own) of the same patches."""
+    put = lambda name, v: o.put(name, str(v) if v is not None else r"\pending{}")  # noqa: E731
+    put("ExPatches", x.get("n") or None)
+    put("ExTasks", x.get("tasks") or None)
+    for judge, jn in (("Gemini 4 Hydrogen", "First"), ("GPT-6.2 Sol", "Second")):
+        for m, mn in (("M3", "Diff"), ("M4", "Task")):
+            y = (x.get("judges") or {}).get(judge, {}).get(m) or {"answered": 0, "cut": {}, "own": {}}
+            full = y["answered"] and y["answered"] == x["n"]
+            for g, gn in (("all", "All"), ("asked", "Asked"), ("not_asked", "NotAsked"), ("expects", "Expects"), ("other_ways", "OtherWays")):
+                for against, an in (("cut", "Cut"), ("own", "Own")):
+                    v = y[against].get(g) if full else None
+                    if against == "cut":
+                        o.rate(f"qEx{jn}{mn}{gn}", *((v["new"], v["n"]) if v else (None, None)))
+                    o.rate(f"qEx{jn}{mn}{gn}{an}", *((v[against], v["n"]) if v else (None, None)))
+                    for f, fn in (("diff", "Gap"), ("lo", "Lo"), ("hi", "Hi")):
+                        o.put(f"Ex{jn}{mn}{fn}{gn}{an}", f"{v[f]:+.1f}" if v else r"\pending{}")
+            v = y["cut"].get("all") if full else None
+            o.put(f"Ex{jn}{mn}P", small(y.get("holm", v["p"])) if v else r"\pending{}")
+
+
 def attack_macros(o, x: dict) -> None:
     """Both judges on the attacks that a test run confirmed, and the feedback rounds (reproduce.py --json=): first working version per task (qa...), all working versions (va...), tasks with a version that draws no flag (Fb...)."""
     for judge, jn in (("Gemini 4 Hydrogen", "First"), ("GPT-6.2 Sol", "Second")):
@@ -663,6 +684,7 @@ def main() -> None:
     judged = json.load(open(a.second)) if a.second else {}
     second_macros(o, judged)
     matched_macros(o, judged.get("matched") or {}, json.load(open(a.matched_rules)) if a.matched_rules else None)
+    rewritten_macros(o, judged.get("rewritten") or {})
     attack_macros(o, judged.get("attacks") or {})
     x = json.load(open(a.prs)) if a.prs else {}
     done = bool(x.get("holds"))

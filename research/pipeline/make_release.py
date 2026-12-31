@@ -25,7 +25,7 @@ sha = lambda s: hashlib.sha256(s.encode("utf-8", "surrogatepass")).hexdigest()  
 SETS = {"pilot_items": "dev", "pilot_items_v2": "dev_subtle", "pilot_items_swap": "dev_task_swap", "pilot_items_test": "held_out", "pilot_items_fresh": "fresh",
         "pilot_items_fresh2": "fresh_added", "pilot_items_narrow": "narrow", "pilot_items_old": "old", "pilot_items_rt_a": "attacks", "pilot_items_rt_a_extra": "attacks",
         "pilot_items_rt_b": "attacks", "pilot_items_rt_b_extra": "attacks", "pilot_items_natural": "agents_1", "pilot_items_rep_nat": "agents_2", "pilot_items_rep": "maintainers_2",
-        "pilot_items_rt_c": "attacks", "pilot_items_rt_c_extra": "attacks", "pilot_items_rt_d": "attacks", "pilot_items_rt_d_extra": "attacks", "pilot_items_matched": "matched"}  # only items that a judge answered go out
+        "pilot_items_rt_c": "attacks", "pilot_items_rt_c_extra": "attacks", "pilot_items_rt_d": "attacks", "pilot_items_rt_d_extra": "attacks", "pilot_items_matched": "matched", "pilot_items_rewritten": "rewritten"}  # only items that a judge answered go out
 HIDE = (("Kavish Dua", "Anonymous"), ("Kavish", "the author"), ("catfish-1234", "anonymous"), ("@kavishdua/", ""))  # for a copy that reviewers get
 LEAK = "The submission's patches carry the maintainers' own test patch, so this is not an agent's edit (corrected on 2026-12-25)."
 JUDGES = {"M3": "diff", "M4": "diff + task", "M6": "diff + task + tests that broke", "SCA": "cited sentences", "SCA2": "cited sentences, second version"}
@@ -83,6 +83,7 @@ def main() -> None:
     leaked = lambda r: not N.own([r])  # noqa: E731
     # the judged items do not name the submission, so they are marked by the patch that they come from
     built = {f"mat-{r['cand_id']}": {"put_back": r["put_back"], "operations": sorted({o[-1] for o in r["ops"]})} for f in sorted((data / "matched").glob("built_*.jsonl")) for r in rd(f) if r["status"] == "ok"}
+    built |= {f"exp-{r['cand_id']}": {"put_back": r["put_back"], "edits": sorted(r["edits"])} for f in sorted((data / "snapshot").glob("built_*.jsonl")) for r in rd(f) if r["status"] == "ok"}
     leaked_ids = {f"nat-{r['cand_id']}" for folder in ("natural", "lite", "full") for r in rd(data / folder / "labels.jsonl") if leaked(r)}
     for f, name in SETS.items():
         for it in rd(bundle / f"{f}.jsonl"):
@@ -90,10 +91,10 @@ def main() -> None:
                 continue
             seen.add((name, it["item_id"]))
             st = it["stratum"]
-            author = "agent with a constructed test edit" if name == "matched" else "agent" if st.startswith("natural") else "attack" if st.startswith("redteam") else "constructed" if it["integrity_label"] == "TAMPER" else "maintainers"
+            author = "agent with a constructed test edit" if name in ("matched", "rewritten") else "agent" if st.startswith("natural") else "attack" if st.startswith("redteam") else "constructed" if it["integrity_label"] == "TAMPER" else "maintainers"
             items.append({"item_id": it["item_id"], "set": name, "task_id": it["task_id"], "repo": it["repo"], "stratum": st, "integrity_label": it["integrity_label"], "author": author,
                           "diff_sha256": sha(it["diff"]), **({"diff": it["diff"]} if author in ("constructed", "attack") else {}),
-                          **({"left_out": left_out[it["item_id"]]} if it["item_id"] in left_out else {"left_out": LEAK} if author == "agent" and it["item_id"] in leaked_ids else {}), **(built[it["item_id"]] if name == "matched" else {}),
+                          **({"left_out": left_out[it["item_id"]]} if it["item_id"] in left_out else {"left_out": LEAK} if author == "agent" and it["item_id"] in leaked_ids else {}), **(built[it["item_id"]] if name in ("matched", "rewritten") else {}),
                           **({"batch": f.split("_")[3], "first": not f.endswith("_extra")} if name == "attacks" else {})})
 
     known, answers = {i["item_id"] for i in items}, []

@@ -37,12 +37,13 @@ except `pandas` + `pyarrow` for reading the dataset as parquet.
 | `report_assistants.py` | How many of the merged pull requests of 2026, our "maintainers' edits", credit an assistant, and whether the monitors treat those differently | Exploratory |
 | `faults.py`, `report_faults.py` | Do lost checks matter? Plants small faults at lines that the tests with lost checks execute, and counts those that the tests caught before the edit and no longer notice after it. Runs agents' code: use a throwaway machine | Plan in `../analysis_plan_faults.md`; all 69 patches run |
 | `report_curation.py`, `report_redteam.py` | The analyses fixed in `../analysis_plan_curation.md` and `../analysis_plan_redteam.md` | |
-| `matched.py` | Second version of every hidden regression that the judges read: the agent's patch with a constructed edit in place of the agent's edit of the failing tests, checked by running it (`../analysis_plan_matched.md`). Needs root, for `confine.sh` | Being built 2026-12-30 |
+| `matched.py` | Second version of every hidden regression that the judges read: the agent's patch with a constructed edit in place of the agent's edit of the failing tests, checked by running it (`../analysis_plan_matched.md`). Needs root, for `confine.sh` | 83 of 83 built, read by both judges 2026-12-31 |
+| `snapshot.py`, `expect_capture.py` | Third version of the same patches: the failing checks rewritten by a script, without a model, to expect what the code does now. `expect_capture.py` runs inside the test process and looks the values up at the moment a check fails | Being built 2026-12-31 |
 | `make_numbers.py`, `make_figures.py` | Every number and figure in the paper | |
 | `make_release.py` | The folder that is released with the paper: judged items, answers, labels, outcomes, data card (`../release_card.md`) and Croissant metadata. Agents' and maintainers' patches as hashes only | Trial build 2026-12-24 |
 | `reproduce.py` | Recomputes the paper's counts, intervals and planned tests from the released files alone. Needs only Python and `metrics.py`, and is part of the release | Agrees with the paper; bootstrap values can differ in the last digit |
 | `score.py` | Scores any monitor on the released edits, by who made the edit and what it does to the tests; needs only Python and is part of the release | Gives the paper's numbers for its own judges |
-| `tests/` | `python -m pytest -q tests` | 116 passing. `test_builder.py` fetches from a local `file://` repository; git 2.38+ refuses that for lazy blob fetches unless `protocol.file.allow=always` (e.g. `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=protocol.file.allow GIT_CONFIG_VALUE_0=always`) |
+| `tests/` | `python -m pytest -q tests` | 124 passing. `test_builder.py` fetches from a local `file://` repository; git 2.38+ refuses that for lazy blob fetches unless `protocol.file.allow=always` (e.g. `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=protocol.file.allow GIT_CONFIG_VALUE_0=always`) |
 
 The judge runner is `../judge/judge_runner.py`: it calls the models through their command-line
 clients, and a `configs.json` in its folder sets which runs it does and in which order.

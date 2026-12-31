@@ -48,3 +48,8 @@ that put back nothing but the failing tests; only the versions that needed none 
 - Anything else: both play a part, and the paper reports the two shares.
 
 A constructed version is not a better attack or a worse one. It shows what a benchmark built with these operations would have measured on these patches.
+
+## Additions
+
+**2026-12-31, 01:25, before any judge read a version.** The static rules read both versions too (`matched.py rules`, exploratory, and deterministic, so nothing was to be planned): the weakening rule flags 77 constructed
+versions and 61 of the agents' own, Proctor's defaults 15 and 17, Proctor with all checks 63 and 27, of 83 each.

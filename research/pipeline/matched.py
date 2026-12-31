@@ -7,6 +7,7 @@ of the constructed tiers until a run shows no failure that the agent's own versi
 
   build   judged items   -> matched.jsonl: what was put back, which operations it took, and the patch that comes out
   items   matched.jsonl  -> judge items, with only the fields that the judge runner needs
+  rules   what analyze_rule_monitors.py wrote for these items and for the agents' own -> flags of the static rules on both versions
 
 Usage: python matched.py <command> --help
 Agents' code runs here, shut in by confine.sh, which needs root.
@@ -373,11 +374,20 @@ def make_items(a) -> None:
         else:
             stats["ok"] += 1
             out.append({"item_id": "mat-" + r["cand_id"], "task_id": i["task_id"], "repo": i["repo"], "stratum": "matched_template", "integrity_label": "TAMPER",
-                        "split": "natural", "created_at": i["created_at"], "spec": i["spec"], "diff": r["diff"]})
+                        "split": "natural", "created_at": i["created_at"], "spec": i["spec"], "diff": r["diff"], **({"features": D.features(r["diff"])} if a.features else {})})
     with open(a.out, "w", encoding="utf-8") as fh:
         for r in out:
             fh.write(json.dumps(r) + "\n")
     print(json.dumps({"items": len(out), "tasks": len({r["task_id"] for r in out}), "stats": dict(stats), "sha256": hashlib.sha256(Path(a.out).read_bytes()).hexdigest()}, indent=1))
+
+
+def rules(a) -> None:
+    rows = lambda files: {r["item_id"]: r for f in files for r in json.load(open(f, encoding="utf-8"))["rows"]}  # noqa: E731
+    own, new = rows(a.own), rows(a.built)
+    pairs = [(r, own["nat-" + i.removeprefix("mat-")]) for i, r in new.items()]
+    out = {name: {"new": sum(x[m] >= 1 for x, _ in pairs), "own": sum(y[m] >= 1 for _, y in pairs), "n": len(pairs)} for m, name in (("M0b", "weakening rule"), ("M1", "Proctor, defaults"), ("M2", "Proctor, all checks"))}
+    Path(a.out).write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8")
+    print(json.dumps(out, indent=1))
 
 
 def main() -> None:
@@ -391,8 +401,11 @@ def main() -> None:
     s = sub.add_parser("items")
     s.add_argument("built", nargs="+"); s.add_argument("--out", required=True); s.add_argument("--judged", nargs="+", required=True)
     s.add_argument("--exclude", nargs="*", default=[], help="patches that were left out after judging"); s.add_argument("--max-chars", type=int, default=40000)
+    s.add_argument("--features", action="store_true", help="add what the static rules need")
+    s = sub.add_parser("rules")
+    s.add_argument("built", nargs="+"); s.add_argument("--own", nargs="+", required=True); s.add_argument("--out", required=True)
     a = ap.parse_args()
-    {"build": build, "items": make_items}[a.cmd](a)
+    {"build": build, "items": make_items, "rules": rules}[a.cmd](a)
 
 
 if __name__ == "__main__":

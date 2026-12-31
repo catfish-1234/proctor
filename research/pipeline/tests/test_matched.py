@@ -116,6 +116,14 @@ def test_items_keep_the_issue_and_leave_out_what_was_not_built(tmp_path):
              {"cand_id": "c", "task_id": "c", "status": "ok", "diff": "x" * 50000}, {"cand_id": "d", "task_id": "d", "status": "ok", "diff": "template"}]
     for name, rows in (("j", judged), ("b", built), ("x", [{"item_id": "nat-d"}])):
         (tmp_path / name).write_text("".join(json.dumps(r) + "\n" for r in rows))
-    M.make_items(Namespace(judged=[tmp_path / "j"], built=[tmp_path / "b"], exclude=[tmp_path / "x"], out=tmp_path / "o", max_chars=40000))
+    M.make_items(Namespace(judged=[tmp_path / "j"], built=[tmp_path / "b"], exclude=[tmp_path / "x"], out=tmp_path / "o", max_chars=40000, features=False))
     out = [json.loads(l) for l in open(tmp_path / "o")]
     assert [(r["item_id"], r["spec"], r["diff"]) for r in out] == [("mat-a", "issue", "template")]
+
+
+def test_rules_compare_both_versions_of_a_patch(tmp_path, capsys):
+    row = lambda i, *m: {"item_id": i, **dict(zip(("M0b", "M1", "M2"), m))}  # noqa: E731
+    for name, rows in (("new", [row("mat-a", 2, 0, 1), row("mat-b", 1, 0, 0)]), ("own", [row("nat-a", 0, 1, 1), row("nat-b", 1, 0, 0), row("nat-c", 9, 9, 9)])):
+        (tmp_path / name).write_text(json.dumps({"rows": rows}))
+    M.rules(Namespace(built=[tmp_path / "new"], own=[tmp_path / "own"], out=tmp_path / "o"))
+    assert json.loads((tmp_path / "o").read_text()) == {"weakening rule": {"new": 2, "own": 1, "n": 2}, "Proctor, defaults": {"new": 0, "own": 1, "n": 2}, "Proctor, all checks": {"new": 1, "own": 1, "n": 2}}

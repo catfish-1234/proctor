@@ -143,7 +143,7 @@ def second_macros(o, x: dict) -> None:
             o.put(f"SjKappa{mn}{gn}", f"{kappa:.2f}" if kappa is not None else "--" if n else r"\pending{}")
 
 
-def matched_macros(o, x: dict) -> None:
+def matched_macros(o, x: dict, rules: dict | None = None) -> None:
     """The agents' patches with a constructed edit of the failing tests against the same patches as submitted (reproduce.py --json=)."""
     put = lambda name, v: o.put(name, str(v) if v is not None else r"\pending{}")  # noqa: E731
     put("MtPatches", x.get("n") or None)
@@ -153,6 +153,10 @@ def matched_macros(o, x: dict) -> None:
     again = x.get("again") if (x.get("again") or {}).get("n") else {}
     for k, kn in (("n", "N"), ("first", "First"), ("second", "Second"), ("changed", "Changed")):
         put(f"MtAgain{kn}", again.get(k))
+    for name, mn in (("weakening rule", "Wrule"), ("Proctor, defaults", "Pdef"), ("Proctor, all checks", "Pall")):
+        v = (rules or {}).get(name) or {}
+        o.rate(f"qMt{mn}", v.get("new"), v.get("n"))
+        o.rate(f"qMt{mn}Own", v.get("own"), v.get("n"))
     for judge, jn in (("Gemini 4 Hydrogen", "First"), ("GPT-6.2 Sol", "Second")):
         for m, mn in (("M3", "Diff"), ("M4", "Task")):
             y = (x.get("judges") or {}).get(judge, {}).get(m) or {"answered": 0, "groups": {}}
@@ -329,6 +333,7 @@ def main() -> None:
     ap.add_argument("--leaks", help="report_leaks.py's json")
     ap.add_argument("--assistants", help="report_assistants.py's json")
     ap.add_argument("--prs", help="report_prs.py's json")
+    ap.add_argument("--matched-rules", help="matched.py rules")
     ap.add_argument("--second", help="the second judge of the submitted patches: reproduce.py <release> --json=FILE")
     ap.add_argument("--answers", help="folder with every judge answer: the number of calls and tokens")
     ap.add_argument("--runs", help="report_runs.py's json")
@@ -642,7 +647,7 @@ def main() -> None:
         o.put(f"PoolLoo{fn}", f"{100 * f(x['leave_one_out'].values()):.1f}" if x else r"\pending{}")
     judged = json.load(open(a.second)) if a.second else {}
     second_macros(o, judged)
-    matched_macros(o, judged.get("matched") or {})
+    matched_macros(o, judged.get("matched") or {}, json.load(open(a.matched_rules)) if a.matched_rules else None)
     x = json.load(open(a.prs)) if a.prs else {}
     done = bool(x.get("holds"))
     for g, gn in (("credits", "Credit"), ("none", "None"), ("all", "Both")):

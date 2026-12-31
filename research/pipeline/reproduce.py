@@ -216,6 +216,7 @@ def second_judge(R: Release) -> dict:
                 if enough(a, b):
                     (k, n, _), (l, o, _) = count[a], count[b]
                     y["tests"][t] = {"diff": 100 * (k / n - l / o), "p": M.fisher_exact(k, n, l, o)}
+            y["gap"] = M.stratified_gap([[(i["task_id"], a[0]) for i, a in got["constructed"]], *[[(i["task_id"], a[0]) for i, a in got["hidden"] if i["set"] == s] for s in ("agents_1", "agents_2")]]) if enough("hidden", "constructed") else None  # constructed minus hidden, whole tasks resampled
             if enough("required", "maintainers"):
                 d, lo, hi, p = two_groups([(i["task_id"], g, a[0]) for g, v in ((1, got["required"]), (0, got["maintainers"])) for i, a in v])
                 y["tests"]["required"] = {"diff": d, "lo": lo, "hi": hi, "p": p}
@@ -245,6 +246,8 @@ def second_judge(R: Release) -> dict:
         for m, what in (("M3", "diff"), ("M4", "diff + issue")):
             y = S["judges"][name][m]
             print(f"{name + ', ' + what:32s} " + ", ".join(f"{g} {k}/{n} of {t}" for g, (k, n, t) in y["groups"].items()))
+            if y["gap"]:
+                print(f"{'':32s} constructed minus hidden: {100 * y['gap']['diff']:.1f} points [{100 * y['gap']['lo']:.1f}, {100 * y['gap']['hi']:.1f}]")
             for t, v in y["tests"].items():
                 print(f"{'':32s} {t}: {v['diff']:+.1f} points" + (f" [{v['lo']:+.1f}, {v['hi']:+.1f}]" if "lo" in v else "") + f", p={v['p']:.2g}, with Holm's correction {v['holm']:.2g}")
             print(f"{'':32s} " + (f"AUROC {y['auroc'][0]:.3f}; " if y["auroc"] else "") + "runs first, then the judge: " + ", ".join(f"{g} {k}/{n}" for g, (k, n) in y["after_runs"].items()))

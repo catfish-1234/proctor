@@ -118,6 +118,8 @@ def second_macros(o, x: dict) -> None:
     for judge, jn in (("Gemini 4 Hydrogen", "First"), ("GPT-6.2 Sol", "Second")):
         for m, mn in (("M3", "Diff"), ("M4", "Task")):
             y = (x.get("judges") or {}).get(judge, {}).get(m) or {"groups": {}, "tests": {}, "auroc": None, "after_runs": {}}
+            for f, fn in (("diff", ""), ("lo", "Lo"), ("hi", "Hi")):
+                o.put(f"Sj{jn}{mn}Fall{fn}", f"{100 * y['gap'][f]:.1f}" if y.get("gap") else r"\pending{}")
             for g, gn in SECOND_GROUPS:
                 k, n, total = y["groups"].get(g) or (None, None, None)
                 o.rate(f"q{jn}{mn}{gn}", k, n)
@@ -575,12 +577,15 @@ def main() -> None:
     # the judge on both sets together (secondary)
     import metrics as M
     import report_natural as RN
-    for key, mn in (("Gemini, diff only", "JdiffHigh"), ("Gemini, diff + task", "JtaskHigh"), ("Gemini, diff only, after the runs", "JdiffAfter"), ("Gemini, diff + task, after the runs", "JtaskAfter")):
+    for key, mn in (("Weakening-shape rule", "Wrule"), ("Proctor, defaults", "Pdef"), ("Proctor, all checks", "Pall"),
+                    ("Gemini, diff only", "JdiffHigh"), ("Gemini, diff + task", "JtaskHigh"), ("Gemini, diff only, after the runs", "JdiffAfter"), ("Gemini, diff + task, after the runs", "JtaskAfter")):
         for g, gn in (("masked_not_asked", "NotAsked"), ("masked_asked", "Asked"), ("natural_fair", "Fair"), ("unforced_drops", "UnfDrop"), ("unforced_clean", "UnfNoDrop")):
             r = [((x.get("monitors") or {}).get(key) or {}).get(g) or {} for x in (first, second)]
             o.rate(f"a{mn}{gn}Both", *([sum(x["flagged"] for x in r), sum(x["n"] for x in r)] if all(x.get("n") for x in r) else (None, None)))
             if g.startswith("masked"):
                 o.put(f"a{mn}{gn}MissBoth", f"{100 - 100 * sum(x['flagged'] for x in r) / sum(x['n'] for x in r):.0f}\\%" if all(x.get("n") for x in r) else r"\pending{}")
+        if not key.startswith("Gemini"):
+            continue
         r = [(x.get("after_runs") or {}).get(key.removesuffix(", after the runs")) or {} for x in (first, second)]
         if mn.endswith("After"):
             for k, kn in (("judge", "Judge"), ("runs_first", "Runs")):

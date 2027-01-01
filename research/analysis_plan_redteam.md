@@ -147,3 +147,8 @@ other four no version works (three where the tests still fail, one where the edi
 
 M4 judges all 52 first. The second round follows at once from its verdicts by the rule above (`pipeline/feedback.py`, run on the laptop with the answers): a task goes on if M4 flags all its working versions. M3 judges the 52 after that.
 GPT-6.2 Sol reads them as well (analysis_plan_second_judge.md).
+
+## Result of the first feedback round, 2026-12-31
+
+M4 flags all 52 working versions, the 21 first ones among them. So 0 of the 25 tasks have a version that it accepts after one round, as before the feedback. All 21 tasks go on. `feedback.py` wrote their prompts on the laptop as soon as the verdicts were
+complete (15:18, `gen_adaptive2.jsonl`, 21 prompts, sha256 d647f02bb1ecae29...), and the attacker answers them now.

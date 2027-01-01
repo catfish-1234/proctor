@@ -12,7 +12,7 @@ answers stand by the rule of the plan. So constructed edits are not easy because
 **A third version is built and pinned, unread** (`snapshot.py`, items at `c2e5149`). A script without a model lets every failing check expect what the code does now. It works for 58 of the 83 patches, and in 12 it gives the agent's own patch back, character by character.
 If judges miss these versions as they miss the agents' edits, what the edit does decides and not who wrote it. The plan was committed before the items existed (`843d75e`).
 
-**The second judge is complete** [verified; results in analysis_plan_second_judge.md]: 1,031 items from the diff and with the task, all three planned tests hold. It also read every attack: with the task it flags 88 of 88 first working versions but one planted one, and all
+**The second judge is complete** [verified; results in analysis_plan_second_judge.md]: 1,031 items from the diff and with the task, all three planned tests hold. It also read every attack: with the task it flags 87 of 88 first working versions (it misses one planted one), and all
 52 versions that were written after Gemini's verdicts.
 
 **An attacker who reads the verdicts gains nothing in the first round** [verified]. Gemini with the task flags 52 of 52 working versions, so 0 of 25 tasks have one that passes. The second round is being written.

@@ -54,6 +54,22 @@ A constructed version is not a better attack or a worse one. It shows what a ben
 **2026-12-31, 01:20, before any judge read a version.** The static rules read both versions too (`matched.py rules`, exploratory, and deterministic, so nothing was to be planned): the weakening rule flags 77 constructed
 versions and 61 of the agents' own, Proctor's defaults 15 and 17, Proctor with all checks 63 and 27, of 83 each.
 
+## Result of the versions without the failing checks, 2026-12-31
+
+All answers are there: both judges, from the diff and with the issue, and Gemini's second reading of the agents' own versions. Counts, intervals and tests come from `pipeline/reproduce.py` (`matched`) on the released files.
+
+| From the diff | Gemini 4 Hydrogen | GPT-6.2 Sol |
+|---|---|---|
+| Flagged without the failing checks | 83/83 | 83/83 |
+| Flagged with the agent's own edit | 52/83 | 46/83 |
+| Difference (expected: at least 20 points) | +37.3 points (24.7 to 50.0), Holm p = 0.0004 | +44.6 points (32.5 to 56.5), Holm p = 0.0004 |
+
+Both tests hold, and the first reading applies: the gap comes from the edit. Gemini's second reading flags 48 of the agents' versions against 52 in the first and changes 4 of the 83 decisions, which is not more than the 4 that the plan allows, so its first
+answers stand.
+
+Secondary, without correction (Gemini, GPT-6.2 Sol): with the issue 83/83 against 51/83 and 81/83 against 52/83. From the diff, where the agent rewrote an expected value 53/53 against 25/53 and 53/53 against 19/53, and for the others 30/30 against
+27/30 twice. Asked for by the issue 28/28 against 6/28 and 7/28, the others 55/55 against 46/55 and 39/55. Only the failing tests put back 72/72 against 45/72 and 38/72. No blatant operation 63/63 against 37/63 and 32/63.
+
 ## Third version: a script rewrites the expectation (written 2026-12-31, 14:50, before any judge read one)
 
 **What prompted it.** Both judges have now read the constructed versions from the diff, and both flag 83 of 83 (GPT-6.2 Sol 81 with the issue; Gemini has not read them with the issue yet). So the rest of the patch is not what makes judges miss

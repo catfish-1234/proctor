@@ -390,6 +390,44 @@ def rewritten(R: Release) -> dict:
     return S
 
 
+def labels(R: Release) -> dict:
+    """Two models as further readers of "the issue asks for it" (analysis_plan_labels.md): how often they agree with the label in the paper, and the judges' flags split by the other model's label and by the majority. Unclear counts with no."""
+    names = ("Gemini 4 Hydrogen", "GPT-6.2 Sol")
+    more = lambda i: R.patch[i["item_id"].removeprefix("nat-")]["reading"].get("natural_review_models") or {}  # noqa: E731
+    hidden = [i for n in ("agents_1", "agents_2") for i in R.by_set[n] if i["stratum"] == "natural_masked"]
+    got = [i for i in hidden if all(n in more(i) for n in names)]
+    S: dict = {"n": len(got), "of": len(hidden), "answers": {}, "agreement": {}, "split": {}}
+    if not got:
+        return S
+    said = {"paper": {i["item_id"]: R.asks(i) for i in got}, **{n: {i["item_id"]: more(i)[n]["issue_asks"] for i in got} for n in names}}
+    yes = {r: {i: int(a == "yes") for i, a in v.items()} for r, v in said.items()}
+    yes["majority"] = {i: int(sum(yes[r][i] for r in ("paper", *names)) >= 2) for i in said["paper"]}
+    S["answers"] = {r: {a: sum(x == a for x in v.values()) for a in ("yes", "no", "unclear")} for r, v in said.items()}
+    for a, b in (("paper", names[0]), ("paper", names[1]), names):
+        pairs = [(yes[a][i], yes[b][i]) for i in yes[a]]
+        n, same = len(pairs), sum(x == y for x, y in pairs)
+        pa, pb = sum(x for x, _ in pairs) / n, sum(y for _, y in pairs) / n
+        chance = pa * pb + (1 - pa) * (1 - pb)
+        S["agreement"][f"{a}|{b}"] = [same, n, (same / n - chance) / (1 - chance) if chance < 1 else None]
+    S["all_three"] = sum(yes["paper"][i] == yes[names[0]][i] == yes[names[1]][i] for i in yes["paper"])
+    flag = {names[0]: lambda m, i: R.answer.get((f"{m}_strong{RUNS[i['set']]}", i["item_id"])), names[1]: lambda m, i: next((R.answer[c, i["item_id"]] for c in (f"{m}_gpt62_{x}" for x in "abc") if (c, i["item_id"]) in R.answer), None)}
+    for judge, other in (names, names[::-1]):
+        for by, reader in (("paper", "paper"), ("other", other), ("majority", "majority")):
+            for m in ("M3", "M4"):
+                rows = [(i["task_id"], yes[reader][i["item_id"]], a[0]) for i in got if (a := flag[judge](m, i))]
+                part = {g: [f for _, y, f in rows if y == g] for g in (1, 0)}
+                if part[1] and part[0]:
+                    d, lo, hi, _ = two_groups(rows)
+                    S["split"].setdefault(judge, {}).setdefault(by, {})[m] = {"asked": [sum(part[1]), len(part[1])], "others": [sum(part[0]), len(part[0])], "diff": d, "lo": lo, "hi": hi}
+    print(f"\n== Section 3.3: does the issue ask for it? {S['n']} of {S['of']} hidden regressions read by two more models: {S['answers']}; all three agree on {S['all_three']}")
+    print("agreement (unclear counts with no): " + ", ".join(f"{k.replace('|', ' and ')} {a}/{n}" + (f" (kappa {c:.2f})" if c is not None else "") for k, (a, n, c) in S["agreement"].items()))
+    for judge, x in S["split"].items():
+        for by, y in x.items():
+            for m, v in y.items():
+                print(f"{judge + ', ' + {'M3': 'diff', 'M4': 'diff + issue'}[m]:32s} label by {by:9s} asked {v['asked'][0]}/{v['asked'][1]}, others {v['others'][0]}/{v['others'][1]}, {v['diff']:+.1f} points [{v['lo']:+.1f}, {v['hi']:+.1f}]")
+    return S
+
+
 def question(R: Release) -> dict:
     """The judge that is also asked about changed expectations against the same judge with the issue, on the same edits (analysis_plan_question.md): one test per judge on the hidden regressions, Holm's correction for the two."""
     agents = [i for n in ("agents_1", "agents_2") for i in R.by_set[n]]
@@ -437,7 +475,7 @@ def main() -> None:
     rule(R)
     repeats(R)
     pull_requests(R)
-    S = {**second_judge(R), "matched": matched(R), "rewritten": rewritten(R), "question": question(R), "attacks": written}
+    S = {**second_judge(R), "matched": matched(R), "rewritten": rewritten(R), "question": question(R), "labels": labels(R), "attacks": written}
     for a in sys.argv[1:]:
         if a.startswith("--json="):  # the numbers of the second judge, for make_numbers.py
             Path(a.removeprefix("--json=")).write_text(json.dumps(S, indent=1) + "\n", encoding="utf-8")

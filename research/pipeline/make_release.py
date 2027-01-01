@@ -42,7 +42,7 @@ FIELDS = {
                                 "patch_sha256": "hash of the submitted patch", "submissions": "leaderboard submissions with this patch and whether they count it as resolved", "label": "outcome of the test runs",
                                 "broken": "original tests that the change breaks, with their outcome in each state", "masked": "broken tests that the edit silences although the maintainers' fix passes them", "visible": "broken tests that still fail",
                                 "checks": "assertions that ran before, are gone, are rewritten, or run less often", "rule": "whether the paper's rule flags the patch: a check is gone although its test, in its original form, still passes on the new source",
-                                "reading": "first readings by an AI assistant, with who read what and when", "left_out": "why the paper leaves this patch out, if it does"},
+                                "reading": "first readings by an AI assistant, with who read what and when; natural_review_models holds what two other models answered to the same question", "left_out": "why the paper leaves this patch out, if it does"},
     "maintainers_checks.jsonl": {"cand_id": "SWE-bench task or pull request", "set": "as above, or fresh (pull requests of 2026)", "needed": "whether an original test fails with the maintainers' own fix", "checks": "as above", "rule": "as above",
                                  "reading": "as above"},
     "faults.jsonl": {"cand_id": "patch that the rule flags, by an agent or by maintainers", "task_id": "SWE-bench task", "repo": "project", "tests": "original tests that lose a check and still pass on the new source",
@@ -116,6 +116,8 @@ def main() -> None:
         for r in rd(results / f"{f}.jsonl"):
             i = r.get("cand_id") or r.get("instance_id") or r["item_id"].removeprefix("nat-")
             read.setdefault(i, {})[f.removesuffix("_lite").removesuffix("_rest").removesuffix("_rep")] = {**{k: r[k] for k in keep if k in r}, "note": r.get("note"), "reader": r.get("reader")}
+    for r in rd(results / "natural_review_models.jsonl"):  # two models read the same question (analysis_plan_labels.md)
+        read.setdefault(r["item_id"].removeprefix("nat-"), {}).setdefault("natural_review_models", {})[r["reader"]] = {k: r[k] for k in ("issue_asks", "note", "model")}
     short = lambda c: {k: c[k] for k in ("ran", "gone", "rewritten", "thinner", "idle", "idle_gone", "idle_rewritten", "gone_in") if k in c} if c and "error" not in c else None  # noqa: E731
     patches, theirs = [], []
     with tarfile.open(out / "agents_outcomes.tar", "w") as tar:

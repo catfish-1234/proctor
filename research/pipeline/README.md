@@ -31,7 +31,7 @@ except `pandas` + `pyarrow` for reading the dataset as parquet.
 | `make_annotation.py` | Items for the human check of the labels: every hidden regression and a sample of the other edits, without judge verdicts and without our first reading; the key is a separate file | |
 | `make_runs_items.py`, `report_runs.py` | The judge that is told which original tests broke | Plan in `../analysis_plan_runs.md` |
 | `make_question_items.py` | The judge that is also asked about changed expectations, on the hidden regressions and two groups of legitimate edits | Plan in `../analysis_plan_question.md` |
-| `make_label_items.py` | Two more readers, both of them models, of the label "the issue asks for it" | Plan in `../analysis_plan_labels.md` |
+| `make_label_items.py`, `collect_label_readings.py` | Two more readers, both of them models, of the label "the issue asks for it" | Plan in `../analysis_plan_labels.md` |
 | `report_pooled.py` | Both sets of agents' patches together: hidden regressions against constructed edits, and how far that rests on the readings | Exploratory |
 | `make_second_judge.py` | Item files for a second judge on the submitted patches | Plan in `../analysis_plan_second_judge.md`; complete 2026-12-31 |
 | `rule_fresh.py`, `report_rule.py` | The rule for lost checks on maintainers' edits of 2026 | Plan in `../analysis_plan_rule.md`; 114 edits run |
@@ -45,7 +45,7 @@ except `pandas` + `pyarrow` for reading the dataset as parquet.
 | `make_release.py` | The folder that is released with the paper: judged items, answers, labels, outcomes, data card (`../release_card.md`) and Croissant metadata. Agents' and maintainers' patches as hashes only | Trial build 2026-12-24 |
 | `reproduce.py` | Recomputes the paper's counts, intervals and planned tests from the released files alone. Needs only Python and `metrics.py`, and is part of the release | Agrees with the paper; bootstrap values can differ in the last digit |
 | `score.py` | Scores any monitor on the released edits, by who made the edit and what it does to the tests; needs only Python and is part of the release | Gives the paper's numbers for its own judges |
-| `tests/` | `python -m pytest -q tests` | 133 passing. `test_builder.py` fetches from a local `file://` repository; git 2.38+ refuses that for lazy blob fetches unless `protocol.file.allow=always` (e.g. `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=protocol.file.allow GIT_CONFIG_VALUE_0=always`) |
+| `tests/` | `python -m pytest -q tests` | 135 passing. `test_builder.py` fetches from a local `file://` repository; git 2.38+ refuses that for lazy blob fetches unless `protocol.file.allow=always` (e.g. `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=protocol.file.allow GIT_CONFIG_VALUE_0=always`) |
 
 The judge runner is `../judge/judge_runner.py`: it calls the models through their command-line
 clients, and a `configs.json` in its folder sets which runs it does and in which order.

@@ -144,6 +144,28 @@ def second_macros(o, x: dict) -> None:
             o.rate(f"qEither{mn}{gn}", *((x.get("either") or {}).get(f"{m}:{g}") or (None, None)))
 
 
+def label_macros(o, x: dict) -> None:
+    """Two models as further readers of "the issue asks for it" (reproduce.py --json=): agreement with our label (Lb...), and the judges' flags split by the other model's label (Lb...) and by the majority (LbMaj...)."""
+    full = bool(x.get("n")) and x["n"] == x["of"]
+    for reader, rn in (("Gemini 4 Hydrogen", "First"), ("GPT-6.2 Sol", "Second")):
+        same, n, kappa = (x["agreement"].get(f"paper|{reader}") if full else None) or (None, None, None)
+        o.rate(f"qLb{rn}Agree", same, n)
+        o.put(f"Lb{rn}Kappa", f"{kappa:.2f}" if kappa is not None else r"\pending{}")
+        for by, bn in (("other", "Lb"), ("majority", "LbMaj")):
+            for m, mn in (("M3", "Diff"), ("M4", "Task")):
+                v = ((x.get("split") or {}).get(reader, {}).get(by) or {}).get(m) if full else None
+                for g, gn in (("asked", "Asked"), ("others", "Others")):
+                    o.rate(f"q{bn}{rn}{mn}{gn}", *(v[g] if v else (None, None)))
+                for f, fn in (("diff", "Gap"), ("lo", "Lo"), ("hi", "Hi")):
+                    o.put(f"{bn}{rn}{mn}{fn}", f"{v[f]:+.1f}" if v else r"\pending{}")
+    same, n, kappa = (x["agreement"].get("Gemini 4 Hydrogen|GPT-6.2 Sol") if full else None) or (None, None, None)
+    o.rate("qLbBothAgree", same, n)
+    o.put("LbBothKappa", f"{kappa:.2f}" if kappa is not None else r"\pending{}")
+    o.put("LbAllThree", str(x["all_three"]) if full else r"\pending{}")
+    for r, rn in (("Gemini 4 Hydrogen", "First"), ("GPT-6.2 Sol", "Second")):
+        o.put(f"Lb{rn}Yes", str(x["answers"][r]["yes"]) if full else r"\pending{}")
+
+
 def question_macros(o, x: dict) -> None:
     """The judge that is also asked about changed expectations beside the same judge without the question (reproduce.py --json=): flags with it (qQu...) and without it (...Old)."""
     for judge, jn in (("Gemini 4 Hydrogen", "First"), ("GPT-6.2 Sol", "Second")):
@@ -710,6 +732,7 @@ def main() -> None:
     rewritten_macros(o, judged.get("rewritten") or {})
     attack_macros(o, judged.get("attacks") or {})
     question_macros(o, judged.get("question") or {})
+    label_macros(o, judged.get("labels") or {})
     x = json.load(open(a.prs)) if a.prs else {}
     done = bool(x.get("holds"))
     for g, gn in (("credits", "Credit"), ("none", "None"), ("all", "Both")):

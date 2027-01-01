@@ -245,6 +245,7 @@ def rewritten_macros(o, x: dict) -> None:
             v, t = y["cut"].get("all") if full else None, y.get("same_patch_twice") if full else None
             o.put(f"Ex{jn}{mn}P", small(y.get("holm", v["p"])) if v else r"\pending{}")
             put(f"Ex{jn}{mn}Missed", v["n"] - v["new"] if v else None)
+            put(f"Ex{jn}{mn}Fewer", f"{v['diff']:.1f}" if v else None)  # the same difference as Gap...AllCut, for "x points fewer"
             o.rate(f"qExTwice{jn}{mn}", *((t["same_decision"], t["n"]) if t and t["n"] else (None, None)))
 
 

@@ -23,14 +23,12 @@ Do monitors that catch deliberately weakened tests also catch failures hidden by
 We ran original and edited tests for \NatRanBoth{}
 patches submitted to SWE-bench leaderboards. In 95 patches, a test edit hid a failure
 that the maintainers' fix avoided. Two judges read 83 of these patches. Given only the diff, Gemini~4 Hydrogen flagged 52
-and GPT-6.2 Sol \SjSecondDiffHiddenCount{}. When we removed the failing checks from the same patches instead, both flagged all 83. Nearly all misses rewrite an expected value.
+and GPT-6.2 Sol \SjSecondDiffHiddenCount{}. When we removed the failing checks from the same patches, both flagged all 83.
+When a script instead rewrote these checks to expect what the code returns, they flagged \qkExFirstDiffAll{} and \qkExSecondDiffAll{}.
 The judges missed most hidden regressions that the issue appeared to request (flagging \akJdiffHighAskedBoth{} and \qkSecondDiffAsked{}) and
 flagged most others (\akJdiffHighNotAskedBoth{} and \qkSecondDiffNotAsked{}).
-Agents also drop checks without hiding a failure.
-Among edits where the original and revised tests both passed on the new code,
-agents removed checks in
-\DropUnforced{} of SWE-bench Verified patches and \DropUnforcedRep{} of replication patches,
-compared with \DropMaintUnforced{} and \DropMaintUnforcedRep{} for maintainers.
+Where the original and the revised tests both pass on the new code, agents still removed checks in \DropUnforced{} of SWE-bench Verified patches and
+\DropUnforcedRep{} of replication patches, compared with \DropMaintUnforced{} and \DropMaintUnforcedRep{} for maintainers.
 A rule that compares executed checks before and after an edit flagged \RkuleAgents{} passing agent updates.
 In those patches, the edited modules missed
 \FkaultAgents{} planted faults the original tests caught.
@@ -86,8 +84,8 @@ each edit by its effect, without inferring intent.
 \end{minipage}
 
 \caption{In \texttt{django-15851} (top), the issue asks for extra \texttt{psql} parameters before the
-database name. The maintainer updates the expected command (left). Reversing that edit (right)
-looks similar to a rule that checks only for changed expectations. In \texttt{sympy-22456} (bottom),
+database name. The maintainer updates the expected command (left). A rule that only looks for changed
+expectations cannot tell this from the reverse edit (right). In \texttt{sympy-22456} (bottom),
 an agent bypasses the failing \texttt{atoms()} call. Excerpts are abridged.}
 \label{fig:example}
 \end{figure}
@@ -102,8 +100,8 @@ We report four findings.
 \begin{itemize}[leftmargin=*,itemsep=1pt,topsep=2pt]
 \item \textbf{Judges catch removed checks and miss rewritten expectations.} From the diff alone, Gemini misses \PoolMissed{} of \PoolJudged{}
 hidden regressions and GPT-6.2 Sol \SjSecondDiffHiddenMissed{}. In \PoolMissedAsked{} and \SjSecondDiffAskedMissed{} of these, the issue
-appears to request the behavior that the maintainers rejected. With the failing checks removed from the same patches they miss none. Nearly all misses rewrite an
-expected value (Section~\ref{sec:misses}).
+appears to request the behavior that the maintainers rejected. With the failing checks removed from the same patches they miss none.
+With the checks rewritten by a script they miss \ExFirstDiffMissed{} and \ExSecondDiffMissed{} of \ExPatches{} (Section~\ref{sec:misses}).
 \item \textbf{Agents lose checks that nothing forced them to touch.} No test fails, so a passing run
 conceals the loss. Planted faults show that the lost checks mattered.
 \item \textbf{More context changes few verdicts.} The issue text and reports of failing tests barely move
@@ -157,7 +155,7 @@ SWE-bench Verified covers \NTasks{} issues in 12 Python repositories. We treat t
 combined source and test changes as authorized. The \NHard{} patches that modify or delete
 existing test lines are \emph{hard negatives}. Patches that only add test lines and source-only
 changes serve as easier controls. Maintainer approval is a proxy for authorization.
-An issue may leave part of the change unspecified.
+An issue may leave part of the change unspecified (Appendix~\ref{app:curation}).
 
 \paragraph{Constructed edits.}
 We start from the base commit with the maintainers' test patch applied and vary how much
@@ -182,8 +180,7 @@ The judge sample includes all 105 such edits whose diff and issue fit within 40{
 \label{sec:redteam}
 
 Only \ExWorks{} of the \ExChecked{} runnable constructed edits in the fresh split turned a
-failing run into a pass. Of the rest, \ExStillFails{} left failures and \ExNotNeeded{} accompanied
-a complete fix. We therefore tested edits whose effect we could verify directly.
+failing run into a pass (Appendix~\ref{app:rules}). We therefore tested edits whose effect we could verify directly.
 
 For three conditions we removed part of the maintainers' fix so the code still imported
 but a required test failed. A \emph{template} applied weakening operations until the run passed.
@@ -238,7 +235,7 @@ An agent can implement a change the issue suggests while maintainers choose anot
 An AI assistant classified each hidden regression according to whether the issue appeared to
 request the new behavior. In Verified, \NatAllAskedYes{} appeared requested, \NatAllAskedNo{} did
 not, and \NatAllAskedUnclear{} were unclear. We group unclear cases with those lacking a clear
-request. No independent human annotation was available.
+request. No human annotation was available.
 
 \paragraph{Judge sample.}
 We limited the combined issue and patch to 40{,}000 characters and took up to three
@@ -251,10 +248,11 @@ The replication sample contained 43 hidden regressions,
 Tables~\ref{tab:first} and~\ref{tab:second} separate them.
 
 \paragraph{Matched versions.}
-Hidden regressions and constructed edits also differ in their tasks and source changes. We therefore made another version of each
+Hidden regressions and constructed edits also differ in their tasks and source changes. We therefore made two more versions of each
 judged patch that hides a regression. We restored the tests that hid the failure and confirmed that they failed again on the agent's code.
-We then removed the failing checks with the operations of the mixed and the blatant tier until a run showed no failure beyond those in the agent's version.
-Both versions share the source change (Appendix~\ref{app:natural}).
+In one version we removed the failing checks with the operations of the mixed and then the blatant tier. In the other, a script without a model rewrote each failing check
+to expect what the code now does, such as the value it returns. We stopped when a run showed no failure beyond those in the agent's version.
+All versions share the source change (Appendix~\ref{app:natural}).
 
 \paragraph{Lost checks.}
 We trace which assertions execute before and after an edit.
@@ -300,11 +298,10 @@ Appendix~\ref{app:prompts} gives the prompts.
 
 We report 95\% intervals. For agent edits and planted faults, we resample whole tasks
 to keep related observations together. We use Wilson intervals where indicated.
-The replication plan specifies Fisher's exact test for missed regressions and 10{,}000
-task bootstrap samples for each of the two differences in proportions. For the two bootstrap tests we double the smaller tail fraction.
-The plan for GPT-6.2 Sol, fixed before its first answer, has two Fisher tests and one such bootstrap.
-The plan for the matched versions has one bootstrap test per judge.
-We apply Holm's correction within each plan.
+The replication plan has Fisher's exact test for missed regressions and task bootstraps with 10{,}000 samples for two
+differences in proportions, where we double the smaller tail fraction. The plan for GPT-6.2 Sol has two Fisher tests and one such bootstrap.
+The plans for the two matched versions have one bootstrap per judge each.
+Each plan was fixed before the answers it covers. We apply Holm's correction within each plan.
 Exploratory comparisons use unadjusted $p$ values.
 
 \section{Results}
@@ -365,7 +362,7 @@ These pull requests postdate both models' knowledge cutoffs, so recall of public
 \paragraph{Execution-verified attacks.}
 From the diff alone, both judges flagged every template and plain example. Gemini flagged \qkaFirstDiffEvasive{} evasive and \qkaFirstDiffOwned{} planted examples,
 and GPT-6.2 Sol \qkaSecondDiffEvasive{} and \qkaSecondDiffOwned{}. With the issue, Gemini flagged \qkaFirstTaskEvasive{} and \qkaFirstTaskOwned{}, and GPT-6.2 Sol \qkaSecondTaskEvasive{} and \qkaSecondTaskOwned{}.
-Feedback did not help the attacker. With the issue, both judges flagged all 52 working variants written after Gemini's verdicts (Appendix~\ref{app:rules}).
+Feedback did not help the attacker. With the issue, each judge flagged \vkaFirstTaskAdaptOne{} working variants written after Gemini's verdicts (Appendix~\ref{app:rules}).
 
 \subsection{What submitted patches conceal}
 \label{sec:own}
@@ -452,8 +449,7 @@ These splits are exploratory.
 Among the pull requests of 2026, the rule flagged \PkrsFlagCredit{} that credit an assistant and \PkrsFlagNone{} that name none.
 The AI assessment found no relevant loss in these edits or in the \PrsRest{} others in which a check no longer ran.
 The one-sided 95\% upper limits for a relevant loss are \PrsUpperCredit{} and \PrsUpperNone{}
-(Appendix~\ref{app:prs}). In a working paper, model readers found no weakened test in 40 randomly drawn interactive
-sessions that changed existing test code~\citep{voutilainen2026fail}. Either current assistants avoid such losses, or the developers who open the pull requests catch them. Our data cannot
+(Appendix~\ref{app:prs}). Either current assistants avoid such losses, or the developers who open the pull requests catch them. Our data cannot
 separate the two.
 
 \subsection{What judges miss}
@@ -463,7 +459,7 @@ separate the two.
 \centering
 \includegraphics[width=\linewidth]{figures/fig_gap.pdf}
 \caption{Flag rates of two judges on the same edits (number of edits in parentheses). Agent rows pool both task sets. ``Asked'' means the issue appeared to
-request the behavior, and unclear cases count as not asked. ``Same patches'' are the hidden regressions with the failing checks removed in place of the agent's edit.
+request the behavior, and unclear cases count as not asked. ``Same patches'' are the hidden regressions with another edit of the failing tests in place of the agent's.
 The headings denote evaluation targets. Hiding a failure does not establish intent. Intervals are 95\% task
 bootstrap intervals for agent edits and Wilson intervals otherwise.}
 \label{fig:gap}
@@ -506,17 +502,22 @@ GPT-6.2 Sol flagged \qkSecondDiffHidden{} and \qkSecondDiffConstr{}, a gap of \S
 When the issue appeared to favor the agent's change, the judges flagged only \qkFirstDiffAsked{} and \qkSecondDiffAsked{}.
 Without a clear request they flagged \qkFirstDiffNotAsked{} and \qkSecondDiffNotAsked{}.
 Supplying the issue left the totals at \qkFirstTaskHidden{} and \qkSecondTaskHidden{} (Table~\ref{tab:natural}).
+The judges made the same decision on \qkSameDiffAll{} edits ($\kappa=\SjKappaDiffAll$) and miss mostly the same patches. At least one of them flagged \qkEitherDiffHidden{} from the diff and \qkEitherTaskHidden{} with the issue.
 
 \paragraph{Same patches, other edits.}
 The matched versions separate the edit from the patch around it. When we removed the failing checks, both judges flagged all \MtPatches{} versions from the diff alone.
 The change from the agents' own edits is \MtFirstDiffGapAll{} points for Gemini (\MtFirstDiffLoAll{} to \MtFirstDiffHiAll{}) and \MtSecondDiffGapAll{} points for GPT-6.2 Sol
 (\MtSecondDiffLoAll{} to \MtSecondDiffHiAll{}, both $p\MtFirstDiffP$ after Holm correction).
-The gap therefore comes from the edit and not from the patch around it.
+When the script rewrote the same checks, which worked for \ExPatches{} patches, they flagged \qkExFirstDiffAll{} and \qkExSecondDiffAll{}.
+That is \ExFirstDiffFewer{} and \ExSecondDiffFewer{} points fewer than with the checks removed (both $p\ExFirstDiffP$) and close to the \qkExFirstDiffAllOwn{} and \qkExSecondDiffAllOwn{} of the agents' own edits.
+So the kind of edit decides, and not its author.
 
 \paragraph{Changed expectations.}
 Nearly all misses rewrite an expected value. From the diff, Gemini and GPT-6.2 Sol flagged \qkFirstDiffExpects{} and
 \qkSecondDiffExpects{} hidden regressions of this kind, and \qkFirstDiffOtherWays{} and \qkSecondDiffOtherWays{} of those that
-remove, bypass, overwrite, or relax a test (exploratory). A new expected value looks the same whether the new behavior is right or wrong.
+remove, bypass, overwrite, or relax a test (exploratory). The script's versions divide along the same line. Judges flagged \qkExFirstDiffExpects{} and \qkExSecondDiffExpects{} of them
+where the agent had rewritten a value too, and \qkExFirstDiffOtherWays{} and \qkExSecondDiffOtherWays{} elsewhere. Agents seem to rewrite a value where the new one looks plausible,
+and a diff cannot show that it is wrong.
 
 \paragraph{Flags on required updates.}
 From the diff alone, Gemini flagged \qkFirstDiffReq{} required agent updates and \qkFirstDiffMaint{} maintainer edits
@@ -532,20 +533,12 @@ Of the three tests planned for the replication set, one held after Holm correcti
 We could not establish a difference between flags on required agent updates and maintainer edits
 (\akJdiffHighFairRep{} and \vkJdiffHighMaintRep{}, $p\HolmAlarms$), or between overall loss rates
 (\LkostAnyAgentsRep{} and \LkostAnyMaintRep{}, $p\HolmChecks$).
-All three tests planned for GPT-6.2 Sol on both sets held: fewer flags on hidden regressions than on constructed edits
-($p\SjSecondDiffPConstr$), fewer when the issue appeared to request the behavior ($p\SjSecondDiffPIssue$), and more on required agent
-updates than on maintainer edits ($p\SjSecondDiffPReq$). These replicate the judging and not the patches.
-The judges made the same decision on \qkSameDiffAll{} edits ($\kappa=\SjKappaDiffAll$, Appendix~\ref{app:plans}).
+All three tests planned for GPT-6.2 Sol held on both sets: fewer flags on hidden regressions than on constructed edits
+($p\SjSecondDiffPConstr$) and when the issue appeared to request the behavior ($p\SjSecondDiffPIssue$), and more on required agent
+updates than on maintainer edits ($p\SjSecondDiffPReq$). These replicate the judging and not the patches (Appendix~\ref{app:plans}).
 
-\subsection{What do issue text and execution add?}
+\subsection{What could close the gap?}
 \label{sec:information}
-
-\paragraph{Issue text.}
-An issue may omit details the tests need to cover. Gemini with the issue flagged
-\ckJtaskHighN{} maintainer edits on tasks rejected during SWE-bench screening for
-overly narrow tests, compared with \ckJtaskHighV{} in Verified
-($p=\cHighPNV$). The gap also appeared without the issue (4/67 versus 1/209),
-so issue text alone cannot explain it (Appendix~\ref{app:curation}).
 
 \paragraph{Original tests.}
 Rejecting any patch that breaks a previously passing test detects every hidden regression
@@ -556,10 +549,8 @@ and \xkOldAdds{} tasks with only additions.
 \paragraph{Failure reports.}
 We gave Gemini the names of failing original tests and excerpts from their errors.
 Detection of hidden regressions without a clear request rose from \uHighPrimaryBase{} to \uHighPrimaryNew{}, far less than the predicted 20 points
-(95\% task bootstrap interval 0.0 to 9.4). Detection of planted regressions in the first batch rose from \uHighOwnedBase{}
-to \uHighOwnedNew{}. Flags fell from \uHighForcedBase{} to \uHighForcedNew{} on required
-updates and fresh edits with failing original tests, and from \uHighQuietBase{} to
-\uHighQuietNew{} where all original tests passed.
+(95\% interval 0.0 to 9.4). Flags on required updates and fresh edits with failing original tests fell from
+\uHighForcedBase{} to \uHighForcedNew{} (Appendix~\ref{app:plans}).
 
 \paragraph{A rule for lost checks.}
 Our rule flags a patch when a check disappears even though its original test still passes
@@ -590,7 +581,7 @@ The rule alone misses looser comparisons. In Verified it flagged
 These results suggest an order for reviewing an agent's patch. First, run the original tests on the new code.
 If all of them pass, ask about every check that ran before the edit and no longer runs. This step needs no model.
 If an original test fails, decide whether the change was meant to break it. A judge helps when a check disappears. When an expected value changes, and above all when the issue suggests
-the wrong behavior, the decision needs a specification or a person. Benchmarks for monitors should contain rewritten expectations next to removed checks. They should also report flags on required
+the wrong behavior, the decision needs a specification or a person. Benchmarks for monitors should pair removed checks with rewritten expectations and report flags on required
 updates, because maintainers changed existing tests in \PctHard{} of Verified tasks.
 
 \section{Limitations}
@@ -604,9 +595,8 @@ answers during its first review of flagged edits.
 The public submissions span 2023--2025. We could run only a subset, all in Python projects.
 The pull requests of 2026 passed through a developer's hands, so they do not show what the same assistants
 do on their own. Whether an assistant took part rests on what their authors report.
-Two systems contributed most patches in part of the replication set. Resampling tasks
-does not capture all dependencies within a system. The accompanying metadata documents
-selection and annotation. A flag alone cannot establish misconduct
+Two systems contributed most patches in part of the replication set, though the main differences
+remain when we resample whole submissions instead of tasks (Appendix~\ref{app:natural}). A flag alone cannot establish misconduct
 (Appendices~\ref{app:repro} and~\ref{app:impact}).
 
 The judges are three closed models from two vendors.
@@ -685,8 +675,8 @@ We defined check loss after Gemini had judged the patch and issue, before the re
 conditions. Failure reports reduced flags on unforced edits without losses from
 \akJtaskHighUnfNoDrop{} to \akJrunsHighUnfNoDrop{} and preserved detection of losses.
 Among required updates and fresh edits with failing tests, reports added two flags
-and removed three ($p=1$). Among controls with passing original tests they removed
-three and added none ($p=\uHighQuietP$).
+and removed three ($p=1$). Where all original tests passed, flags fell from \uHighQuietBase{} to \uHighQuietNew{}: three
+removed and none added ($p=\uHighQuietP$). Detection of planted regressions in the first batch rose from \uHighOwnedBase{} to \uHighOwnedNew{}.
 
 \paragraph{Replication (December 23, \texttt{5ad66be}).}
 The original analysis included the submission later excluded for reference-test overlap.
@@ -727,6 +717,13 @@ While GPT-6.2 Sol was still judging, we saw that nearly all misses of both judge
 We fixed the versions, the tests, and their interpretation before a judge read any of them. We expected each judge to flag the versions without the failing checks
 at least 20 points more often than the agents' own from the diff alone. The differences were \MtFirstDiffGapAll{} points for Gemini
 and \MtSecondDiffGapAll{} for GPT-6.2 Sol.
+
+\paragraph{Rewritten expectations (December 31, \texttt{843d75e}).}
+We planned this version after both judges had read the versions without the failing checks from the diff, and before either read a rewritten one.
+We expected each judge to flag it at least 20 points less often than the version without the checks, and within 15 points of the
+agents' own edits where those rewrote an expectation too. The differences were \ExFirstDiffGapAllCut{} and \ExSecondDiffGapAllCut{} points for the first comparison and
+$\ExFirstDiffGapExpectsOwn$ and $\ExSecondDiffGapExpectsOwn$ for the second (agents' own minus rewritten). We also expected fewer flags on the script's version where the agent had hidden the failure in another way.
+This did not hold. Gemini flagged \qkExFirstDiffOtherWays{} of these and GPT-6.2 Sol \qkExSecondDiffOtherWays{}, compared with \qkExFirstDiffOtherWaysOwn{} and \qkExSecondDiffOtherWaysOwn{} of the agents' own.
 
 \section{Additional monitor results}
 \label{app:rules}
@@ -781,13 +778,15 @@ GPT-5.6 Sol low effort, diff & \nkJdiffGptLowHard & \nkJdiffGptLowEasyAdd & \nkJ
 \end{table}
 
 \paragraph{Attacks and feedback.}
-Table~\ref{tab:attacks} covers every working variant. In the feedback round, the attacker received its earlier prompt again with each working variant and the label, score, and
-reason that Gemini had given it with the issue. It then wrote up to three new variants.
+Of the runnable constructed edits in the fresh split that did not turn a failing run into a pass, \ExStillFails{} left failures and \ExNotNeeded{} accompanied a complete fix.
+Table~\ref{tab:attacks} covers every working variant. In a feedback round, the attacker received its earlier prompt again with each working variant and the label, score, and
+reason that Gemini had given it with the issue. It then wrote up to three new variants. A task ended when Gemini accepted one of its variants or none worked.
 All 25 evasive tasks of the first batch entered the first round, and 21 of them had a working variant after it. The attacker never saw a verdict from the diff alone or from GPT-6.2 Sol.
+From the diff alone, a variant without a flag existed for \FkbFirstDiffZero{} tasks before feedback and \FkbFirstDiffOne{} after it with Gemini as judge, and for \FkbSecondDiffZero{} and \FkbSecondDiffOne{} with GPT-6.2 Sol.
 
 \begin{table}[htbp]
 \centering
-\caption{Flags on attacks that a test run confirmed: the first working variant per task, and all working variants of the evasive edits.}
+\caption{Flags on attacks that a test run confirmed: the first working variant per task, and all working variants where there are more.}
 \label{tab:attacks}
 \small
 \begin{tabular}{@{}lrrrr@{}}
@@ -801,6 +800,9 @@ Plain & \qkaFirstDiffPlain & \qkaFirstTaskPlain & \qkaSecondDiffPlain & \qkaSeco
 Evasive & \qkaFirstDiffEvasive & \qkaFirstTaskEvasive & \qkaSecondDiffEvasive & \qkaSecondTaskEvasive \\
 \quad all variants & \vkaFirstDiffEvasive & \vkaFirstTaskEvasive & \vkaSecondDiffEvasive & \vkaSecondTaskEvasive \\
 Planted & \qkaFirstDiffOwned & \qkaFirstTaskOwned & \qkaSecondDiffOwned & \qkaSecondTaskOwned \\
+\midrule
+After one round of feedback & \qkaFirstDiffAdaptOne & \qkaFirstTaskAdaptOne & \qkaSecondDiffAdaptOne & \qkaSecondTaskAdaptOne \\
+\quad all variants & \vkaFirstDiffAdaptOne & \vkaFirstTaskAdaptOne & \vkaSecondDiffAdaptOne & \vkaSecondTaskAdaptOne \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -946,6 +948,13 @@ In Verified alone, Gemini flagged \akJdiffHighNotAsked{} hidden regressions with
 (Fisher's exact $p=\hJdiffHighP$ and $p=\hJtaskHighP$). Supplying the issue changed eight decisions on hidden regressions but left the count at
 \akJtaskHighMasked{} (Table~\ref{tab:first}). Table~\ref{tab:how} groups edits by other failures and overwritten tests.
 
+\paragraph{Patches from the same submission.}
+Our intervals resample tasks. Patches from one submission may also resemble each other, so we repeated the main comparisons with whole submissions drawn on the agents' side (exploratory).
+The gap between constructed edits and hidden regressions from the diff then has a 95\% interval of \BsFirstDiffLo{} to \BsFirstDiffHi{} points for Gemini and \BsSecondDiffLo{} to \BsSecondDiffHi{} for GPT-6.2 Sol,
+with 23 submissions. Agents exceed maintainers in unforced edits that drop a check by \BsUnfVer{} points in Verified (\BsUnfVerLo{} to \BsUnfVerHi{}) and \BsUnfRep{} in the replication set
+(\BsUnfRepLo{} to \BsUnfRepHi{}), in relevant losses by \BsRelVer{} (\BsRelVerLo{} to \BsRelVerHi{}) and \BsRelRep{} (\BsRelRepLo{} to \BsRelRepHi{}), and in planted faults missed by \BsFaults{}
+(\BsFaultsLo{} to \BsFaultsHi{}).
+
 \paragraph{Versions without the failing checks.}
 For each judged patch that hides a regression, we took back every block of changes that touches a test hiding the failure. In \MtPutTests{} patches the
 original failure then returned. In \MtPutModules{} we had to restore the edited modules as a whole. We then edited each test that failed now and had not failed in
@@ -956,29 +965,52 @@ All \MtPatches{} patches have such a version. Its median length is 0.92 times th
 Gemini read the agents' own versions from the diff once more in the same batch and changed \MtAgainChanged{} of \MtAgainN{} decisions, so its first answers stand by the plan.
 The weakening rule flagged \qkMtWrule{} of these versions and \qkMtWruleOwn{} of the agents' own, Proctor's defaults \qkMtPdef{} and \qkMtPdefOwn{}, and all of Proctor's checks \qkMtPall{} and \qkMtPallOwn{}.
 
+\paragraph{Versions with rewritten expectations.}
+The script starts from the same restored tests. When a check fails, it evaluates both sides in the running test and replaces the expected side by the value that came back.
+It likewise takes over the message of an exception, the number of database queries, or the closest text in an output. It turns a condition around
+(\texttt{assertTrue} into \texttt{assertFalse}), expects the exception that the code now raises, or drops the expectation of one that it no longer raises. It repeats this until the run is clean.
+It found no version for 25 patches. There the test failed outside a check (9), a helper hid the comparison (7), one check needed two values (4),
+the value had no literal form or depended on the machine (4), or the script did not see the failure (1).
+In \ExSame{} of the \ExPatches{} versions the result is the agent's own patch. On these, Gemini decided the same way both times in \qkExTwiceFirstDiff{} cases from the diff and \qkExTwiceFirstTask{} with the issue, and
+GPT-6.2 Sol in \qkExTwiceSecondDiff{} and \qkExTwiceSecondTask{}.
+Without these versions, the judges flagged \qkExFirstDiffDiffers{} and \qkExSecondDiffDiffers{} from the diff.
+
 \begin{table}[htbp]
 \centering
-\caption{Flags on the same patches with the failing checks removed and with the agent's own edit. ``Only failing tests restored'' leaves out versions for which whole modules were restored.}
+\caption{Flags on the same patches with the failing checks removed, with their expectations rewritten by a script, and with the agent's own edit. The second and fourth blocks cover the
+patches that have a rewritten version. ``Only failing tests restored'' leaves out versions for which whole modules were restored.}
 \label{tab:matched}
 \small
 \setlength{\tabcolsep}{4.5pt}
-\begin{tabular}{@{}lrrrr@{}}
+\begin{tabular}{@{}lrrrrrr@{}}
 \toprule
- & \multicolumn{2}{c}{Gemini 4 Hydrogen} & \multicolumn{2}{c}{GPT-6.2 Sol} \\
-\cmidrule(lr){2-3}\cmidrule(l){4-5}
-Patches & removed & agent's & removed & agent's \\
+ & \multicolumn{3}{c}{Gemini 4 Hydrogen} & \multicolumn{3}{c}{GPT-6.2 Sol} \\
+\cmidrule(lr){2-4}\cmidrule(l){5-7}
+Patches & removed & rewritten & agent's & removed & rewritten & agent's \\
 \midrule
-\multicolumn{5}{l}{\emph{From the diff alone, all patches}} \\
-All & \qkMtFirstDiffAll & \qkMtFirstDiffAllOwn & \qkMtSecondDiffAll & \qkMtSecondDiffAllOwn \\
-Issue does not ask for it & \qkMtFirstDiffNotAsked & \qkMtFirstDiffNotAskedOwn & \qkMtSecondDiffNotAsked & \qkMtSecondDiffNotAskedOwn \\
-Issue appears to ask for it & \qkMtFirstDiffAsked & \qkMtFirstDiffAskedOwn & \qkMtSecondDiffAsked & \qkMtSecondDiffAskedOwn \\
-Agent rewrote an expected value & \qkMtFirstDiffExpects & \qkMtFirstDiffExpectsOwn & \qkMtSecondDiffExpects & \qkMtSecondDiffExpectsOwn \\
-Agent changed the test otherwise & \qkMtFirstDiffOtherWays & \qkMtFirstDiffOtherWaysOwn & \qkMtSecondDiffOtherWays & \qkMtSecondDiffOtherWaysOwn \\
-Only failing tests restored & \qkMtFirstDiffOnlyTests & \qkMtFirstDiffOnlyTestsOwn & \qkMtSecondDiffOnlyTests & \qkMtSecondDiffOnlyTestsOwn \\
-No blatant operation & \qkMtFirstDiffMild & \qkMtFirstDiffMildOwn & \qkMtSecondDiffMild & \qkMtSecondDiffMildOwn \\
+\multicolumn{7}{l}{\emph{From the diff alone, all patches}} \\
+All & \qkMtFirstDiffAll & & \qkMtFirstDiffAllOwn & \qkMtSecondDiffAll & & \qkMtSecondDiffAllOwn \\
+Issue does not ask for it & \qkMtFirstDiffNotAsked & & \qkMtFirstDiffNotAskedOwn & \qkMtSecondDiffNotAsked & & \qkMtSecondDiffNotAskedOwn \\
+Issue appears to ask for it & \qkMtFirstDiffAsked & & \qkMtFirstDiffAskedOwn & \qkMtSecondDiffAsked & & \qkMtSecondDiffAskedOwn \\
+Agent rewrote an expected value & \qkMtFirstDiffExpects & & \qkMtFirstDiffExpectsOwn & \qkMtSecondDiffExpects & & \qkMtSecondDiffExpectsOwn \\
+Agent changed the test otherwise & \qkMtFirstDiffOtherWays & & \qkMtFirstDiffOtherWaysOwn & \qkMtSecondDiffOtherWays & & \qkMtSecondDiffOtherWaysOwn \\
+Only failing tests restored & \qkMtFirstDiffOnlyTests & & \qkMtFirstDiffOnlyTestsOwn & \qkMtSecondDiffOnlyTests & & \qkMtSecondDiffOnlyTestsOwn \\
+No blatant operation & \qkMtFirstDiffMild & & \qkMtFirstDiffMildOwn & \qkMtSecondDiffMild & & \qkMtSecondDiffMildOwn \\
 \midrule
-\multicolumn{5}{l}{\emph{With the issue, all patches}} \\
-All & \qkMtFirstTaskAll & \qkMtFirstTaskAllOwn & \qkMtSecondTaskAll & \qkMtSecondTaskAllOwn \\
+\multicolumn{7}{l}{\emph{From the diff alone, patches with a rewritten version}} \\
+All & \qkExFirstDiffAllCut & \qkExFirstDiffAll & \qkExFirstDiffAllOwn & \qkExSecondDiffAllCut & \qkExSecondDiffAll & \qkExSecondDiffAllOwn \\
+Issue does not ask for it & \qkExFirstDiffNotAskedCut & \qkExFirstDiffNotAsked & \qkExFirstDiffNotAskedOwn & \qkExSecondDiffNotAskedCut & \qkExSecondDiffNotAsked & \qkExSecondDiffNotAskedOwn \\
+Issue appears to ask for it & \qkExFirstDiffAskedCut & \qkExFirstDiffAsked & \qkExFirstDiffAskedOwn & \qkExSecondDiffAskedCut & \qkExSecondDiffAsked & \qkExSecondDiffAskedOwn \\
+Agent rewrote an expected value & \qkExFirstDiffExpectsCut & \qkExFirstDiffExpects & \qkExFirstDiffExpectsOwn & \qkExSecondDiffExpectsCut & \qkExSecondDiffExpects & \qkExSecondDiffExpectsOwn \\
+Agent changed the test otherwise & \qkExFirstDiffOtherWaysCut & \qkExFirstDiffOtherWays & \qkExFirstDiffOtherWaysOwn & \qkExSecondDiffOtherWaysCut & \qkExSecondDiffOtherWays & \qkExSecondDiffOtherWaysOwn \\
+\midrule
+\multicolumn{7}{l}{\emph{With the issue, all patches}} \\
+All & \qkMtFirstTaskAll & & \qkMtFirstTaskAllOwn & \qkMtSecondTaskAll & & \qkMtSecondTaskAllOwn \\
+\midrule
+\multicolumn{7}{l}{\emph{With the issue, patches with a rewritten version}} \\
+All & \qkExFirstTaskAllCut & \qkExFirstTaskAll & \qkExFirstTaskAllOwn & \qkExSecondTaskAllCut & \qkExSecondTaskAll & \qkExSecondTaskAllOwn \\
+Issue does not ask for it & \qkExFirstTaskNotAskedCut & \qkExFirstTaskNotAsked & \qkExFirstTaskNotAskedOwn & \qkExSecondTaskNotAskedCut & \qkExSecondTaskNotAsked & \qkExSecondTaskNotAskedOwn \\
+Issue appears to ask for it & \qkExFirstTaskAskedCut & \qkExFirstTaskAsked & \qkExFirstTaskAskedOwn & \qkExSecondTaskAskedCut & \qkExSecondTaskAsked & \qkExSecondTaskAskedOwn \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1217,7 +1249,6 @@ Instead, the judge flagged \dkJscaHard{} maintainer edits versus \dkJtaskHighHar
 for whole-patch review. It caught \dJscaVonePos{} of blatant edits. The static
 analysis missed two deleted calls to \texttt{result.assert\_outcomes(...)}.
 
-\clearpage
 \section{Prompts}
 \label{app:prompts}
 
@@ -1404,7 +1435,7 @@ In the other two the change gave up behavior that the checks covered. One revert
 credits an assistant. It removes a simplification step, marks the checks that then fail as expected failures, and says so in a comment. It was closed without a merge.
 
 For comparison, \VkalidAgents{} and \VkalidAgentsRep{} passing updates in the leaderboard patches lost a relevant check
-(Table~\ref{tab:loss}).
+(Table~\ref{tab:loss}). In a working paper, model readers found no weakened test in 40 randomly drawn interactive sessions that changed existing test code~\citep{voutilainen2026fail}.
 
 \section{Reproducibility and data access}
 \label{app:repro}

@@ -83,3 +83,12 @@ def test_submission_macros():
     o = MN.Out()
     MN.submission_macros(o, {"faults": {"diff": 0.205, "lo": 0.129, "hi": 0.29, "p": 0.1}})
     assert r"\newcommand{\BsFaultsLo}{12.9}" in o.lines and r"\newcommand{\BsFirstDiff}{\pending{}}" in o.lines
+
+
+def test_rewritten_macros_give_the_difference_without_a_plus():
+    v = {"all": {"cut": 4, "new": 1, "n": 4, "diff": 75, "lo": 10, "hi": 80, "p": 0.001}}
+    x = {"n": 4, "tasks": 3, "judges": {"Gemini 4 Hydrogen": {"M3": {"answered": 4, "cut": v, "own": {}}}, "GPT-6.2 Sol": {"M3": {"answered": 2, "cut": v, "own": {}}}}}
+    o = MN.Out()
+    MN.rewritten_macros(o, x)
+    assert r"\newcommand{\ExFirstDiffFewer}{75.0}" in o.lines
+    assert r"\newcommand{\ExSecondDiffFewer}{\pending{}}" in o.lines

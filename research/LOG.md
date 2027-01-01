@@ -3,6 +3,19 @@
 Dated record of what was done, what was found, and what changed. Newest first. Claims are
 tagged as in audit.md.
 
+## 2026-12-31 (late evening)
+
+**The third version holds for both judges** [verified, `reproduce.py`; results in analysis_plan_matched.md]. Of the 58 versions in which a script made every failing check expect what the code does, Gemini flags 38 from the diff and GPT-6.2 Sol 35. That is 34.5 points (19.2 to 48.5) and 39.7 points
+(23.0 to 55.7) fewer than with the checks taken away, both Holm p=0.0004, and about as many as of the agents' own edits (33 and 29). So the kind of edit decides and not who made it. The planned expectation that the script's versions draw fewer flags where the agent had hidden the failure in
+another way did not hold: there both judges flag nearly all of them (18 and 17 of 18), and about half (20 and 18 of 40) where the agent had rewritten an expectation too.
+
+**The paper** now has this result in the abstract, the introduction, Section 4.3, Figure 2, and Table 10. It leaves out what is not complete: the question about changed expectations, the two model readers of the label, and the second feedback round.
+
+**The second judge with the question about expectations** [verified; not in the paper, because Gemini has not answered yet]: GPT-6.2 Sol flags 61 of 83 hidden regressions instead of 52 (+10.8 points, 2.8 to 19.6), 14 of 103 required updates as before, and 27 of 105 maintainers' edits of 2026 instead
+of 12 (+14.3 points, 7.6 to 21.0). By the plan's reading, the question moves the threshold.
+
+**Second feedback round pinned** (`judge/pilot_items_rt_d.sha256`): 19 tasks, 52 working versions. It is added to the two folders that have not been started, `judge_j` (561 calls for Gemini) and `judge_l` (187 for GPT-6.2 Sol).
+
 ## 2026-12-31 (evening)
 
 **Rewritten expectations escape the second judge as often as the agents' own edits** [verified for GPT-6.2 Sol, `reproduce.py`; Gemini had read 28 of 58 when its quota ran out at 16:14]. Of the 58 versions in which a script made every failing check expect what the code does,

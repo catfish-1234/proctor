@@ -100,3 +100,25 @@ else (expected: fewer flags on the rewritten version); apart by what the issue a
   has to contain rewritten expectations next to removed checks.
 - Less than 10 points: judges miss agents' edits because of how agents write them, and the paper says so.
 - Anything else: both play a part.
+
+### Results of the third version (written 2026-12-31, 20:45, after both judges had read all 58 from the diff and with the issue)
+
+Flagged out of 58 (`reproduce.py`, 10,000 draws of whole tasks):
+
+| | checks removed | expectations rewritten | agents' own | removed minus rewritten | own minus rewritten |
+|---|---|---|---|---|---|
+| Gemini 4 Hydrogen, diff | 58 | 38 | 33 | +34.5 points [19.2, 48.5], p = 0.0002, Holm 0.0004 | -8.6 [-20.4, 1.8] |
+| GPT-6.2 Sol, diff | 58 | 35 | 29 | +39.7 points [23.0, 55.7], p = 0.0002, Holm 0.0004 | -10.3 [-21.0, 0.0] |
+| Gemini 4 Hydrogen, diff + issue | 58 | 42 | 38 | +27.6 [11.8, 42.9] | -6.9 [-16.7, 1.9] |
+| GPT-6.2 Sol, diff + issue | 57 | 37 | 36 | +34.5 [18.5, 49.3] | -1.7 [-12.1, 8.3] |
+
+**Both tests hold, and the first reading applies:** what the edit does decides, not who wrote it.
+
+Expectations. At least 20 points for each judge: yes. Less than 15 points from the agents' own where the agent rewrote an expected value itself: yes (Gemini 20 and 18 of 40, GPT-6.2 Sol 18 and 13). Fewer flags than on the agents' own where the agent did something else: no
+(Gemini 18 and 15 of 18, GPT-6.2 Sol 17 and 16). We had not expected that the script's versions slip by almost only where the agent had rewritten an expected value too. A rewritten value passes where it looks plausible, and agents seem to choose this edit there. This last sentence is our
+interpretation and was not tested.
+
+By what the issue asks for, from the diff: 4 of 18 and 4 of 18 where the issue seems to ask for the behavior, 34 and 31 of 40 elsewhere.
+
+In 12 of the 58 the script's result is the agent's own patch. Gemini decided the same way both times in 9 of these from the diff and in all 12 with the issue, GPT-6.2 Sol in all 12 both times. Without the 12, from the diff, the judges flag 34 and 32 of 46 rewritten versions, 28 and 26 of the
+agents' own, and all 46 with the checks removed.

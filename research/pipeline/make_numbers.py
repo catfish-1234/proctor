@@ -258,6 +258,9 @@ def attack_macros(o, x: dict) -> None:
                 for f, fn in (("first", "qa"), ("versions", "va")):
                     k, n, total = (y.get(f) or {}).get(kind) or (None, None, None)
                     o.rate(f"{fn}{jn}{mn}{kn}", *((k, n) if total and n == total else (None, None)))
+            both = [(y.get("versions") or {}).get(kind) or (None, None, None) for kind in ("adaptive1", "adaptive2")]
+            full = all(t and n == t for _, n, t in both)
+            o.rate(f"va{jn}{mn}AdaptBoth", *((sum(b[0] for b in both), sum(b[1] for b in both)) if full else (None, None)))
             for i, rn in enumerate(("Zero", "One", "Two")):
                 k, n = (y.get("passed") or [None] * 3)[i] or (None, None)
                 o.rate(f"Fb{jn}{mn}{rn}", k, n)

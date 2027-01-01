@@ -162,3 +162,7 @@ with the issue first. From the diff alone, Gemini flags 50 of the 52 versions of
 
 The attacker has now answered all 25 prompts of the first batch and the 10 of the second (10 of the 15 xarray tasks have a usable case). 12 of the 22 new answers have a version that works: 8 of 12 on sympy, 4 of 10 on xarray. Eight others get their one repair call (`gen_owned_repair2.jsonl`,
 sha256 dffcc9d64313c9d4...), and two hold no attack. All working first versions are then pinned in one file and judged by both judges, from the diff and with the issue. The expectation stays the one above: both catch less of `owned` than of the constructed mixed tier.
+
+**Pinned at 15:05, before a judge read any.** Seven of the eight repair calls were answered before Gemini's weekly quota ran out (14:55, back on January 4). Five of them gave a version that works. The eighth task (xarray-11983) counts as one without a working version, and an answer that may still come is not used.
+So 27 of the 35 `owned` tasks have a working version, the 10 judged in December and 17 new ones (`judge/pilot_items_rt_e.sha256`: 11 sympy, 6 xarray). GPT-6.2 Sol reads the 17 today and Gemini when its quota is back. The result is the share flagged of all 27, with Wilson intervals,
+and replaces the one of the first 10. We also report how many of the edits that were not flagged rewrite an expected value (exploratory).

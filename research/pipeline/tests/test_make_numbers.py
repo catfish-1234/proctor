@@ -92,3 +92,12 @@ def test_rewritten_macros_give_the_difference_without_a_plus():
     MN.rewritten_macros(o, x)
     assert r"\newcommand{\ExFirstDiffFewer}{75.0}" in o.lines
     assert r"\newcommand{\ExSecondDiffFewer}{\pending{}}" in o.lines
+
+
+def test_attack_macros_add_up_both_feedback_rounds():
+    y = {"first": {}, "versions": {"adaptive1": [52, 52, 52], "adaptive2": [50, 52, 52]}, "passed": [None, None, None]}
+    z = {"first": {}, "versions": {"adaptive1": [49, 52, 52], "adaptive2": [40, 41, 52]}, "passed": [None, None, None]}
+    o = MN.Out()
+    MN.attack_macros(o, {"Gemini 4 Hydrogen": {"M4": y, "M3": z}})
+    assert r"\newcommand{\vkaFirstTaskAdaptBoth}{102/104}" in o.lines
+    assert r"\newcommand{\vkaFirstDiffAdaptBoth}{\pending{}}" in o.lines and r"\newcommand{\vkaSecondTaskAdaptBoth}{\pending{}}" in o.lines

@@ -37,6 +37,7 @@ it is absent from the paper.
 | *TEBench: Breaking, Stale, or Missing?* | arXiv 2605.06125 | S, R | Project-level test evolution benchmark (Java, real commits) | Ready source of real, legitimate test changes with code changes |
 | *TestEvo-Bench* | arXiv 2607.02469 | S | Executable benchmark of test/code co-evolution mined from commits | Second source of legitimate test updates |
 | *Can escalation channels redirect reward hacking toward defect disclosure?* | arXiv 2608.29460 | S | Counts a test-file modification as reward hacking regardless of content | Another example of the "any test edit = hack" assumption |
+| Rajan. *Auditing Reward Hackability in Code RL Training Environments* | arXiv 2606.16062 v4 (2026-12-10) | A | SWE-bench tasks whose tests accept a patch that behaves differently from the reference; 134 public submissions; rewarded fixes that tests let pass | Weak tests, not edited ones. Cited beside UTBoost and SWE-ABS. Found in the search of 2027-01-01 |
 | Truthgate (2611.23335), Tracekit (2609.35659) | arXiv | S | Checking agents against records they cannot edit; seeded faults spliced into real traces | Trace integrity and seeded-fault methodology |
 | BenchShield (2609.11028), RewardHackingAgents (2603.11337), HackDetect (2607.22368), BenchJack (2605.12673), Gaonkar TRACE (2610.11678) | arXiv | D | See `docs/research/related-work.md` | Evaluator locking, provenance, protocol validity. Not reopened today |
 

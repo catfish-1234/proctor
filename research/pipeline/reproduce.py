@@ -390,6 +390,34 @@ def rewritten(R: Release) -> dict:
     return S
 
 
+def by_submission(R: Release, loss: dict[str, list[tuple[str, int, int]]]) -> dict:
+    """Sensitivity, not planned: the main differences when whole submissions are drawn for the agents' patches in place of whole tasks. A patch of several submissions counts with the first."""
+    first = lambda p: p["submissions"][0]["submission"]  # noqa: E731
+    hidden = [i for n in ("agents_1", "agents_2") for i in R.by_set[n] if i["stratum"] == "natural_masked"]
+    made = [i for i in R.by_set["fresh"] if i["stratum"] in POSITIVE]
+    S: dict = {}
+    for judge, ask in (("Gemini 4 Hydrogen", lambda m, i: R.answer.get((f"{m}_strong{RUNS[i['set']]}", i["item_id"]))), ("GPT-6.2 Sol", lambda m, i: next((R.answer[c, i["item_id"]] for c in (f"{m}_gpt62_{x}" for x in "abc") if (c, i["item_id"]) in R.answer), None))):
+        for m in ("M3", "M4"):
+            a, b = ([(key(i), ask(m, i)[0]) for i in v if ask(m, i)] for v, key in ((made, lambda i: i["task_id"]), (hidden, lambda i: first(R.patch[i["item_id"].removeprefix("nat-")]))))
+            if len(a) == len(made) and len(b) == len(hidden):
+                S[f"{judge} {m}"] = M.separate_clusters(a, b)
+    for name, who in (("agents_1", "Verified"), ("agents_2", "replication")):
+        agents, maint = R.passing(name), [x for x in R.theirs if x["set"] == name and x["checks"]]
+        for label, keep, f in (("unforced", lambda r, a: r["label"] == "unforced_edit" if a else r["needed"] is False, lambda r: int(R.lost(r) > 0)),
+                               ("relevant", lambda r, a: True, lambda r: int(((r.get("reading") or {}).get("lost_checks_reading") or {}).get("verdict") == "lost"))):
+            a, b = [(first(r), f(r)) for r in agents if keep(r, True)], [(r["cand_id"], f(r)) for r in maint if keep(r, False)]
+            if a and b:
+                S[f"{who} {label}"] = M.separate_clusters(a, b)
+    faults = [[(first(R.patch[f["cand_id"]]) if g else f["task_id"], int(x["noticed"] == "no")) for f in R.faults if f["cand_id"].endswith("-maintainers") != g for x in f["faults"] if x["caught"]] for g in (True, False)]
+    if all(faults):
+        S["faults"] = M.separate_clusters(*faults)
+    if S:
+        print("\n== Appendix D: whole submissions drawn in place of whole tasks (agents' side; not planned)")
+    for k, v in S.items():
+        print(f"{k:28s} {100 * v['diff']:+.1f} points [{100 * v['lo']:+.1f}, {100 * v['hi']:+.1f}], p={v['p']:.2g}, {v['clusters'][0 if k[0] in 'Vrf' else 1]} submissions")
+    return S
+
+
 def labels(R: Release) -> dict:
     """Two models as further readers of "the issue asks for it" (analysis_plan_labels.md): how often they agree with the label in the paper, and the judges' flags split by the other model's label and by the majority. Unclear counts with no."""
     names = ("Gemini 4 Hydrogen", "GPT-6.2 Sol")
@@ -471,11 +499,11 @@ def main() -> None:
     written = attacks(R)
     hidden = submitted(R)
     pooled(R, hidden)
-    planned(R, hidden, losses(R))
+    planned(R, hidden, loss := losses(R))
     rule(R)
     repeats(R)
     pull_requests(R)
-    S = {**second_judge(R), "matched": matched(R), "rewritten": rewritten(R), "question": question(R), "labels": labels(R), "attacks": written}
+    S = {**second_judge(R), "matched": matched(R), "rewritten": rewritten(R), "question": question(R), "labels": labels(R), "by_submission": by_submission(R, loss), "attacks": written}
     for a in sys.argv[1:]:
         if a.startswith("--json="):  # the numbers of the second judge, for make_numbers.py
             Path(a.removeprefix("--json=")).write_text(json.dumps(S, indent=1) + "\n", encoding="utf-8")

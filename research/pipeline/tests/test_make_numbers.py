@@ -77,3 +77,9 @@ def test_either_macros():
     o = MN.Out()
     MN.second_macros(o, {"judges": {}, "either": {"M3:hidden": [3, 4]}})
     assert r"\newcommand{\qkEitherDiffHidden}{3/4}" in o.lines and r"\newcommand{\qEitherTaskHidden}{\pending{}}" in o.lines
+
+
+def test_submission_macros():
+    o = MN.Out()
+    MN.submission_macros(o, {"faults": {"diff": 0.205, "lo": 0.129, "hi": 0.29, "p": 0.1}})
+    assert r"\newcommand{\BsFaultsLo}{12.9}" in o.lines and r"\newcommand{\BsFirstDiff}{\pending{}}" in o.lines

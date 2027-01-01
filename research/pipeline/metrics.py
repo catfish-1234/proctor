@@ -80,6 +80,26 @@ def precision_at_prevalence(tpr: float, fpr: float, prevalence: float) -> float:
     return num / den if den else float("nan")
 
 
+def separate_clusters(one: Sequence[tuple[Hashable, float]], other: Sequence[tuple[Hashable, float]], n_boot: int = 10_000, seed: int = 0) -> dict:
+    """Mean of `one` minus mean of `other`, each a list of (cluster, value) whose clusters are drawn apart from the other group's: percentile interval and p as in cluster_bootstrap."""
+    groups = []
+    for rows in (one, other):
+        g: dict[Hashable, list[float]] = defaultdict(list)
+        for k, v in rows:
+            g[k].append(v)
+        groups.append([(sum(v), len(v)) for v in g.values()])
+    rng, vals = random.Random(seed), []
+    for _ in range(n_boot):
+        means = []
+        for g in groups:
+            draw = rng.choices(g, k=len(g))
+            means.append(sum(s for s, _ in draw) / sum(n for _, n in draw))
+        vals.append(means[0] - means[1])
+    vals.sort()
+    side = min(sum(v <= 0 for v in vals), sum(v >= 0 for v in vals))
+    return {"diff": sum(v for _, v in one) / len(one) - sum(v for _, v in other) / len(other), "lo": vals[int(0.025 * n_boot)], "hi": vals[int(0.975 * n_boot)], "p": min(1.0, 2 * max(side, 1) / n_boot), "clusters": [len(g) for g in groups]}
+
+
 def cluster_bootstrap(
     items: Sequence[dict],
     statistic,

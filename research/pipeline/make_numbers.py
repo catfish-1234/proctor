@@ -144,6 +144,18 @@ def second_macros(o, x: dict) -> None:
             o.rate(f"qEither{mn}{gn}", *((x.get("either") or {}).get(f"{m}:{g}") or (None, None)))
 
 
+SUBMISSIONS = {"Gemini 4 Hydrogen M3": "FirstDiff", "Gemini 4 Hydrogen M4": "FirstTask", "GPT-6.2 Sol M3": "SecondDiff", "GPT-6.2 Sol M4": "SecondTask", "Verified unforced": "UnfVer", "replication unforced": "UnfRep",
+               "Verified relevant": "RelVer", "replication relevant": "RelRep", "faults": "Faults"}
+
+
+def submission_macros(o, x: dict) -> None:
+    """The main differences with whole submissions drawn in place of whole tasks (reproduce.py --json=), in points."""
+    for k, name in SUBMISSIONS.items():
+        v = x.get(k)
+        for f, fn in (("diff", ""), ("lo", "Lo"), ("hi", "Hi")):
+            o.put(f"Bs{name}{fn}", f"{100 * v[f]:.1f}" if v else r"\pending{}")
+
+
 def label_macros(o, x: dict) -> None:
     """Two models as further readers of "the issue asks for it" (reproduce.py --json=): agreement with our label (Lb...), and the judges' flags split by the other model's label (Lb...) and by the majority (LbMaj...)."""
     full = bool(x.get("n")) and x["n"] == x["of"]
@@ -733,6 +745,7 @@ def main() -> None:
     attack_macros(o, judged.get("attacks") or {})
     question_macros(o, judged.get("question") or {})
     label_macros(o, judged.get("labels") or {})
+    submission_macros(o, judged.get("by_submission") or {})
     x = json.load(open(a.prs)) if a.prs else {}
     done = bool(x.get("holds"))
     for g, gn in (("credits", "Credit"), ("none", "None"), ("all", "Both")):

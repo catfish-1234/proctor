@@ -3,6 +3,22 @@
 Dated record of what was done, what was found, and what changed. Newest first. Claims are
 tagged as in audit.md.
 
+## 2026-12-31 (afternoon)
+
+**The same patches settle where the gap comes from** [verified, `reproduce.py`; plan in analysis_plan_matched.md]. Both judges flag all 83 versions in which the failing checks are taken away, from the diff alone, against 52 (Gemini) and 46 (GPT-6.2 Sol) of the
+same patches with the agents' own edits: +37.3 points (24.7 to 50.0) and +44.6 (32.5 to 56.5), both p<0.001 with Holm's correction. With the task: 83 and 81 against 51 and 52. Gemini changed 4 of 83 decisions when it read the agents' versions again, so its first
+answers stand by the rule of the plan. So constructed edits are not easy because of the patches around them.
+
+**A third version is built and pinned, unread** (`snapshot.py`, items at `c2e5149`). A script without a model lets every failing check expect what the code does now. It works for 58 of the 83 patches, and in 12 it gives the agent's own patch back, character by character.
+If judges miss these versions as they miss the agents' edits, what the edit does decides and not who wrote it. The plan was committed before the items existed (`843d75e`).
+
+**The second judge is complete** [verified; results in analysis_plan_second_judge.md]: 1,031 items from the diff and with the task, all three planned tests hold. It also read every attack: with the task it flags 88 of 88 first working versions but one planted one, and all
+52 versions that were written after Gemini's verdicts.
+
+**An attacker who reads the verdicts gains nothing in the first round** [verified]. Gemini with the task flags 52 of 52 working versions, so 0 of 25 tasks have one that passes. The second round is being written.
+
+**The paper** now has both judges throughout, a section on what judges miss, and the comparison on the same patches. Its main text is nine pages again.
+
 ## 2026-12-31 (night)
 
 **The second judge confirms the three tests of its plan** [verified; its answers from the diff on the patches of both sets are complete, those with the task are not]. From the diff, GPT-6.2 Sol flags 46 of 83 hidden regressions and 178 of 180

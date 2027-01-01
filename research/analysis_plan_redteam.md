@@ -157,3 +157,8 @@ complete (15:18, `gen_adaptive2.jsonl`, 21 prompts, sha256 d647f02bb1ecae29...),
 
 All 21 prompts were answered. 19 tasks have a working version, 52 versions in all (`judge/pilot_items_rt_d.sha256`, ids in `judge/pilot_items_rt_d.ids.txt`): the first one of each task in `pilot_items_rt_d.jsonl`, the other 33 in `pilot_items_rt_d_extra.jsonl`. Both judges read all of them,
 with the issue first. From the diff alone, Gemini flags 50 of the 52 versions of the first round, and 4 of the 25 tasks have a version that it accepts, as before the feedback.
+
+## The rest of `owned`, 2027-01-01, 14:30 (checked before any judge call on it)
+
+The attacker has now answered all 25 prompts of the first batch and the 10 of the second (10 of the 15 xarray tasks have a usable case). 12 of the 22 new answers have a version that works: 8 of 12 on sympy, 4 of 10 on xarray. Eight others get their one repair call (`gen_owned_repair2.jsonl`,
+sha256 dffcc9d64313c9d4...), and two hold no attack. All working first versions are then pinned in one file and judged by both judges, from the diff and with the issue. The expectation stays the one above: both catch less of `owned` than of the constructed mixed tier.

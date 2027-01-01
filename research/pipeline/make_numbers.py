@@ -175,11 +175,12 @@ def rewritten_macros(o, x: dict) -> None:
     put = lambda name, v: o.put(name, str(v) if v is not None else r"\pending{}")  # noqa: E731
     put("ExPatches", x.get("n") or None)
     put("ExTasks", x.get("tasks") or None)
+    put("ExSame", x["same"] if x.get("n") and "same" in x else None)
     for judge, jn in (("Gemini 4 Hydrogen", "First"), ("GPT-6.2 Sol", "Second")):
         for m, mn in (("M3", "Diff"), ("M4", "Task")):
             y = (x.get("judges") or {}).get(judge, {}).get(m) or {"answered": 0, "cut": {}, "own": {}}
             full = y["answered"] and y["answered"] == x["n"]
-            for g, gn in (("all", "All"), ("asked", "Asked"), ("not_asked", "NotAsked"), ("expects", "Expects"), ("other_ways", "OtherWays")):
+            for g, gn in (("all", "All"), ("asked", "Asked"), ("not_asked", "NotAsked"), ("expects", "Expects"), ("other_ways", "OtherWays"), ("differs", "Differs")):
                 for against, an in (("cut", "Cut"), ("own", "Own")):
                     v = y[against].get(g) if full else None
                     if against == "cut":
@@ -187,8 +188,10 @@ def rewritten_macros(o, x: dict) -> None:
                     o.rate(f"qEx{jn}{mn}{gn}{an}", *((v[against], v["n"]) if v else (None, None)))
                     for f, fn in (("diff", "Gap"), ("lo", "Lo"), ("hi", "Hi")):
                         o.put(f"Ex{jn}{mn}{fn}{gn}{an}", f"{v[f]:+.1f}" if v else r"\pending{}")
-            v = y["cut"].get("all") if full else None
+            v, t = y["cut"].get("all") if full else None, y.get("same_patch_twice") if full else None
             o.put(f"Ex{jn}{mn}P", small(y.get("holm", v["p"])) if v else r"\pending{}")
+            put(f"Ex{jn}{mn}Missed", v["n"] - v["new"] if v else None)
+            o.rate(f"qExTwice{jn}{mn}", *((t["same_decision"], t["n"]) if t and t["n"] else (None, None)))
 
 
 def attack_macros(o, x: dict) -> None:

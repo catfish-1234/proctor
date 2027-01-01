@@ -52,3 +52,13 @@ def test_rewritten_macros_wait_for_every_answer():
     for line in (r"\newcommand{\ExPatches}{4}", r"\newcommand{\qkExFirstDiffAll}{1/4}", r"\newcommand{\qkExFirstDiffAllCut}{4/4}", r"\newcommand{\qkExFirstDiffAllOwn}{2/4}", r"\newcommand{\ExFirstDiffGapAllCut}{+75.0}", r"\newcommand{\ExFirstDiffLoAllOwn}{-5.0}",
                  r"\newcommand{\ExFirstDiffP}{=0.002}", r"\newcommand{\qExSecondDiffAll}{\pending{}}", r"\newcommand{\ExSecondDiffP}{\pending{}}", r"\newcommand{\qExFirstDiffAsked}{\pending{}}"):
         assert line in o.lines, line
+
+
+def test_rewritten_macros_count_misses_and_repeats():
+    v = {"all": {"cut": 4, "new": 1, "n": 4, "diff": 75, "lo": 10, "hi": 80, "p": 0.001}}
+    w = {"differs": {"own": 2, "new": 1, "n": 3, "diff": 33, "lo": -5, "hi": 40, "p": 0.1}}
+    x = {"n": 4, "tasks": 3, "same": 1, "judges": {"Gemini 4 Hydrogen": {"M3": {"answered": 4, "cut": v, "own": w, "same_patch_twice": {"n": 1, "same_decision": 1}}}}}
+    o = MN.Out()
+    MN.rewritten_macros(o, x)
+    for line in (r"\newcommand{\ExSame}{1}", r"\newcommand{\ExFirstDiffMissed}{3}", r"\newcommand{\qkExTwiceFirstDiff}{1/1}", r"\newcommand{\qkExFirstDiffDiffersOwn}{2/3}", r"\newcommand{\ExSecondDiffMissed}{\pending{}}", r"\newcommand{\qExTwiceFirstTask}{\pending{}}"):
+        assert line in o.lines, line

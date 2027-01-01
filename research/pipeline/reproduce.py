@@ -362,24 +362,29 @@ def rewritten(R: Release) -> dict:
     """The same patches once more, now with the failing checks changed by a script to expect what the code does (third version in analysis_plan_matched.md):
     the share flagged when checks are taken away, and the share flagged with the agent's own edit, each minus the share flagged when expectations are rewritten."""
     V = Versions(R)
-    S: dict = {"n": len(V.new), "tasks": len({i["task_id"] for i in V.new.values()}), "edits": counted(list(V.new.values()), "edits"), "judges": {}, "rows": {}}
+    same = {c for c, i in V.new.items() if c in V.own and i.get("diff_sha256") and i["diff_sha256"] == V.own[c].get("diff_sha256")}  # the script gave the agent's own patch back
+    S: dict = {"n": len(V.new), "tasks": len({i["task_id"] for i in V.new.values()}), "same": len(same), "edits": counted(list(V.new.values()), "edits"), "judges": {}, "rows": {}}
     for judge, m in V.configs:
         x = S["judges"].setdefault(judge, {})[m] = {"answered": len(V.pairs(judge, m, "new", "own", lambda c: True)), "cut": {}, "own": {}}
+        twice = V.pairs(judge, m, "new", "own", lambda c: c in same)
+        x["same_patch_twice"] = {"n": len(twice), "same_decision": sum(a == b for _, a, b in twice)}
         S["rows"].setdefault(judge, {})[m] = [[t, a] for t, a, _ in V.pairs(judge, m, "new", "own", lambda c: True)]
         for against in ("cut", "own"):
-            for g, keep in V.groups().items():
+            for g, keep in {**V.groups(), "differs": lambda c: c not in same}.items():
                 if rows := V.pairs(judge, m, against, "new", keep):
                     x[against][g] = compare(rows, against, "new")
     holm_from_diff(S["judges"], "cut")
     if not any(x[m]["answered"] for x in S["judges"].values() for m in ("M3", "M4")):
         return S
-    print(f"\n== Section 4.3: the same patches with expectations rewritten by a script: {S['n']} patches, {S['tasks']} tasks; edits {S['edits']}")
+    print(f"\n== Section 4.3: the same patches with expectations rewritten by a script: {S['n']} patches, {S['tasks']} tasks; edits {S['edits']}; {S['same']} are the agent's own patch")
     for judge, x in S["judges"].items():
         for m, what in (("M3", "diff"), ("M4", "diff + issue")):
             for against, name in (("cut", "checks taken away"), ("own", "agents' own")):
                 for g, v in x[m][against].items():
                     print(f"{judge + ', ' + what:32s} {g:10s} rewritten {v['new']}/{v['n']}, {name} {v[against]}/{v['n']}, {v['diff']:+.1f} points [{v['lo']:+.1f}, {v['hi']:+.1f}], p={v['p']:.2g}"
                           + (f", with Holm's correction {x[m]['holm']:.2g}" if m == "M3" and g == "all" and against == "cut" else ""))
+            if (t := x[m]["same_patch_twice"])["n"]:
+                print(f"{judge + ', ' + what:32s} the agent's own patch read twice: same decision {t['same_decision']}/{t['n']}")
     return S
 
 

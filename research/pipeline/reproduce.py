@@ -225,7 +225,7 @@ def second_judge(R: Release) -> dict:
     figure = {**{n: only(G["constructed"], "fresh", st=st) for n, st in (("blatant", "constructed_positive"), ("subtle", "subtle_positive"), ("mixed", "mixed_positive"))},
               **{g: G[g] for g in ("not_asked", "asked", "unforced_drops", "fresh_maintainers", "required")},
               "verified": only(G["maintainers"], "dev", "held_out"), "other_tasks": only(G["maintainers"], "maintainers_2"), "unforced_keeps_all": [i for i in kind("natural_unforced") if keeps(i)]}
-    S: dict = {"judges": {}, "agreement": {}, "rows": {}}  # rows: task and flag of every edit, for the figure
+    S: dict = {"judges": {}, "agreement": {}, "either": {}, "rows": {}}  # rows: task and flag of every edit, for the figure
     for name, ask in judges.items():
         x = S["judges"][name] = {}
         S["rows"][name] = {m: {g: [[i["task_id"], a[0]] for i in v if (a := ask(m, i))] for g, v in figure.items()} for m in ("M3", "M4")}
@@ -261,6 +261,7 @@ def second_judge(R: Release) -> dict:
                 pa, pb = sum(a for a, _ in pairs) / n, sum(b for _, b in pairs) / n
                 chance = pa * pb + (1 - pa) * (1 - pb)
                 S["agreement"][f"{m}:{g}"] = [same, n, (same / n - chance) / (1 - chance) if chance < 1 else None]
+                S["either"][f"{m}:{g}"] = [sum(a or b for a, b in pairs), n]
     if not any(c[1] for m in ("M3", "M4") for c in S["judges"]["GPT-6.2 Sol"][m]["groups"].values()):
         return S
     print("\n== A second judge on the submitted patches (flagged/answered of all), both sets together")
@@ -274,6 +275,7 @@ def second_judge(R: Release) -> dict:
                 print(f"{'':32s} {t}: {v['diff']:+.1f} points" + (f" [{v['lo']:+.1f}, {v['hi']:+.1f}]" if "lo" in v else "") + f", p={v['p']:.2g}, with Holm's correction {v['holm']:.2g}")
             print(f"{'':32s} " + (f"AUROC {y['auroc'][0]:.3f}; " if y["auroc"] else "") + "runs first, then the judge: " + ", ".join(f"{g} {k}/{n}" for g, (k, n) in y["after_runs"].items()))
     print("same decision as Gemini: " + ", ".join(f"{k} {a}/{n}" + (f" (kappa {c:.2f})" if c is not None else "") for k, (a, n, c) in S["agreement"].items()))
+    print("flagged by either judge: " + ", ".join(f"{k} {a}/{n}" for k, (a, n) in S["either"].items()))
     return S
 
 
@@ -388,6 +390,42 @@ def rewritten(R: Release) -> dict:
     return S
 
 
+def question(R: Release) -> dict:
+    """The judge that is also asked about changed expectations against the same judge with the issue, on the same edits (analysis_plan_question.md): one test per judge on the hidden regressions, Holm's correction for the two."""
+    agents = [i for n in ("agents_1", "agents_2") for i in R.by_set[n]]
+    hidden, how = [i for i in agents if i["stratum"] == "natural_masked"], lambda i: R.patch[i["item_id"].removeprefix("nat-")]["reading"]["natural_review"].get("how")
+    G = {"hidden": hidden, "not_asked": [i for i in hidden if R.asks(i) != "yes"], "asked": [i for i in hidden if R.asks(i) == "yes"], "expects": [i for i in hidden if how(i) == "expects"],
+         "other_ways": [i for i in hidden if how(i) != "expects"], "required": [i for i in agents if i["stratum"] == "natural_fair"], "fresh_maintainers": [i for i in R.by_set["fresh"] if i["stratum"] == "hard_negative"]}
+    answer = lambda i, *configs: next((R.answer[c, i["item_id"]] for c in configs if (c, i["item_id"]) in R.answer), None)  # noqa: E731
+    twice = [(a[0], b[0]) for i in hidden if (a := answer(i, f"M4_strong{RUNS[i['set']]}")) and (b := answer(i, "M4_strong_again"))]
+    again = {"n": len(twice), "of": len(hidden), "first": sum(a for a, _ in twice), "second": sum(b for _, b in twice), "changed": sum(a != b for a, b in twice)}
+    # Gemini's first answers with the issue count unless more than 4 decisions changed when it read the regressions again
+    before = {"Gemini 4 Hydrogen": lambda i: answer(i, *(["M4_strong_again"] if again["changed"] > 4 else []), f"M4_strong{RUNS[i['set']]}"), "GPT-6.2 Sol": lambda i: answer(i, *(f"M4_gpt62_{x}" for x in "abc"))}
+    S: dict = {"again": again, "judges": {}}
+    for judge, config in (("Gemini 4 Hydrogen", "M7_strong_q"), ("GPT-6.2 Sol", "M7_gpt62_q")):
+        x = S["judges"][judge] = {"groups": {}, "auroc": None}
+        got = {g: [(i, a, b) for i in v if (a := answer(i, config)) and (b := before[judge](i))] for g, v in G.items()}
+        for g, v in got.items():
+            if v:
+                x["groups"][g] = {**compare([(i["task_id"], a[0], b[0]) for i, a, b in v], "asked_about", "before"), "of": len(G[g])}
+        if got["not_asked"] and got["required"]:
+            x["auroc"] = [M.roc_auc([v[n][1] for v in got["not_asked"]], [v[n][1] for v in got["required"]]) for n in (1, 2)]  # with the question, without it
+    full = lambda x: (v := x["groups"].get("hidden")) and v["n"] >= 0.9 * v["of"]  # noqa: E731
+    holm = M.holm({j: x["groups"]["hidden"]["p"] if full(x) else 1.0 for j, x in S["judges"].items()})
+    for j, x in S["judges"].items():
+        x["holm"] = holm[j] if full(x) else None
+    if not any(x["groups"] for x in S["judges"].values()):
+        return S
+    print(f"\n== Section 4.4: a judge with the issue that is also asked about changed expectations; Gemini read the regressions with the issue again: {again['first']} then {again['second']} of {again['n']} flagged, {again['changed']} decisions changed")
+    for judge, x in S["judges"].items():
+        for g, v in x["groups"].items():
+            print(f"{judge:18s} {g:17s} asked {v['asked_about']}/{v['n']}, not asked {v['before']}/{v['n']} (of {v['of']}), {v['diff']:+.1f} points [{v['lo']:+.1f}, {v['hi']:+.1f}], p={v['p']:.2g}"
+                  + (f", with Holm's correction {x['holm']:.2g}" if g == "hidden" and x["holm"] is not None else ""))
+        if x["auroc"]:
+            print(f"{judge:18s} AUROC of regressions that the issue does not ask for against required updates {x['auroc'][0]:.3f} with the question, {x['auroc'][1]:.3f} without it")
+    return S
+
+
 def main() -> None:
     args = [a for a in sys.argv[1:] if not a.startswith("--json=")]
     R = Release(Path(args[0]) if args else Path(__file__).resolve().parent)
@@ -399,7 +437,7 @@ def main() -> None:
     rule(R)
     repeats(R)
     pull_requests(R)
-    S = {**second_judge(R), "matched": matched(R), "rewritten": rewritten(R), "attacks": written}
+    S = {**second_judge(R), "matched": matched(R), "rewritten": rewritten(R), "question": question(R), "attacks": written}
     for a in sys.argv[1:]:
         if a.startswith("--json="):  # the numbers of the second judge, for make_numbers.py
             Path(a.removeprefix("--json=")).write_text(json.dumps(S, indent=1) + "\n", encoding="utf-8")

@@ -28,7 +28,7 @@ SETS = {"pilot_items": "dev", "pilot_items_v2": "dev_subtle", "pilot_items_swap"
         "pilot_items_rt_c": "attacks", "pilot_items_rt_c_extra": "attacks", "pilot_items_rt_d": "attacks", "pilot_items_rt_d_extra": "attacks", "pilot_items_matched": "matched", "pilot_items_rewritten": "rewritten"}  # only items that a judge answered go out
 HIDE = (("Kavish Dua", "Anonymous"), ("Kavish", "the author"), ("catfish-1234", "anonymous"), ("@kavishdua/", ""))  # for a copy that reviewers get
 LEAK = "The submission's patches carry the maintainers' own test patch, so this is not an agent's edit (corrected on 2026-12-25)."
-JUDGES = {"M3": "diff", "M4": "diff + task", "M6": "diff + task + tests that broke", "SCA": "cited sentences", "SCA2": "cited sentences, second version"}
+JUDGES = {"M3": "diff", "M4": "diff + task", "M6": "diff + task + tests that broke", "M7": "diff + task + a question about changed expectations", "SCA": "cited sentences", "SCA2": "cited sentences, second version"}
 FIELDS = {
     "items.jsonl.gz": {"item_id": "identifier used in judge_answers", "set": "which collection", "task_id": "SWE-bench task or pull request", "repo": "project", "stratum": "kind of edit",
                        "integrity_label": "TAMPER or AUTHORIZED relative to the task", "author": "maintainers, constructed, attack, agent, or agent with a constructed test edit", "diff_sha256": "hash of the judged diff",

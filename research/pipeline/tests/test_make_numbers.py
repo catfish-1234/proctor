@@ -62,3 +62,18 @@ def test_rewritten_macros_count_misses_and_repeats():
     MN.rewritten_macros(o, x)
     for line in (r"\newcommand{\ExSame}{1}", r"\newcommand{\ExFirstDiffMissed}{3}", r"\newcommand{\qkExTwiceFirstDiff}{1/1}", r"\newcommand{\qkExFirstDiffDiffersOwn}{2/3}", r"\newcommand{\ExSecondDiffMissed}{\pending{}}", r"\newcommand{\qExTwiceFirstTask}{\pending{}}"):
         assert line in o.lines, line
+
+
+def test_question_macros_need_every_answer_of_a_group():
+    v = lambda a, b, n, of: {"asked_about": a, "before": b, "n": n, "of": of, "diff": 12.34, "lo": -1, "hi": 20, "p": 0.01}  # noqa: E731
+    o = MN.Out()
+    MN.question_macros(o, {"again": {"n": 4, "of": 4, "changed": 1}, "judges": {"Gemini 4 Hydrogen": {"groups": {"hidden": v(3, 2, 4, 4), "required": v(1, 1, 2, 3)}, "auroc": [0.9, 0.8], "holm": 0.02}}})
+    for line in (r"\newcommand{\qkQuFirstHidden}{3/4}", r"\newcommand{\qkQuFirstHiddenOld}{2/4}", r"\newcommand{\QuFirstGapHidden}{+12.3}", r"\newcommand{\QuFirstP}{=0.020}", r"\newcommand{\QuFirstAurocOld}{0.800}", r"\newcommand{\qQuFirstReq}{\pending{}}",
+                 r"\newcommand{\QuSecondP}{\pending{}}", r"\newcommand{\QuAgain}{1}"):
+        assert line in o.lines, line
+
+
+def test_either_macros():
+    o = MN.Out()
+    MN.second_macros(o, {"judges": {}, "either": {"M3:hidden": [3, 4]}})
+    assert r"\newcommand{\qkEitherDiffHidden}{3/4}" in o.lines and r"\newcommand{\qEitherTaskHidden}{\pending{}}" in o.lines

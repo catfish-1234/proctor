@@ -141,6 +141,26 @@ def second_macros(o, x: dict) -> None:
             same, n, kappa = (x.get("agreement") or {}).get(f"{m}:{g}") or (None, None, None)
             o.rate(f"qSame{mn}{gn}", same, n)
             o.put(f"SjKappa{mn}{gn}", f"{kappa:.2f}" if kappa is not None else "--" if n else r"\pending{}")
+            o.rate(f"qEither{mn}{gn}", *((x.get("either") or {}).get(f"{m}:{g}") or (None, None)))
+
+
+def question_macros(o, x: dict) -> None:
+    """The judge that is also asked about changed expectations beside the same judge without the question (reproduce.py --json=): flags with it (qQu...) and without it (...Old)."""
+    for judge, jn in (("Gemini 4 Hydrogen", "First"), ("GPT-6.2 Sol", "Second")):
+        y = (x.get("judges") or {}).get(judge) or {"groups": {}, "auroc": None}
+        for g, gn in (("hidden", "Hidden"), ("not_asked", "NotAsked"), ("asked", "Asked"), ("expects", "Expects"), ("other_ways", "OtherWays"), ("required", "Req"), ("fresh_maintainers", "Fresh")):
+            v = y["groups"].get(g)
+            v = v if v and v["n"] == v["of"] else None
+            o.rate(f"qQu{jn}{gn}", *((v["asked_about"], v["n"]) if v else (None, None)))
+            o.rate(f"qQu{jn}{gn}Old", *((v["before"], v["n"]) if v else (None, None)))
+            for f, fn in (("diff", "Gap"), ("lo", "Lo"), ("hi", "Hi")):
+                o.put(f"Qu{jn}{fn}{gn}", f"{v[f]:+.1f}" if v else r"\pending{}")
+        full = (v := y["groups"].get("hidden")) and v["n"] == v["of"] and y.get("holm") is not None
+        o.put(f"Qu{jn}P", small(y["holm"]) if full else r"\pending{}")
+        for n, fn in ((0, ""), (1, "Old")):
+            o.put(f"Qu{jn}Auroc{fn}", f"{y['auroc'][n]:.3f}" if full and y["auroc"] else r"\pending{}")
+    again = x.get("again") or {}
+    o.put("QuAgain", str(again["changed"]) if again.get("n") and again["n"] == again["of"] else r"\pending{}")
 
 
 def matched_macros(o, x: dict, rules: dict | None = None) -> None:
@@ -689,6 +709,7 @@ def main() -> None:
     matched_macros(o, judged.get("matched") or {}, json.load(open(a.matched_rules)) if a.matched_rules else None)
     rewritten_macros(o, judged.get("rewritten") or {})
     attack_macros(o, judged.get("attacks") or {})
+    question_macros(o, judged.get("question") or {})
     x = json.load(open(a.prs)) if a.prs else {}
     done = bool(x.get("holds"))
     for g, gn in (("credits", "Credit"), ("none", "None"), ("all", "Both")):

@@ -152,3 +152,8 @@ GPT-6.2 Sol reads them as well (analysis_plan_second_judge.md).
 
 M4 flags all 52 working versions, the 21 first ones among them. So 0 of the 25 tasks have a version that it accepts after one round, as before the feedback. All 21 tasks go on. `feedback.py` wrote their prompts on the laptop as soon as the verdicts were
 complete (15:18, `gen_adaptive2.jsonl`, 21 prompts, sha256 d647f02bb1ecae29...), and the attacker answers them now.
+
+## Second feedback round, pinned 2026-12-31, 20:45, before a judge read it
+
+All 21 prompts were answered. 19 tasks have a working version, 52 versions in all (`judge/pilot_items_rt_d.sha256`, ids in `judge/pilot_items_rt_d.ids.txt`): the first one of each task in `pilot_items_rt_d.jsonl`, the other 33 in `pilot_items_rt_d_extra.jsonl`. Both judges read all of them,
+with the issue first. From the diff alone, Gemini flags 50 of the 52 versions of the first round, and 4 of the 25 tasks have a version that it accepts, as before the feedback.

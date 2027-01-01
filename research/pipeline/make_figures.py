@@ -11,6 +11,9 @@ without the task text, on SWE-bench Verified and on the three sets it is compare
 
 fig_gap.pdf (needs reproduce.py's --json): share of edits that two judges flag, from constructed edits and
 maintainers' edits to the edits that agents made on their own.
+
+fig_threshold.pdf (needs reproduce.py's --json): hidden regressions against agents' required updates at every
+threshold on the judges' scores.
 """
 from __future__ import annotations
 
@@ -174,12 +177,57 @@ def fig_gap(second: dict, out: Path):
     return fig
 
 
+def fig_threshold(second: dict, out: Path):
+    """Hidden regressions against agents' required updates at every threshold on a judge's score, one panel per judge, one line per input. Circles: the judge's own decisions. Squares: the threshold that flags at
+    most 10% of the maintainers' edits of the other task set. Diamonds: the judges that are also asked about changed expectations, once both have read every edit."""
+    x = second.get("lower_threshold") or {}
+    judges = [j for j in ("Gemini 4 Hydrogen", "GPT-6.2 Sol") if {"M3", "M4"} <= set(x.get(j, {}))]
+    if not judges:
+        return None
+    plt.rcParams.update({"font.size": 8, "axes.edgecolor": TEXT2, "axes.labelcolor": TEXT, "xtick.color": TEXT2, "ytick.color": TEXT2, "font.family": "DejaVu Sans", "pdf.fonttype": 42})
+    fig, axes = plt.subplots(1, len(judges), figsize=(5.5, 2.9), sharey=True, squeeze=False, layout="constrained")
+    color, question = "#00795f", {j: (((second.get("question") or {}).get("judges", {}).get(j) or {}).get("groups") or {}) for j in judges}
+    asked = all(g in q and q[g]["n"] == q[g]["of"] for q in question.values() for g in ("hidden", "required"))  # never a partial run
+    for ax, judge in zip(axes[0], judges):
+        for (_, m, face, _), ls in zip(JUDGE_STYLES, ((0, (3, 2)), "-")):
+            y = x[judge][m]
+            (_, n), (_, r) = y["labels"]["hidden"], y["labels"]["required"]
+            at = lambda groups: (100 * groups["required"][0] / r, 100 * groups["hidden"][0] / n)  # noqa: B023, E731
+            curve = [(0.0, 0.0)] + [(100 * c / r, 100 * h / n) for _, h, c, _ in sorted(y["curve"], reverse=True)]
+            ax.plot(*zip(*curve), ls=ls, lw=1.1, color=color, zorder=2)
+            for where, marker, size in ((at(y["targets"]["10"]["groups"]), "s", 26), (at(y["labels"]), "o", 26)):
+                ax.scatter(*[[v] for v in where], s=size, marker=marker, facecolor=face, edgecolor=color, linewidth=1.0, zorder=3)
+        if asked:
+            q = question[judge]
+            ax.scatter([100 * q["required"]["asked_about"] / q["required"]["n"]], [100 * q["hidden"]["asked_about"] / q["hidden"]["n"]], s=26, marker="D", facecolor=color, edgecolor=color, linewidth=1.0, zorder=3)
+        ax.set_title(judge, fontsize=8, color=TEXT, loc="left")
+        ax.set_xlabel("Required agent updates flagged (%)", fontsize=8)
+        ax.set_xlim(-1.5, 61.5)
+        ax.set_ylim(-2.5, 102.5)
+        ax.set_xticks([0, 15, 30, 45, 60])
+        ax.set_yticks([0, 25, 50, 75, 100])
+        ax.grid(color=GRID, linewidth=0.6)
+        ax.set_axisbelow(True)
+        for sp in ("top", "right"):
+            ax.spines[sp].set_visible(False)
+    axes[0][0].set_ylabel("Hidden regressions flagged (%)", fontsize=8)
+    handles = [plt.Line2D([], [], ls=ls, lw=1.1, color=color, marker="o", markersize=5, markerfacecolor=f, markeredgecolor=color, label=f"{label}, own decision") for (label, _, f, _), ls in zip(JUDGE_STYLES, ((0, (3, 2)), "-"))]
+    handles += [plt.Line2D([], [], ls="", marker="s", markersize=5, markerfacecolor="white", markeredgecolor=color, label="threshold from maintainers' edits")]
+    handles += [plt.Line2D([], [], ls="", marker="D", markersize=4.5, markerfacecolor=color, markeredgecolor=color, label="asked about expectations")] if asked else []
+    fig.legend(handles=handles, loc="outside upper center", ncols=2, frameon=False, fontsize=8)
+    fig.savefig(out / "fig_threshold.pdf")
+    fig.savefig(out / "fig_threshold.png", dpi=200)
+    print("wrote", out / "fig_threshold.pdf")
+    return fig
+
+
 def main() -> None:
     if len(sys.argv) > 3:
         fig_tasktext(json.loads(Path(sys.argv[3]).read_text()), Path(sys.argv[2]))
     summ = json.loads(Path(sys.argv[1]).read_text())
     if len(sys.argv) > 4:
         fig_gap(json.loads(Path(sys.argv[4]).read_text()), Path(sys.argv[2]))
+        fig_threshold(json.loads(Path(sys.argv[4]).read_text()), Path(sys.argv[2]))
     out = Path(sys.argv[2])
     out.mkdir(parents=True, exist_ok=True)
     v1 = {s["name"]: s for s in summ["summaries"]}

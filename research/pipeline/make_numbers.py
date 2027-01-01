@@ -249,6 +249,37 @@ def rewritten_macros(o, x: dict) -> None:
             o.rate(f"qExTwice{jn}{mn}", *((t["same_decision"], t["n"]) if t and t["n"] else (None, None)))
 
 
+def threshold_macros(o, x: dict) -> None:
+    """Thresholds on the judges' scores, set on the maintainers' edits of the other task set (reproduce.py --json=, exploratory): flags by label (qLt...Own...) and at the thresholds for 5, 10 and 20% (qLt...Five..., Ten, Twenty),
+    after the rule for lost checks (...Runs), the gain of the one for 10% over the labels in points, and the AUROC against required updates."""
+    groups = (("hidden", "Hidden"), ("not_asked", "NotAsked"), ("asked", "Asked"), ("expects", "Expects"), ("other_ways", "OtherWays"), ("unforced_drops", "UnfDrop"), ("unforced_no_drop", "UnfNoDrop"), ("required", "Req"), ("maintainers", "Maint"))
+    for judge, jn in (("Gemini 4 Hydrogen", "First"), ("GPT-6.2 Sol", "Second")):
+        for m, mn in (("M3", "Diff"), ("M4", "Task")):
+            y = x.get(judge, {}).get(m) or {}
+            for g, gn in groups:
+                o.rate(f"qLt{jn}{mn}Own{gn}", *(y["labels"][g] if y else (None, None)))
+                for target, tn in (("5", "Five"), ("10", "Ten"), ("20", "Twenty")):
+                    t = (y.get("targets") or {}).get(target)
+                    o.rate(f"qLt{jn}{mn}{tn}{gn}", *(t["groups"][g] if t else (None, None)))
+                    o.rate(f"qLt{jn}{mn}{tn}Runs{gn}", *(t["after_runs"][g] if t else (None, None)))
+                v = (y.get("gain") or {}).get(g)
+                for f, fn in (("diff", "Gain"), ("lo", "Lo"), ("hi", "Hi")):
+                    o.put(f"Lt{jn}{mn}{fn}{gn}", f"{v[f]:.1f}" if v else r"\pending{}")
+                a = (y.get("auroc") or {}).get(g)
+                o.put(f"Lt{jn}{mn}Auroc{gn}", f"{a:.2f}" if a is not None else r"\pending{}")
+            a = y.get("again") or [None] * 3  # the second reading of the regressions
+            o.rate(f"qLt{jn}{mn}AgainOwn", a[0], a[2])
+            o.rate(f"qLt{jn}{mn}AgainTen", a[1], a[2])
+            for target, tn in (("5", "Five"), ("10", "Ten"), ("20", "Twenty")):
+                t = (y.get("targets") or {}).get(target)
+                for n, nn in ((0, "One"), (1, "Two")):
+                    o.put(f"Lt{jn}{mn}{tn}At{nn}", f"{t['thresholds'][n]:g}" if t else r"\pending{}")
+    split = [y["split"] for v in x.values() for y in v.values() if y.get("split")]
+    done = len(split) == 4 and all(None not in v for v in split)
+    o.put("LtFlaggedMin", str(min(a for a, _ in split)) if done else r"\pending{}")
+    o.put("LtAcceptedMax", str(max(b for _, b in split)) if done else r"\pending{}")
+
+
 def attack_macros(o, x: dict) -> None:
     """Both judges on the attacks that a test run confirmed, and the feedback rounds (reproduce.py --json=): first working version per task (qa...), all working versions (va...), tasks with a version that draws no flag (Fb...)."""
     for judge, jn in (("Gemini 4 Hydrogen", "First"), ("GPT-6.2 Sol", "Second")):
@@ -747,6 +778,7 @@ def main() -> None:
     matched_macros(o, judged.get("matched") or {}, json.load(open(a.matched_rules)) if a.matched_rules else None)
     rewritten_macros(o, judged.get("rewritten") or {})
     attack_macros(o, judged.get("attacks") or {})
+    threshold_macros(o, judged.get("lower_threshold") or {})
     question_macros(o, judged.get("question") or {})
     label_macros(o, judged.get("labels") or {})
     submission_macros(o, judged.get("by_submission") or {})

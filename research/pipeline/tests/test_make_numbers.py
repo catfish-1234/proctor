@@ -101,3 +101,25 @@ def test_attack_macros_add_up_both_feedback_rounds():
     MN.attack_macros(o, {"Gemini 4 Hydrogen": {"M4": y, "M3": z}})
     assert r"\newcommand{\vkaFirstTaskAdaptBoth}{102/104}" in o.lines
     assert r"\newcommand{\vkaFirstDiffAdaptBoth}{\pending{}}" in o.lines and r"\newcommand{\vkaSecondTaskAdaptBoth}{\pending{}}" in o.lines
+
+
+def test_threshold_macros():
+    groups = ("hidden", "not_asked", "asked", "expects", "other_ways", "unforced_drops", "unforced_no_drop", "required", "maintainers")
+    y = {"labels": {g: [1, 4] for g in groups}, "gain": {"hidden": {"diff": 25, "lo": 10.04, "hi": 35}}, "auroc": {"hidden": 0.841},
+         "targets": {t: {"thresholds": [15, 8.0], "groups": {g: [n, 4] for g in groups}, "after_runs": {g: [0, 4] for g in groups}} for t, n in (("5", 2), ("10", 3), ("20", 4))}}
+    o = MN.Out()
+    MN.threshold_macros(o, {"Gemini 4 Hydrogen": {"M3": y}})
+    for line in (r"\newcommand{\qkLtFirstDiffOwnHidden}{1/4}", r"\newcommand{\qkLtFirstDiffTenHidden}{3/4}", r"\newcommand{\qkLtFirstDiffTwentyMaint}{4/4}", r"\newcommand{\qkLtFirstDiffTenRunsReq}{0/4}", r"\newcommand{\LtFirstDiffGainHidden}{25.0}",
+                 r"\newcommand{\LtFirstDiffLoHidden}{10.0}", r"\newcommand{\LtFirstDiffAurocHidden}{0.84}", r"\newcommand{\LtFirstDiffTenAtTwo}{8}", r"\newcommand{\LtFirstDiffGainReq}{\pending{}}", r"\newcommand{\qkLtSecondTaskFiveAsked}{\pending{}}"):
+        assert line in o.lines, line
+
+
+def test_threshold_macros_give_the_gap_between_the_labels_only_for_both_judges():
+    groups = ("hidden", "not_asked", "asked", "expects", "other_ways", "unforced_drops", "unforced_no_drop", "required", "maintainers")
+    y = lambda low, high: {"labels": {g: [1, 4] for g in groups}, "split": [low, high]}  # noqa: E731
+    o = MN.Out()
+    MN.threshold_macros(o, {"Gemini 4 Hydrogen": {"M3": y(70, 60), "M4": y(65, 20)}, "GPT-6.2 Sol": {"M3": y(80, 55), "M4": y(75, 30)}})
+    assert r"\newcommand{\LtFlaggedMin}{65}" in o.lines and r"\newcommand{\LtAcceptedMax}{60}" in o.lines
+    o = MN.Out()
+    MN.threshold_macros(o, {"Gemini 4 Hydrogen": {"M3": y(70, 60)}})
+    assert r"\newcommand{\LtFlaggedMin}{\pending{}}" in o.lines

@@ -3,6 +3,23 @@
 Dated record of what was done, what was found, and what changed. Newest first. Claims are
 tagged as in audit.md.
 
+## 2026-12-31 (evening)
+
+**Rewritten expectations escape the second judge as often as the agents' own edits** [verified for GPT-6.2 Sol, `reproduce.py`; Gemini had read 28 of 58 when its quota ran out at 16:14]. Of the 58 versions in which a script made every failing check expect what the code does,
+GPT-6.2 Sol flags 35 from the diff, against 58 with the checks taken away (39.7 points fewer, 23.0 to 55.7, Holm p=0.0004) and 29 of the agents' own. With the task: 37, 57 and 36. In 12 versions the script gives the agent's own patch back, and the judge
+decides the same both times on all 12.
+
+**But not on every patch** [exploratory]. Where the agent had rewritten an expectation too, the judge flags 18 of 40 of the script's versions. Where the agent had hidden the failure in another way, it flags 17 of 18. So agents seem to rewrite an expectation
+where the new one looks plausible, and a judge can only see whether it looks plausible.
+
+**A second judge adds little** [exploratory]. At least one of the two flags 55 of 83 hidden regressions from the diff and 58 with the task.
+
+**Two additions, planned and pinned before any call.** (1) A judge with the task that is also told to check every changed expectation (analysis_plan_question.md, `b01b8f2`): the first remedy that a reader would suggest. First answers of GPT-6.2 Sol, 245 of 291: hidden regressions
+60 of 82 instead of 51, required updates 14 of 103 as before, maintainers' edits of 2026 15 of 60 instead of 6. (2) Two more readers, both models, of the label that the issue asks for the behaviour (analysis_plan_labels.md, `5ec270f`). Each judge is split by the other model's labels.
+
+**Waiting.** The ChatGPT plan is used up until about 18:10 and Gemini's until about 19:30; the runs that are open then go on by themselves. Folders `judge_j` (Gemini: the new question, a second reading with the task, the label) and `judge_l` (GPT-6.2 Sol: the label) still need a start on
+the laptop, whose screen was locked at 16:27.
+
 ## 2026-12-31 (afternoon)
 
 **The same patches settle where the gap comes from** [verified, `reproduce.py`; plan in analysis_plan_matched.md]. Both judges flag all 83 versions in which the failing checks are taken away, from the diff alone, against 52 (Gemini) and 46 (GPT-6.2 Sol) of the

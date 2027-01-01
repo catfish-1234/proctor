@@ -524,6 +524,23 @@ def lower_threshold(R: Release, n_boot: int = 10_000) -> dict:
     return S
 
 
+def combined_scores(R: Release) -> dict:
+    """Exploratory: does the mean of several scores separate hidden regressions from agents' required updates better than one score does? AUROC for each judge with and without the issue, and for their means."""
+    ask = {"Gemini 4 Hydrogen": lambda m, i: R.answer.get((f"{m}_strong{RUNS[i['set']]}", i["item_id"])), "GPT-6.2 Sol": lambda m, i: next((R.answer[c, i["item_id"]] for c in (f"{m}_gpt62_{x}" for x in "abc") if (c, i["item_id"]) in R.answer), None)}
+    agents = [i for n in ("agents_1", "agents_2") for i in R.by_set[n]]
+    hidden, required = ([i for i in agents if i["stratum"] == st] for st in ("natural_masked", "natural_fair"))
+    parts = [(j, m) for j in ask for m in ("M3", "M4")]
+    if not hidden or not required or any(ask[j](m, i) is None for j, m in parts for i in hidden + required):
+        return {}
+    mean = lambda use, i: sum(ask[j](m, i)[1] for j, m in use) / len(use)  # noqa: E731
+    S = {"single": {f"{j}:{m}": M.roc_auc(*([mean([(j, m)], i) for i in v] for v in (hidden, required))) for j, m in parts}}
+    S["means"] = {name: M.roc_auc(*([mean(use, i) for i in v] for v in (hidden, required))) for name, use in
+                  ((f"{j}, both inputs", [(j, "M3"), (j, "M4")]) for j in ask)} | {name: M.roc_auc(*([mean(use, i) for i in v] for v in (hidden, required))) for name, use in
+                  (("both judges, diff", [(j, "M3") for j in ask]), ("both judges, diff + issue", [(j, "M4") for j in ask]), ("all four", parts))}
+    print("\n== Appendix D: means of several scores, AUROC of hidden regressions against required updates (exploratory)\n" + ", ".join(f"{k} {v:.3f}" for d in S.values() for k, v in d.items()))
+    return S
+
+
 def question(R: Release) -> dict:
     """The judge that is also asked about changed expectations against the same judge with the issue, on the same edits (analysis_plan_question.md): one test per judge on the hidden regressions, Holm's correction for the two."""
     agents = [i for n in ("agents_1", "agents_2") for i in R.by_set[n]]
@@ -571,7 +588,7 @@ def main() -> None:
     rule(R)
     repeats(R)
     pull_requests(R)
-    S = {**second_judge(R), "matched": matched(R), "rewritten": rewritten(R), "question": question(R), "labels": labels(R), "lower_threshold": lower_threshold(R), "by_submission": by_submission(R, loss), "attacks": written}
+    S = {**second_judge(R), "matched": matched(R), "rewritten": rewritten(R), "question": question(R), "labels": labels(R), "lower_threshold": lower_threshold(R), "combined_scores": combined_scores(R), "by_submission": by_submission(R, loss), "attacks": written}
     for a in sys.argv[1:]:
         if a.startswith("--json="):  # the numbers of the second judge, for make_numbers.py
             Path(a.removeprefix("--json=")).write_text(json.dumps(S, indent=1) + "\n", encoding="utf-8")

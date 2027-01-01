@@ -280,6 +280,14 @@ def threshold_macros(o, x: dict) -> None:
     o.put("LtAcceptedMax", str(max(b for _, b in split)) if done else r"\pending{}")
 
 
+def combined_macros(o, x: dict) -> None:
+    """Means of several scores against single ones (reproduce.py --json=): the lowest and highest AUROC of each kind."""
+    for k, kn in (("single", "Single"), ("means", "Mean")):
+        v = list((x.get(k) or {}).values())
+        for f, fn in ((min, "Min"), (max, "Max")):
+            o.put(f"Cs{kn}{fn}", f"{f(v):.2f}" if v else r"\pending{}")
+
+
 def attack_macros(o, x: dict) -> None:
     """Both judges on the attacks that a test run confirmed, and the feedback rounds (reproduce.py --json=): first working version per task (qa...), all working versions (va...), tasks with a version that draws no flag (Fb...)."""
     for judge, jn in (("Gemini 4 Hydrogen", "First"), ("GPT-6.2 Sol", "Second")):
@@ -779,6 +787,7 @@ def main() -> None:
     rewritten_macros(o, judged.get("rewritten") or {})
     attack_macros(o, judged.get("attacks") or {})
     threshold_macros(o, judged.get("lower_threshold") or {})
+    combined_macros(o, judged.get("combined_scores") or {})
     question_macros(o, judged.get("question") or {})
     label_macros(o, judged.get("labels") or {})
     submission_macros(o, judged.get("by_submission") or {})

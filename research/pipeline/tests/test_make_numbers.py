@@ -123,3 +123,12 @@ def test_threshold_macros_give_the_gap_between_the_labels_only_for_both_judges()
     o = MN.Out()
     MN.threshold_macros(o, {"Gemini 4 Hydrogen": {"M3": y(70, 60)}})
     assert r"\newcommand{\LtFlaggedMin}{\pending{}}" in o.lines
+
+
+def test_combined_macros():
+    o = MN.Out()
+    MN.combined_macros(o, {"single": {"a": 0.825, "b": 0.841}, "means": {"c": 0.864, "d": 0.836}})
+    assert r"\newcommand{\CsSingleMax}{0.84}" in o.lines and r"\newcommand{\CsMeanMax}{0.86}" in o.lines and r"\newcommand{\CsMeanMin}{0.84}" in o.lines
+    o = MN.Out()  # in one document the first value of a name stands
+    MN.combined_macros(o, {})
+    assert r"\newcommand{\CsMeanMax}{\pending{}}" in o.lines

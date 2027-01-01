@@ -16,7 +16,10 @@ without a loss and 32 and 30 of 328 maintainers' edits. The paper now says this 
 
 **More planted regressions** [verified]: 27 of 35 tasks have a working version, 17 of them new (`judge/pilot_items_rt_e.sha256`). GPT-6.2 Sol flags 14 of the 17 from the diff and 16 with the task. They enter the paper when Gemini has read them.
 
-**Two more readers of the label** : GPT-6.2 Sol has answered all 83 (31 yes, 52 no). Gemini has not.
+**Two more readers of the label**: GPT-6.2 Sol has answered all 83 (31 yes, 52 no) and agrees with our reading on 78 (kappa 0.87). Four of the five differences are ours that say unclear. Split by its labels, Gemini flags 10 of 31 from the diff where the issue asks for the behaviour and 42 of 52 elsewhere. Gemini has not
+answered yet, so the plan's outcome is open.
+
+**Means of several scores add little** [exploratory]: AUROC of hidden regressions against required updates 0.82 to 0.84 for single scores, 0.84 to 0.86 for means over inputs, judges or both.
 
 **Gemini's weekly quota ran out at 14:55** and comes back on January 4 at about 16:30. Until then these wait: 73 of 291 answers to the question about expectations, a second reading of the 83 regressions with the task, its labels, the second feedback round from the diff (`judge_j`, resumes by itself), and the 17
 planted regressions (`judge_n`, needs a start).
